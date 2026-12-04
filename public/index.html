@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf7f2">
+<meta name="description" content="卡带匣：记录 Switch 卡带收藏与心愿单的自托管小工具。">
+<title>卡带匣 · Switch 卡带收藏</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div id="loginView" class="login" hidden>
+  <form id="loginForm" class="login-card" autocomplete="on">
+    <h1 class="login-title">卡带匣</h1>
+    <p class="login-desc">输入访问密码，打开你的卡带收藏。</p>
+    <label class="field">
+      <span class="field-label">密码</span>
+      <input id="loginPassword" name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <p id="loginError" class="form-error" role="alert" hidden></p>
+    <button class="btn btn-primary btn-block" type="submit">进入</button>
+  </form>
+</div>
+
+<div id="appView" class="app" hidden>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-name">卡带匣</span>
+        <span class="brand-sub">Switch 卡带收藏</span>
+      </div>
+      <div class="topbar-actions">
+        <label class="search">
+          <span class="visually-hidden">搜索</span>
+          <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13.2 13.2 17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <input id="searchInput" type="search" placeholder="搜索游戏、标签、备注" enterkeyhint="search">
+        </label>
+        <button id="addBtn" class="btn btn-primary" type="button">
+          <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>添加</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="stats" aria-label="收藏概览">
+      <div class="stat">
+        <span class="stat-label">已拥有</span>
+        <strong class="stat-value" id="statOwned">0</strong>
+        <span class="stat-unit">张</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">合计花费</span>
+        <strong class="stat-value" id="statValue">¥0</strong>
+        <span class="stat-unit" id="statNote" hidden></span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">心愿单</span>
+        <strong class="stat-value" id="statWish">0</strong>
+        <span class="stat-unit">个</span>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <div class="segmented" role="tablist" aria-label="筛选类型">
+        <button class="seg" role="tab" data-type="" aria-selected="true">全部</button>
+        <button class="seg" role="tab" data-type="owned" aria-selected="false">已拥有</button>
+        <button class="seg" role="tab" data-type="wish" aria-selected="false">心愿单</button>
+      </div>
+      <div class="toolbar-right">
+        <label class="select-wrap">
+          <span class="visually-hidden">排序</span>
+          <select id="sortSelect">
+            <option value="updated">最近更新</option>
+            <option value="created">最近添加</option>
+            <option value="title">按名称</option>
+            <option value="purchase">按购入日期</option>
+            <option value="priceDesc">价格从高到低</option>
+            <option value="priceAsc">价格从低到高</option>
+          </select>
+        </label>
+        <button id="menuBtn" class="btn btn-quiet btn-icon" type="button" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.5" fill="currentColor"/><circle cx="10" cy="10" r="1.5" fill="currentColor"/><circle cx="16" cy="10" r="1.5" fill="currentColor"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="platformChips" class="chips" aria-label="按平台筛选"></div>
+
+    <div id="grid" class="grid" aria-live="polite"></div>
+
+    <div id="empty" class="empty" hidden>
+      <p class="empty-title">还没有卡带</p>
+      <p class="empty-text">把第一张卡带放进来吧。封面可以直接粘贴图片地址，也能上传本地图片。</p>
+      <button class="btn btn-primary" type="button" data-action="add">添加一张卡带</button>
+    </div>
+
+    <div id="loading" class="loading">正在读取收藏…</div>
+  </main>
+
+  <footer class="footer">
+    <span>数据存在你自己的服务器上</span>
+    <span class="dot" aria-hidden="true">·</span>
+    <button id="exportLink" class="link-btn" type="button">导出备份</button>
+    <span class="dot" aria-hidden="true">·</span>
+    <button id="importBtn" class="link-btn" type="button">导入备份</button>
+    <input id="importFile" type="file" accept="application/json" hidden>
+  </footer>
+</div>
+
+<dialog id="detailDialog" class="sheet">
+  <div class="sheet-body" id="detailBody"></div>
+</dialog>
+
+<dialog id="formDialog" class="sheet">
+  <form id="itemForm" class="sheet-body" method="dialog">
+    <div class="sheet-head">
+      <h2 id="formTitle">添加卡带</h2>
+      <button class="btn btn-quiet btn-icon" type="button" data-close aria-label="关闭">
+        <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <input type="hidden" name="id">
+    <div class="cover-row">
+      <div class="cover-preview" id="coverPreview">
+        <img id="coverImg" alt="" hidden>
+        <span id="coverPlaceholder" class="cover-placeholder">封面</span>
+      </div>
+      <div class="cover-fields">
+        <label class="field">
+          <span class="field-label">封面图片地址</span>
+          <input name="cover" type="url" placeholder="https://… 或上传" inputmode="url">
+        </label>
+        <div class="cover-buttons">
+          <label class="btn btn-quiet btn-small" for="coverFile">上传图片</label>
+          <input id="coverFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+          <button class="btn btn-quiet btn-small" type="button" id="coverClear">清除封面</button>
+        </div>
+        <p id="coverStatus" class="hint" hidden></p>
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <label class="field field-wide">
+        <span class="field-label">游戏名称 <em>*</em></span>
+        <input name="title" required maxlength="200" placeholder="例如：塞尔达传说 王国之泪">
+      </label>
+      <label class="field">
+        <span class="field-label">原名</span>
+        <input name="originalTitle" maxlength="200" placeholder="可选">
+      </label>
+      <label class="field">
+        <span class="field-label">状态</span>
+        <select name="type">
+          <option value="owned">已拥有</option>
+          <option value="wish">心愿单</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">平台</span>
+        <select name="platform">
+          <option value="Switch">Switch</option>
+          <option value="Switch 2">Switch 2</option>
+          <option value="Switch Lite">Switch Lite</option>
+          <option value="其他">其他</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">版本 / 区服</span>
+        <input name="region" maxlength="40" placeholder="日版 / 港版 / 国行">
+      </label>
+      <label class="field">
+        <span class="field-label">入手价</span>
+        <input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00">
+      </label>
+      <label class="field">
+        <span class="field-label">币种</span>
+        <select name="currency">
+          <option value="CNY">CNY 人民币</option>
+          <option value="JPY">JPY 日元</option>
+          <option value="HKD">HKD 港币</option>
+          <option value="USD">USD 美元</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">购入日期</span>
+        <input name="purchaseDate" type="date">
+      </label>
+      <label class="field">
+        <span class="field-label">成色</span>
+        <select name="condition">
+          <option value="">未填写</option>
+          <option value="全新未拆">全新未拆</option>
+          <option value="近全新">近全新</option>
+          <option value="有使用痕迹">有使用痕迹</option>
+          <option value="裸卡">裸卡</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">心愿优先级</span>
+        <select name="priority">
+          <option value="">未填写</option>
+          <option value="1">1 · 随便</option>
+          <option value="2">2</option>
+          <option value="3">3 · 想要</option>
+          <option value="4">4</option>
+          <option value="5">5 · 非常想买</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">评分</span>
+        <select name="rating">
+          <option value="">未评分</option>
+          <option value="1">1 星</option>
+          <option value="2">2 星</option>
+          <option value="3">3 星</option>
+          <option value="4">4 星</option>
+          <option value="5">5 星</option>
+        </select>
+      </label>
+      <label class="field field-wide">
+        <span class="field-label">标签</span>
+        <input name="tags" maxlength="200" placeholder="用逗号或空格分隔，例如：独占 冒险 双人">
+      </label>
+      <label class="field field-wide">
+        <span class="field-label">备注</span>
+        <textarea name="notes" rows="3" maxlength="4000" placeholder="在哪买的、玩到哪了、有什么想记的"></textarea>
+      </label>
+    </div>
+
+    <p id="formError" class="form-error" role="alert" hidden></p>
+    <div class="form-actions">
+      <button type="button" class="btn btn-quiet" data-close>取消</button>
+      <button type="submit" class="btn btn-primary" id="saveBtn">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="menu" class="menu" role="menu" hidden>
+  <button role="menuitem" data-menu="export">导出 JSON 备份</button>
+  <button role="menuitem" data-menu="import">导入 JSON 备份</button>
+  <button role="menuitem" data-menu="install">安装到桌面</button>
+  <button role="menuitem" data-menu="logout">退出登录</button>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

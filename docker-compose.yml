@@ -1,0 +1,16 @@
+services:
+  cartridge-vault:
+    build: .
+    image: cartridge-vault:1.0.0
+    container_name: cartridge-vault
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      # 务必改成你自己的密码；留空则任何人都能读写
+      CV_PASSWORD: "change-me"
+      CV_DATA_DIR: /data
+      # 如果放在 nginx 后面，打开这一项以获取真实访客 IP（用于登录限流）
+      CV_TRUST_PROXY: "0"
+    volumes:
+      - ./data:/data

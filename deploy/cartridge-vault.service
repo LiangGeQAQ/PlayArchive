@@ -1,0 +1,24 @@
+# 不用 Docker、直接跑 Node 时可用这个 systemd 单元
+# sudo cp deploy/cartridge-vault.service /etc/systemd/system/
+# sudo systemctl daemon-reload && sudo systemctl enable --now cartridge-vault
+
+[Unit]
+Description=Cartridge Vault (卡带匣)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/cartridge-vault
+Environment=CV_PORT=8787
+Environment=CV_DATA_DIR=/opt/cartridge-vault/data
+EnvironmentFile=-/etc/cartridge-vault.env
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

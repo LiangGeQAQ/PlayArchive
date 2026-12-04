@@ -1,0 +1,14 @@
+{
+  "name": "cartridge-vault",
+  "version": "1.0.0",
+  "private": true,
+  "description": "卡带匣：自托管的 Switch 卡带收藏与心愿单，支持网页与鸿蒙客户端",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "CV_PASSWORD= node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
