@@ -6,7 +6,7 @@
 
 「卡带匣」= 自托管的 Switch 卡带收藏 + 心愿单。
 
-- 后端与网页端：`/root/.openclaw/workspace/projects/cartridge-vault`（NAS 共享盘同一份：`/volume2/SATA2/OpenClaw/projects/cartridge-vault`）
+- 后端与网页端：`/volume2/SATA2/cartridge-vault`（独立 git 仓库；workspace 里的 `projects/cartridge-vault` 是软链）
 - 鸿蒙工程：`/volume2/SATA2/cartridge-vault-harmony`（本目录，独立 git 仓库）
 - 后端接口、部署、安全说明看上面那个仓库的 `README.md`
 
