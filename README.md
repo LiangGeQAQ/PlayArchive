@@ -73,11 +73,13 @@ sudo systemctl daemon-reload && sudo systemctl enable --now cartridge-vault
 
 ## 鸿蒙客户端
 
-`harmony/` 是一个完整的 DevEco Studio 工程（Stage 模型，API 12 / HarmonyOS NEXT）。
+鸿蒙工程单独放在 **`/volume2/SATA2/cartridge-vault-harmony`**（独立 git 仓库，SATA2 共享盘里可直接访问）。本仓库根目录的 `harmony` 是指向它的软链，已加入 `.gitignore`，不重复存一份。
+
+工程本身是 DevEco Studio 的 Stage 模型模板（API 12 / HarmonyOS NEXT）。
 
 ### 构建
 
-1. DevEco Studio 5.0 及以上，打开 `harmony/` 目录，等待 Sync
+1. 把 `/volume2/SATA2/cartridge-vault-harmony` 拷到本地（DevEco 直接开网络盘会很慢），用 DevEco Studio 5.0 及以上打开，等待 Sync
 2. `File → Project Structure → Signing Configs` 勾选自动签名（需要登录华为开发者账号）
 3. 连真机或启动模拟器，Run `entry`
 
@@ -165,7 +167,7 @@ cartridge-vault/
 │   ├── sw.js              # Service Worker
 │   ├── manifest.webmanifest
 │   └── icons/
-├── harmony/               # 鸿蒙客户端工程
+├── harmony -> /volume2/SATA2/cartridge-vault-harmony   # 软链（工程本体在 SATA2，独立仓库）
 ├── deploy/                # nginx / systemd 示例
 ├── Dockerfile
 └── docker-compose.yml
