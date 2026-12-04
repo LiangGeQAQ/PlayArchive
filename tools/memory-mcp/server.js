@@ -326,7 +326,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    if (url.pathname !== '/mcp') return json(res, 404, { error: 'not found' });
+    const streamMode = url.pathname === '/stream';
+    if (url.pathname !== '/mcp' && !streamMode) return json(res, 404, { error: 'not found' });
 
     if (!authorized(req, url)) {
       return json(res, 401, { error: 'unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
@@ -352,6 +353,16 @@ const server = http.createServer(async (req, res) => {
 
     const result = handleRpc(payload);
     if (!result) { res.writeHead(202); return res.end(); }
+    if (streamMode) {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'Mcp-Session-Id': SESSION_ID,
+        Connection: 'keep-alive',
+      });
+      res.write(`event: message\ndata: ${JSON.stringify(result)}\n\n`);
+      return res.end();
+    }
     const headers = {};
     if (payload.id !== undefined && payload.id !== null) headers['Mcp-Session-Id'] = SESSION_ID;
     return json(res, 200, result, headers);
