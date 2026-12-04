@@ -13,3 +13,4 @@ harmony/**/.preview/
 
 # 鸿蒙工程本体在 /volume2/SATA2/cartridge-vault-harmony，这里只是一个软链
 harmony
+tools/memory-mcp/.token
