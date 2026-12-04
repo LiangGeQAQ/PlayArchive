@@ -1,0 +1,9 @@
+# DevEco / hvigor 构建产物
+build/
+.hvigor/
+.idea/
+oh_modules/
+**/oh_modules/
+local.properties
+**/.preview/
+.DS_Store
