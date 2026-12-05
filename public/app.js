@@ -493,7 +493,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=72';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=73';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -662,7 +662,7 @@ function editRecord(c,wish){
 for(const [btn,file,input] of [['uploadBox','boxFile','boxImage'],['uploadCart','cartFile','cartImage']]){
  el(btn).onclick=()=>el(file).click();
  el(file).onchange=async()=>{const f=el(file).files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
-  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];cropDrafts[input]=null;syncArtPreviews();el('saveError').textContent='已上传'}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
+  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];cropDrafts[input]=null;syncArtPreviews();el('saveError').textContent='已上传';openCropEditor(input,input==='cartImage'?'576 / 804':'3 / 4')}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
 }
 function artPreviewUrl(v){return /^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v}
 function loadArtImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=artPreviewUrl(url)})}
@@ -741,8 +741,8 @@ function bindCoverSearch(btnId,resultsId,inputId,kind){
 }
 bindCoverSearch('coverSearchBox','boxResults','boxImage','box');
 bindCoverSearch('coverSearchCart','cartResults','cartImage','cart');
-el('cropBox').onclick=()=>openCropEditor('boxImage','3 / 4');
-el('cropCart').onclick=()=>openCropEditor('cartImage','576 / 804');
+el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage','3 / 4')};
+el('cropCart').onclick=()=>{if(!el('cartImage').value.trim()){el('saveError').textContent='先上传或选择卡带图，再裁剪';el('cartFile').click();return}openCropEditor('cartImage','576 / 804')};
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
 el('calendar').title=t('发售时间线');
 document.querySelectorAll('[data-close]').forEach(b=>{
