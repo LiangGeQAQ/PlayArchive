@@ -1,7 +1,7 @@
 {
   "string": [
-    { "name": "module_desc", "value": "卡带匣 HarmonyOS 客户端" },
+    { "name": "module_desc", "value": "游藏 HarmonyOS 客户端" },
     { "name": "EntryAbility_desc", "value": "记录 Switch 卡带收藏与心愿单" },
-    { "name": "EntryAbility_label", "value": "卡带匣" }
+    { "name": "EntryAbility_label", "value": "游藏" }
   ]
 }

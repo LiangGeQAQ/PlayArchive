@@ -1,10 +1,10 @@
-# AGENTS.md · 卡带匣鸿蒙端上下文
+# AGENTS.md · 游藏鸿蒙端上下文
 
 给 IDE 里的 AI 助手（CodeGenie / DevEco Code / 其他 MCP 客户端）看的项目说明。**接手任务前先读完这一页，再动代码。**
 
 ## 这是什么
 
-「卡带匣」= 自托管的 Switch 卡带收藏 + 心愿单。
+「游藏」= 自托管的 Switch 卡带收藏 + 心愿单。
 
 - 后端与网页端：`/volume2/SATA2/cartridge-vault`（独立 git 仓库；workspace 里的 `projects/cartridge-vault` 是软链）
 - 鸿蒙工程：`/volume2/SATA2/cartridge-vault-harmony`（本目录，独立 git 仓库）

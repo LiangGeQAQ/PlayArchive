@@ -132,7 +132,7 @@
           <span style="display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#153d33;color:#b8e9b6">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="3" width="12" height="17" rx="3"/><path d="M4 7v12a4 4 0 0 0 4 4M10 6h6m-5 10h4"/></svg>
           </span>
-          <strong style="font-size:18px;letter-spacing:-.4px">NS Vault · 卡带收藏室</strong>
+          <strong style="font-size:18px;letter-spacing:-.4px">游藏 · 全平台游戏收藏</strong>
         </div>
         <p style="margin:0;color:#54685e;font-size:13px">这个收藏室放在你的 NAS 上，先输入访问密码。</p>
         <label style="display:grid;gap:6px;font-size:13px;font-weight:650">访问密码
@@ -473,7 +473,7 @@
   setInterval(() => { flushQueue().catch(() => {}); }, 60000);
 
   window.VaultLibrary = {
-    version() { return '0.4.0-web.92'; },
+    version() { return '0.4.0-web.93'; },
     checkUpdate(auto) {
       if (typeof window.updateStatus === 'function') {
         setTimeout(() => window.updateStatus(JSON.stringify({ state: 'current' })), auto ? 600 : 300);
