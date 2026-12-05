@@ -418,7 +418,7 @@ function searchPage(){
 }
 function render(){
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=120';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=121';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -627,7 +627,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=120';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=121';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -689,7 +689,6 @@ function detailActions(c){
  const saved=cardBy(c.id),actions=el('actions'),menu=el('detailMenu');
  closeDetailMenu();menu.replaceChildren();actions.replaceChildren();
  el('detailTools').hidden=!saved;
- const fab=el('wishFab');fab.hidden=!!saved;fab.textContent=t('加入心愿单');fab.onclick=()=>editRecord(c,true);
  const acquire=el('acquireWish');acquire.hidden=!saved?.wish;acquire.textContent=t('转入收藏');
  acquire.onclick=saved?.wish?()=>editRecord(c,false):null;
  if(!saved)actions.append(textButton(t('添加到收藏'),()=>editRecord(c,false)));
@@ -940,6 +939,13 @@ bindCoverSearch('coverSearchCart','cartResults','cartImage','cart','moreCart');
 el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage','3 / 4')};
 el('cropCart').onclick=()=>{if(!el('cartImage').value.trim()){el('saveError').textContent='先上传或选择卡带图，再裁剪';el('cartFile').click();return}openCropEditor('cartImage','576 / 804')};
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
+window.addWishByTitle=(title)=>{
+ const n=String(title||'').normalize('NFKC').toLowerCase().trim();
+ const rel=releases.find(r=>[r.english,r.name,...Object.values(r.titles||{})].filter(Boolean).some(x=>String(x).normalize('NFKC').toLowerCase().trim()===n));
+ if(!rel)return false;
+ const region=rel.dates?.USA?'USA':Object.keys(rel.dates||{})[0]||'JPN';
+ editRecord(makeCard(rel.id,region),true);return true;
+};
 el('calendar').title=t('发售时间线');
 document.querySelectorAll('[data-close]').forEach(b=>{
  b.setAttribute('aria-label',t('关闭'));b.onclick=()=>b.closest('dialog').close();

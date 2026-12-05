@@ -120,6 +120,20 @@ function drawDay() {
     tag.className = 'tag ' + (e.platform === 'steam' ? 'steam' : 'ns');
     tag.textContent = e.platform === 'steam' ? 'Steam' : `NS${e.gen === 2 ? '2' : '1'}`;
     item.append(copy, tag);
+    if (e.platform === 'ns') {
+      const wish = document.createElement('button');
+      wish.type = 'button';
+      wish.className = 'wish-add';
+      wish.textContent = '+ 心愿单';
+      wish.onclick = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const ok = window.parent && typeof window.parent.addWishByTitle === 'function' && window.parent.addWishByTitle(e.title);
+        wish.textContent = ok ? '已打开填写' : '未在资料库';
+        if (ok) setTimeout(() => { wish.textContent = '+ 心愿单'; }, 1600);
+      };
+      item.append(wish);
+    }
     box.append(item);
   }
 }

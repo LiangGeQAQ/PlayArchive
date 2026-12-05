@@ -92,7 +92,7 @@ function nsCalendarEvents() {
     if (!cover && r.original) cover = '/library/' + r.original;
     const title = r.english || r.name;
     out.push({
-      platform: 'ns', id: 'ns' + r.id, gen: r.gen, title, date, cover,
+      platform: 'ns', id: 'ns' + r.id, release: r.id, region: r.dates && r.dates.USA ? 'USA' : Object.keys(r.dates || {})[0] || 'JPN', gen: r.gen, title, date, cover,
       url: 'https://www.nintendo.com/us/search/?q=' + encodeURIComponent(title),
     });
   }
