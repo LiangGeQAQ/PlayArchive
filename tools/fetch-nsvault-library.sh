@@ -33,7 +33,7 @@ p=sys.argv[1]
 s=open(p).read()
 s=s.replace('constructor(e,{animateReset:t=!1}={}){this.animateReset=t,','constructor(e,{animateReset:t=!1,reflection:r=!1}={}){this.animateReset=t,this.reflection=r,',1)
 a='this.yaw.add(i);let mn=Infinity;i.traverse(o=>{if(o.isMesh){let p=o.geometry.attributes.position;for(let k=0;k<p.count;k++){let y=p.getY(k);if(y<mn)mn=y}}});let rf=i.clone(!0);rf.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=!0;o.material.opacity=.16;o.material.depthWrite=!1}});rf.scale.y=-1;rf.position.y=2*mn;this.yaw.add(rf);this.render()'
-b='this.yaw.add(i);if(this.reflection){let mn=Infinity,mx=-Infinity;i.traverse(o=>{if(o.isMesh){let p=o.geometry.attributes.position;for(let k=0;k<p.count;k++){let y=p.getY(k);if(y<mn)mn=y;if(y>mx)mx=y}}});let rf=i.clone(!0);rf.traverse(o=>{if(o.isMesh){let m=o.material.clone();m.map=null;m.transparent=!1;m.opacity=1;m.depthWrite=!0;m.color&&m.color.setHex(0);m.emissive&&m.emissive.setHex(0xcfd6d0);m.emissiveIntensity=1;m.roughness=1;m.metalness=0;o.material=m}});rf.scale.y=-1;rf.position.y=2*mn-(mx-mn)*.08;this.yaw.add(rf)}this.render()'
+b='this.yaw.add(i);if(this.reflection){let mn=Infinity,mx=-Infinity;i.traverse(o=>{if(o.isMesh){let p=o.geometry.attributes.position;for(let k=0;k<p.count;k++){let y=p.getY(k);if(y<mn)mn=y;if(y>mx)mx=y}}});let rf=i.clone(!0);rf.traverse(o=>{if(o.isMesh){let m=o.material.clone();m.map=null;m.transparent=!1;m.opacity=1;m.depthWrite=!0;m.color&&m.color.setHex(0);m.emissive&&m.emissive.setHex(0xcfd6d0);m.emissiveIntensity=1;m.roughness=1;m.metalness=0;o.material=m}});rf.scale.y=-1;rf.position.y=2*mn-(mx-mn)*.08;this.yaw.add(rf);this.yaw.scale.setScalar(.9);this.yaw.position.y=.55}this.render()'
 s=s.replace(a,b)
 open(p,'w').write(s)
 PYEOF
