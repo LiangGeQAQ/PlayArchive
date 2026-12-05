@@ -187,7 +187,8 @@ function paintStack(position){
    face.append(img);stack.append(face);faces.set(i,face);
   }
   face.style.zIndex=1000-Math.round(dist*10);
-  face.style.setProperty('--lip',(-Math.tan(angle*Math.PI/180)*faceWidth*.058).toFixed(2)+'px');
+  face.style.setProperty('--depth-x',(-Math.tan(angle*Math.PI/180)*faceWidth*.058).toFixed(2)+'px');
+  face.style.setProperty('--depth-y','0px');
   face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*4.2+'px) rotateY('+angle+'deg) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) scale('+scale+')';
  }
 }
@@ -225,7 +226,7 @@ bindCardGloss(rail,e=>faces.get(hitShelfCard(e.clientX,e.clientY))?.querySelecto
 bindCardGloss(el('other'),e=>e.target.closest('.gridcard vault-face'),{touch:true});
 // 桌面端鼠标靠近时的轻微 3D 倾斜，和光栅动效叠加。
 let tiltFace=null;
-function resetTilt(){if(tiltFace){const f=tiltFace;f.style.setProperty('--tilt-x','0deg');f.style.setProperty('--tilt-y','0deg');setTimeout(()=>f.classList.remove('tilting'),150);tiltFace=null}}
+function resetTilt(){if(tiltFace){const f=tiltFace;f.style.setProperty('--tilt-x','0deg');f.style.setProperty('--tilt-y','0deg');f.style.setProperty('--depth-y','0px');setTimeout(()=>f.classList.remove('tilting'),150);tiltFace=null}}
 rail.addEventListener('pointermove',e=>{
  if(e.pointerType!=='mouse'||e.buttons||reducedMotion.matches){if(e.pointerType!=='mouse')resetTilt();return}
  const face=faces.get(hitShelfCard(e.clientX,e.clientY));
@@ -234,9 +235,11 @@ rail.addEventListener('pointermove',e=>{
  const b=face.getBoundingClientRect();if(!b.width||!b.height)return;
  const nx=Math.max(-1,Math.min(1,(e.clientX-b.left)/b.width*2-1));
  const ny=Math.max(-1,Math.min(1,(e.clientY-b.top)/b.height*2-1));
+ const tiltX=-ny*6;
  face.classList.add('tilting');
- face.style.setProperty('--tilt-x',(-ny*6).toFixed(2)+'deg');
+ face.style.setProperty('--tilt-x',tiltX.toFixed(2)+'deg');
  face.style.setProperty('--tilt-y',(nx*8).toFixed(2)+'deg');
+ face.style.setProperty('--depth-y',(b.width*.058*Math.tan(tiltX*Math.PI/180)).toFixed(2)+'px');
  tiltFace=face;
 },{passive:true});
 rail.addEventListener('pointerleave',resetTilt);
@@ -411,7 +414,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=9';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=10';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
