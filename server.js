@@ -448,6 +448,7 @@ async function handleApi(req, res, url) {
           amount,
           currency: String(body.currency || 'CNY').trim().slice(0, 8).toUpperCase() || 'CNY',
           note: String(body.note || '').trim().slice(0, 300),
+          noteImage: /^\/uploads\/[A-Za-z0-9._-]+$/.test(String(body.noteImage || '')) ? body.noteImage : '',
           createdAt: new Date().toISOString(),
         };
         const list = readExpenses(); list.push(item); writeExpenses(list);

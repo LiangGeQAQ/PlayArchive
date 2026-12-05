@@ -393,7 +393,7 @@ function render(){
  el('columns').hidden=!isShelf;el('other').hidden=isShelf;
  if(state.search){searchPage();return}
  if(cal)return
- if(state.tab==='wish'){el('other').innerHTML='<div class="cardgrid" style="margin-top:14px"></div>';pageRows(el('other').firstChild,wishes,c=>row(c,true,choose));if(!wishes.length){el('other').innerHTML='<div class="empty-state"><p>'+t('点击＋添加卡带')+'</p><button type="button" class="action-chip" id="emptyAdd">＋ '+t('添加卡带')+'</button></div>';el('emptyAdd').onclick=()=>el('add').click()}return}
+ if(state.tab==='wish'){el('other').innerHTML='<div class="cardgrid" style="margin-top:14px"></div>';pageRows(el('other').firstChild,wishes,c=>row(c,true,choose));if(!wishes.length){el('other').innerHTML='<div class="empty-state"><p>'+t('点击＋添加卡带')+'</p><button type="button" class="action-chip" id="emptyAdd">+ '+t('添加卡带')+'</button></div>';el('emptyAdd').onclick=()=>el('add').click()}return}
  if(state.tab==='expenses'){renderExpenses();return}
  const items=filtered(),c=items.find(c=>c.id===state.selected)||items[0];
  if(!owned.length){el('columns').hidden=true;el('other').hidden=false;el('other').textContent=t('点击＋添加卡带');return}
@@ -419,18 +419,19 @@ async function renderExpenses(){
   const r=await fetch('/api/expenses',{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'加载失败');
   const root=el('expenseRoot');
   if(!d.expenses.length){
-   root.innerHTML='<div class="empty-state"><p>还没有消费记录</p><button type="button" class="action-chip" id="emptyExpenseAdd">＋ 记一笔</button></div>';
+   root.innerHTML='<div class="empty-state"><p>还没有消费记录</p><button type="button" class="action-chip" id="emptyExpenseAdd">+ 记一笔</button></div>';
    el('emptyExpenseAdd').onclick=openExpenseEditor;
    el('count').textContent='消费记录 · 0';return;
   }
   const cny=d.expenses.filter(x=>x.currency==='CNY').reduce((n,x)=>n+Number(x.amount||0),0);
-  root.innerHTML='<div class="expense-head"><button type="button" class="action-chip" id="addExpense">＋ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div><div id="expenseList" class="expense-list"></div>';
+  root.innerHTML='<div class="expense-head"><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div><div id="expenseList" class="expense-list"></div>';
   el('addExpense').onclick=openExpenseEditor;el('count').textContent='消费记录 · '+d.expenses.length;
   const list=el('expenseList');
   for(const x of d.expenses){
    const row=document.createElement('div');row.className='expense-row';
    const date=document.createElement('span');date.className='expense-date';date.textContent=x.date||'';
    const main=document.createElement('span');main.className='expense-main';const b=document.createElement('b');b.textContent=x.title;const sm=document.createElement('small');sm.textContent=[x.kind,x.platform,x.note].filter(Boolean).join(' · ');main.append(b,sm);
+   if(x.noteImage){const im=document.createElement('img');im.className='expense-thumb';im.src=x.noteImage;im.alt='';main.append(im)}
    const amount=document.createElement('span');amount.className='expense-amount';amount.textContent=(x.currency==='CNY'?'¥':x.currency+' ')+Number(x.amount||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2});
    const del=document.createElement('button');del.type='button';del.className='icon expense-del';del.setAttribute('aria-label','删除');del.textContent='×';
    del.onclick=async()=>{if(!confirm('删除这条消费记录？'))return;const rr=await fetch('/api/expenses?id='+encodeURIComponent(x.id),{method:'DELETE',credentials:'same-origin'});if(rr.ok)renderExpenses();else alert('删除失败')};
@@ -441,9 +442,12 @@ async function renderExpenses(){
 function openExpenseEditor(){
  const today=new Date().toISOString().slice(0,10);
  const dlg=document.createElement('dialog');dlg.className='sheet expense-dialog';
- dlg.innerHTML='<form><div class="section"><h2>记一笔消费</h2><button type="button" class="icon" data-close>×</button></div><label>日期<input name="date" type="date" value="'+today+'" required></label><label>类型<select name="kind"><option>购买</option><option>充值</option><option>其他</option></select></label><label>平台<input name="platform" placeholder="NS1 / PS5 / Steam / WeGame…"></label><label>名称<input name="title" placeholder="游戏或充值项目" required></label><label>金额<input name="amount" type="number" min="0.01" step="0.01" required></label><label>币种<input name="currency" value="CNY" maxlength="8"></label><label>备注<input name="note" placeholder="可选"></label><p id="expenseError" role="alert"></p><div class="actions"><button type="button" class="action-chip" data-cancel>取消</button><button type="submit">保存</button></div></form>';
+ dlg.innerHTML='<form><div class="section"><h2>记一笔消费</h2><button type="button" class="icon" data-close>×</button></div><label>日期<input name="date" type="date" value="'+today+'" required></label><label>类型<select name="kind"><option>购买</option><option>充值</option><option>其他</option></select></label><label>平台<input name="platform" placeholder="NS1 / PS5 / Steam / WeGame…"></label><label>名称<input name="title" placeholder="游戏或充值项目" required></label><label>金额<input name="amount" type="number" min="0.01" step="0.01" required></label><label>币种<input name="currency" value="CNY" maxlength="8"></label><label>备注<input name="note" placeholder="可选"></label><div class="expense-image-row"><button type="button" class="action-chip" id="expenseImagePick">上传图片</button><input type="file" id="expenseImageFile" accept="image/*" hidden><input type="hidden" name="noteImage"><img id="expenseImagePreview" class="expense-image-preview" hidden alt=""></div><p id="expenseError" role="alert"></p><div class="actions"><button type="button" class="action-chip" data-cancel>取消</button><button type="submit">保存</button></div></form>';
  document.body.append(dlg);dlg.showModal();
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.querySelector('[data-cancel]').onclick=()=>dlg.close();
+ const pick=dlg.querySelector('#expenseImagePick'),file=dlg.querySelector('#expenseImageFile'),prev=dlg.querySelector('#expenseImagePreview'),hidden=dlg.querySelector('[name=noteImage]');
+ pick.onclick=()=>file.click();
+ file.onchange=async()=>{const f=file.files[0];if(!f)return;pick.disabled=true;pick.textContent='上传中…';try{const fd=new FormData();fd.append('file',f);const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');hidden.value=d.urls[0];prev.src=d.urls[0];prev.hidden=false;pick.textContent='更换图片'}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err);pick.textContent='上传图片'}finally{pick.disabled=false;file.value=''}};
  dlg.querySelector('form').onsubmit=async(e)=>{e.preventDefault();const f=new FormData(e.target);const body=Object.fromEntries(f);try{const r=await fetch('/api/expenses',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error||'保存失败');dlg.close();renderExpenses()}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}};
  dlg.addEventListener('close',()=>dlg.remove());
 }
@@ -587,7 +591,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=110';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=111';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
