@@ -391,7 +391,15 @@ async function handleApi(req, res, url) {
 
   if (pathname === '/api/cover-search' && method === 'GET') {
     try {
-      const results = await searchCovers(searchParams.get('q'), searchParams.get('kind') === 'cart' ? 'cart' : 'box', Math.max(0, Number(searchParams.get('page')) || 0), searchParams.get('filter') === 'all' ? 'all' : 'strict');
+      const q = searchParams.get('q');
+      const relId = searchParams.get('release') || '';
+      let alt = '';
+      try {
+        const rels = JSON.parse(fs.readFileSync(path.join(__dirname, 'public/library/releases.json'), 'utf8'));
+        const hit = rels.find((r) => r.id === relId);
+        if (hit) alt = hit.english || '';
+      } catch {}
+      const results = await searchCovers(q, searchParams.get('kind') === 'cart' ? 'cart' : 'box', Math.max(0, Number(searchParams.get('page')) || 0), searchParams.get('filter') === 'all' ? 'all' : 'strict', alt);
       return sendJSON(res, 200, { results });
     } catch (err) {
       return sendJSON(res, err.status || 502, { error: err.message || '图源不可用' });
