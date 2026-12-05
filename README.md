@@ -21,8 +21,10 @@
 
 需要 Node.js 18 以上，零第三方依赖，不用 `npm install`。
 
+仓库地址：`http://192.168.71.107:3000/LiliaW/cartridge-vault`（内网 Gitea，私有仓库）
+
 ```bash
-git clone <你的仓库地址> cartridge-vault
+git clone http://192.168.71.107:3000/LiliaW/cartridge-vault.git cartridge-vault
 cd cartridge-vault
 CV_PASSWORD='你的密码' node server.js
 ```
@@ -73,13 +75,13 @@ sudo systemctl daemon-reload && sudo systemctl enable --now cartridge-vault
 
 ## 鸿蒙客户端
 
-鸿蒙工程单独放在 **`/volume2/SATA2/cartridge-vault-harmony`**（独立 git 仓库，SATA2 共享盘里可直接访问）。本仓库根目录的 `harmony` 是指向它的软链，已加入 `.gitignore`，不重复存一份。
+鸿蒙工程就在本仓库的 **`harmony/`** 目录里（用 git subtree 从原独立仓合入，完整提交历史都保留）。后端、网页、鸿蒙端现在是同一条提交线，改哪边一起提交即可。
 
 工程本身是 DevEco Studio 的 Stage 模型模板（API 12 / HarmonyOS NEXT）。
 
 ### 构建
 
-1. 把 `/volume2/SATA2/cartridge-vault-harmony` 拷到本地（DevEco 直接开网络盘会很慢），用 DevEco Studio 5.0 及以上打开，等待 Sync
+1. 克隆本仓库到本地（DevEco 直接开网络盘会很慢），用 DevEco Studio 5.0 及以上打开 `cartridge-vault/harmony`，等待 Sync
 2. `File → Project Structure → Signing Configs` 勾选自动签名（需要登录华为开发者账号）
 3. 连真机或启动模拟器，Run `entry`
 
@@ -167,7 +169,7 @@ cartridge-vault/
 │   ├── sw.js              # Service Worker
 │   ├── manifest.webmanifest
 │   └── icons/
-├── harmony -> /volume2/SATA2/cartridge-vault-harmony   # 软链（工程本体在 SATA2，独立仓库）
+├── harmony/               # 鸿蒙工程（git subtree 合入，保留独立历史）
 ├── deploy/                # nginx / systemd 示例
 ├── Dockerfile
 └── docker-compose.yml
