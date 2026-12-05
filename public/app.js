@@ -118,6 +118,7 @@ let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
 const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false'});
 const cropDrafts={boxImage:null,cartImage:null};
+let coverAspectDraft=null,editingSteam=false;
 let linkDrafts=[],tagDrafts=[];
 let ratesCache=null;
 try{ratesCache=JSON.parse(localStorage.getItem('vault-rates'))}catch{ratesCache=null}
@@ -421,7 +422,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=132';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=133';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -566,12 +567,18 @@ async function openDetail(c,push=true){
   viewer?.close();el('model').classList.remove('model-ready');el('flat').hidden=true;
   const pack=el('steamPack');pack.hidden=false;
   const cover=record?.cartImage||record?.boxImage||(record?.custom?.cover?'data:image/jpeg;base64,'+record.custom.cover:'');
-  pack.innerHTML='<div class="steam-stage"><div class="steam-card idle"><div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'></div><div class="steam-face steam-back"><span class="steam-bigmark"></span><b>STEAM</b></div></div></div>';
+  const ar=Number(record?.coverAspect)||0;
+  let ratio=ar||2/3;
+  if(!ar&&cover){try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=cover});ratio=im.naturalWidth/im.naturalHeight}catch{}}
+  const maxW=pack.clientWidth*.82,maxH=pack.clientHeight*.82;
+  let cw=maxW,ch=cw/ratio;if(ch>maxH){ch=maxH;cw=ch*ratio}
+  pack.innerHTML='<div class="steam-float"><div class="steam-card"><div class="steam-depth"></div><div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'></div><div class="steam-face steam-back"><span class="steam-bigmark"></span><b>STEAM</b></div></div></div>';
   const card=pack.querySelector('.steam-card');
+  card.style.width=Math.max(60,cw)+'px';card.style.height=Math.max(60,ch)+'px';
   let drag=null;
-  card.addEventListener('pointerdown',e=>{e.preventDefault();drag={x:e.clientX,y:e.clientY};card.classList.remove('idle');card.style.transition='none';card.style.cursor='grabbing';card.setPointerCapture(e.pointerId)});
+  card.addEventListener('pointerdown',e=>{e.preventDefault();drag={x:e.clientX,y:e.clientY};card.style.transition='none';card.style.cursor='grabbing';card.setPointerCapture(e.pointerId)});
   card.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;card.style.transform='rotateY('+(dx*.45)+'deg) rotateX('+(-dy*.35)+'deg)'});
-  const reset=()=>{drag=null;card.style.transition='transform .28s ease';card.style.cursor='grab';card.style.transform='';card.classList.add('idle')};
+  const reset=()=>{drag=null;card.style.transition='transform .28s ease';card.style.cursor='grab';card.style.transform=''};
   card.addEventListener('pointerup',reset);card.addEventListener('pointercancel',reset);
   el('hint').textContent='Steam 游戏 · 拖动或自动旋转';
   return;
@@ -657,7 +664,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=132';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=133';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -789,6 +796,7 @@ function editRecord(c,wish){
  const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
  const readAddedAt=editAddedTime(el('addedAt'),!existing||converting?Date.now():existing.addedAt);
  const selectedRelease=catalog.get(c.release);
+ editingSteam=(c.platform||selectedRelease.platform)==='Steam';coverAspectDraft=existing?.coverAspect||null;
  const editions=selectedRelease.custom?[selectedRelease]:games.get(selectedRelease.game).editions;
  const dlg=el('saveForm'),field=wish?'target':'paid';
  const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
@@ -856,6 +864,7 @@ function editRecord(c,wish){
   const coverImage=el('boxImage').value.trim();
   if(coverImage){entry.boxImage=coverImage;entry.cartImage=coverImage}else{delete entry.boxImage;delete entry.cartImage}
   if(coverImage&&cropDrafts.boxImage){entry.boxCrop=cropDrafts.boxImage;entry.cartCrop=cropDrafts.boxImage}else{delete entry.boxCrop;delete entry.cartCrop}
+  const aspect=cropDrafts.boxImage?.aspect||coverAspectDraft;if(coverImage&&aspect)entry.coverAspect=aspect;else delete entry.coverAspect
   if(physicalEdition)entry.physicalEdition=physicalEdition;else delete entry.physicalEdition;
   const pattern=catalog.get(release).gen===1?/^L[A-D]-[A-Z0-9]-[A-Z0-9]{5}-[A-Z0-9]{3,4}$/:/^L[BNP]-[A-Z0-9]{5}-[A-Z0-9]{3,4}-[A-Z0-9]$/;
   if(entry.printedCode&&!pattern.test(entry.printedCode)&&!Array.from(el('codes').options).some(o=>o.value===entry.printedCode)){
@@ -886,7 +895,7 @@ function editRecord(c,wish){
 for(const [btn,file,input] of [['uploadBox','boxFile','boxImage']]){
  el(btn).onclick=()=>el(file).click();
  el(file).onchange=async()=>{const f=el(file).files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
-  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];cropDrafts[input]=null;syncArtPreviews();el('saveError').textContent='已上传';openCropEditor(input,'3 / 4')}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
+  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];cropDrafts[input]=null;syncArtPreviews();el('saveError').textContent='已上传';openCropEditor(input,editingSteam?'auto':'3 / 4',editingSteam)}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
 }
 function artPreviewUrl(v){return /^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v}
 function loadArtImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=artPreviewUrl(url)})}
@@ -905,23 +914,31 @@ async function syncArtPreviews(){
  for(const [inputId,mediaId,origId,prevId,kind] of [['boxImage','boxMedia','boxOriginal','boxPreview','box']]){
   const v=el(inputId).value.trim(),media=el(mediaId);
   if(!v){media.hidden=true;continue}
-  media.hidden=false;el(origId).src=artPreviewUrl(v);
+  media.hidden=false;el(origId).src=artPreviewUrl(v);try{const meta=await loadArtImage(v);coverAspectDraft=meta.naturalWidth/meta.naturalHeight}catch{}
   try{const c=await croppedCanvas(v,cropDrafts.boxImage,120,160);el(prevId).src=c.toDataURL('image/jpeg',0.85)}catch{el(prevId).src=artPreviewUrl(v)}
  }
 }
-async function openCropEditor(inputId,aspect){
+async function openCropEditor(inputId,aspect,allowSize=false){
  const url=el(inputId).value.trim();if(!url)return;
  let im;try{im=await loadArtImage(url)}catch{el('saveError').textContent='图片加载失败，换一张或检查链接';return}
  const crop={zoom:1,ox:0,oy:0,...(cropDrafts[inputId]||{})};
+ let ow=Math.max(64,Math.min(4000,Math.round(im.naturalWidth||720))),oh=Math.max(64,Math.min(4000,Math.round(im.naturalHeight||960)));
+ if(allowSize&&crop.aspect&&crop.aspect>0){oh=Math.round(ow/crop.aspect)}
+ const sizeHtml=allowSize?'<div class="crop-size"><label>宽<input type="number" min="64" max="4000" step="1" value="'+ow+'"></label><label>高<input type="number" min="64" max="4000" step="1" value="'+oh+'"></label></div>':'';
  const dlg=document.createElement('dialog');dlg.className='sheet crop-dialog';
- dlg.innerHTML='<div class="section"><h2>调整图片</h2><button type="button" class="icon" data-close>×</button></div><div class="crop-stage"><img alt=""><div class="crop-grid"></div><div class="crop-banner" hidden></div></div><label class="crop-zoom">缩放<input type="range" min="25" max="300" value="100"></label><div class="actions"><button type="button" class="action-chip" data-cancel>取消</button><button type="button" class="action-chip" data-ok>确定</button></div>';
+ dlg.innerHTML='<div class="section"><h2>调整图片</h2><button type="button" class="icon" data-close>×</button></div>'+sizeHtml+'<div class="crop-stage"><img alt=""><div class="crop-grid"></div><div class="crop-banner" hidden></div></div><label class="crop-zoom">缩放<input type="range" min="25" max="300" value="100"></label><div class="actions"><button type="button" class="action-chip" data-cancel>取消</button><button type="button" class="action-chip" data-ok>确定</button></div>';
  document.body.append(dlg);dlg.showModal();
  const stage=dlg.querySelector('.crop-stage'),img=dlg.querySelector('.crop-stage img'),zoom=dlg.querySelector('.crop-zoom input');
- stage.style.aspectRatio=aspect;
+ stage.style.aspectRatio=allowSize?ow+' / '+oh:aspect;
  const rel=catalog.get(el('edition').value),gen=rel?.gen===2?2:1;
  if(inputId==='cartImage'){const bn=dlg.querySelector('.crop-banner');bn.hidden=false;bn.style.backgroundImage='url(/banner-switch'+gen+'.png?v=45)';bn.style.backgroundColor=gen===2?'rgba(252,32,32,.45)':'rgba(230,0,18,.45)'}
  img.src=artPreviewUrl(url);
  const layout=()=>{const sw=stage.clientWidth,sh=stage.clientHeight;const base=Math.max(sw/im.width,sh/im.height)*1.18;const dw=im.width*base*crop.zoom,dh=im.height*base*crop.zoom;const mx=Math.max(0,Math.abs(dw-sw)/2/sw),my=Math.max(0,Math.abs(dh-sh)/2/sh);crop.ox=clampN(crop.ox,-mx,mx);crop.oy=clampN(crop.oy,-my,my);img.style.width=dw+'px';img.style.height=dh+'px';img.style.left='50%';img.style.top='50%';img.style.transform=`translate(-50%,-50%) translate(${crop.ox*sw}px,${crop.oy*sh}px)`};
+ const sizeInputs=dlg.querySelectorAll('.crop-size input');
+ if(sizeInputs.length){
+  const apply=()=>{ow=Math.max(64,Math.min(4000,Number(sizeInputs[0].value)||im.naturalWidth));oh=Math.max(64,Math.min(4000,Number(sizeInputs[1].value)||im.naturalHeight));stage.style.aspectRatio=ow+' / '+oh;layout()};
+  sizeInputs.forEach(i=>i.oninput=apply);
+ }
  zoom.value=String(Math.round(crop.zoom*100));
  zoom.oninput=()=>{crop.zoom=Number(zoom.value)/100;layout()};
  let drag=null;
@@ -932,7 +949,7 @@ async function openCropEditor(inputId,aspect){
  stage.addEventListener('wheel',e=>{e.preventDefault();const dir=e.deltaY<0?1:-1;crop.zoom=clampN(crop.zoom*(dir>0?1.1:0.9),.25,3);zoom.value=String(Math.round(crop.zoom*100));layout()},{passive:false});
  dlg.querySelector('[data-cancel]').onclick=()=>dlg.close();
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();
- dlg.querySelector('[data-ok]').onclick=()=>{cropDrafts[inputId]={zoom:crop.zoom,ox:crop.ox,oy:crop.oy};dlg.close();syncArtPreviews()};
+ dlg.querySelector('[data-ok]').onclick=()=>{cropDrafts[inputId]={zoom:crop.zoom,ox:crop.ox,oy:crop.oy,...(allowSize?{aspect:ow/oh}:{})};dlg.close();syncArtPreviews()};
  dlg.addEventListener('close',()=>dlg.remove());
  requestAnimationFrame(layout);
 }
@@ -964,7 +981,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
      let use=(await probe(x.url))?x.url:((x.thumb&&await probe(x.thumb))?x.thumb:'');
      if(!use){el('saveError').textContent='这张图无法访问，换一张试试';return}
      el(inputId).value=use;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;more.hidden=true;el('saveError').textContent='已选择图片';
-     openCropEditor(inputId,'3 / 4')};
+     openCropEditor(inputId,editingSteam?'auto':'3 / 4',editingSteam)};
     box.append(b);
    }
   }catch(e){if(reset)box.textContent=String(e.message||e)}
@@ -974,7 +991,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
 try{const cf=el('coverFilter');const saved=localStorage.getItem('cv-cover-filter');if(saved)cf.value=saved;cf.onchange=()=>localStorage.setItem('cv-cover-filter',cf.value)}catch{}
 bindCoverSearch('coverSearchBox','boxResults','boxImage','box','moreBox');
 
-el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage','3 / 4')};
+el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage',editingSteam?'auto':'3 / 4',editingSteam)};
 
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
 async function imageCoverData(url){
