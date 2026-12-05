@@ -466,7 +466,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=219';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=220';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -721,7 +721,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=219';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=220';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -760,8 +760,8 @@ function openDirectory(query='',gen=0){
 function showAddGameSheet(){
  const box=el('addGameChoices');box.replaceChildren();
  for(const o of [
-  {key:'NS1',gen:1,icon:'/icons/platform-ns1.png',sub:'搜索 Switch 游戏库'},
-  {key:'NS2',gen:2,icon:'/icons/platform-ns2.png',sub:'搜索 Switch 2 游戏库'},
+  {key:'NS1',gen:1,icon:'/icons/platform-ns1-red.png',sub:'搜索 Switch 游戏库'},
+  {key:'NS2',gen:2,icon:'/icons/platform-ns2-red.png',sub:'搜索 Switch 2 游戏库'},
   {key:'Steam',gen:0,icon:'/icons/platform-steam.svg',sub:'搜索 Steam 商店'}
  ]){
   const b=document.createElement('button');b.type='button';b.className='add-game-option';
@@ -1004,7 +1004,7 @@ async function openCropEditor(inputId,aspect,allowSize=false){
  const stage=dlg.querySelector('.crop-stage'),img=dlg.querySelector('.crop-stage img'),zoom=dlg.querySelector('.crop-zoom input');
  stage.style.aspectRatio=allowSize?ow+' / '+oh:aspect;
  const rel=catalog.get(el('edition').value),gen=rel?.gen===2?2:1;
-  if(inputId==='cartImage'){const bn=dlg.querySelector('.crop-banner');bn.hidden=false;bn.style.backgroundImage='url(/banner-switch'+gen+'.png?v=45)';bn.style.backgroundSize='auto '+(gen===2?'82%':'62%');bn.style.backgroundColor=gen===2?'rgba(252,32,32,.45)':'rgba(230,0,18,.45)'}
+  if(inputId==='cartImage'){const bn=dlg.querySelector('.crop-banner');bn.hidden=false;bn.style.backgroundImage='url(/banner-switch'+gen+'.png?v=46)';bn.style.backgroundSize='contain';bn.style.backgroundColor='rgba(230,0,18,.45)'}
  img.src=artPreviewUrl(url);
  const layout=()=>{const sw=stage.clientWidth,sh=stage.clientHeight;const base=Math.max(sw/im.width,sh/im.height)*1.18;const dw=im.width*base*crop.zoom,dh=im.height*base*crop.zoom;const mx=Math.max(0,Math.abs(dw-sw)/2/sw),my=Math.max(0,Math.abs(dh-sh)/2/sh);crop.ox=clampN(crop.ox,-mx,mx);crop.oy=clampN(crop.oy,-my,my);img.style.width=dw+'px';img.style.height=dh+'px';img.style.left='50%';img.style.top='50%';img.style.transform=`translate(-50%,-50%) translate(${crop.ox*sw}px,${crop.oy*sh}px)`};
  const sizeInputs=dlg.querySelectorAll('.crop-size input');
