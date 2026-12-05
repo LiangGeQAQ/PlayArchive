@@ -132,22 +132,23 @@ function renderCount(){
   if(state.search||state.tab!=='shelf')return;
   const approx=ratesCache?.source==='fallback';
   const fmt=n=>Math.round(n).toLocaleString(language);
-  let paid=null,msrp=null;
+  let p=0,pa=false,m=0,ma=false;
+  for(const rec of owned){
+    const pv=convertCNY(rec.paid);if(pv!=null){pa=true;p+=pv}
+    const mv=convertCNY(rec.msrp);if(mv!=null){ma=true;m+=mv}
+  }
+  let paid,msrp;
   if(ratesCache){
-    let p=0,pa=false,m=0,ma=false;
-    for(const rec of owned){
-      const pv=convertCNY(rec.paid);if(pv!=null){pa=true;p+=pv}
-      const mv=convertCNY(rec.msrp);if(mv!=null){ma=true;m+=mv}
-    }
-    if(pa)paid=(approx?'约 ':'')+'CNY '+fmt(p);
-    if(ma)msrp=(approx?'约 ':'')+'CNY '+fmt(m);
+    paid=(pa&&approx?'约 ':'')+'CNY '+fmt(pa?p:0);
+    msrp=(ma&&approx?'约 ':'')+'CNY '+fmt(ma?m:0);
   }
   else{
     const amounts=new Map();
     for(const c of owned){if(c.paid){const [unit,n]=c.paid.split(' ');amounts.set(unit,(amounts.get(unit)||0)+Math.round(Number(n)*100))}}
-    paid=Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language)).join(' / ');
+    paid=amounts.size?Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language)).join(' / '):'CNY 0';
+    msrp='CNY 0';
   }
-  el('count').textContent=[t('已拥有')+' '+owned.length,...(paid?[t('合计花费')+' '+paid]:[]),...(msrp?[t('官方价值')+' '+msrp]:[]),...(wishes.length?[t('心愿单')+' '+wishes.length]:[])].join(' · ');
+  el('count').textContent=[t('已拥有')+' '+owned.length,t('合计花费')+' '+paid,t('官方价值')+' '+msrp,t('心愿单')+' '+wishes.length].join(' · ');
 }
 async function loadRates(){
   try{
@@ -533,13 +534,24 @@ async function openDetail(c,push=true){
  const tags=[...new Set((c.tags||[]).filter(Boolean))];
  el('detailTags').hidden=!tags.length;
  el('detailTags').replaceChildren(...tags.map(tag=>{const s=document.createElement('span');s.textContent=tag;return s}));
- const links=(c.links||[]).filter(l=>l&&l.url);
- el('detailLinks').hidden=!links.length;
- el('detailLinks').replaceChildren(...links.map(l=>{
-  const b=textButton(l.label||l.url,()=>VaultLibrary.openSource(l.url),'detail-link');
-  b.setAttribute('aria-label',t('打开链接')+' · '+(l.label||l.url));
-  return b;
- }));
+  const gameLinks=[];{
+   const seen=new Set();
+   for(const rec of cards){
+    const rel=catalog.get(rec.release);
+    if(!rel||rel.game!==currentRelease.game)continue;
+    for(const l of (rec.links||[]))if(l&&l.url&&!seen.has(l.url)){seen.add(l.url);gameLinks.push(l)}
+   }
+  }
+  el('detailLinks').hidden=!gameLinks.length;
+  if(gameLinks.length){
+   const head=document.createElement('div');head.className='album-header';
+   const heading=document.createElement('h3');heading.textContent=t('游戏文章');head.append(heading);
+   el('detailLinks').replaceChildren(head,...gameLinks.map(l=>{
+    const b=textButton(l.label||l.url,()=>VaultLibrary.openSource(l.url),'detail-link');
+    b.setAttribute('aria-label',t('打开链接')+' · '+(l.label||l.url));
+    return b;
+   }));
+  }
  if((!record || c.wish)&&!currentRelease.custom){
   const sheets=['1FNyvbbU64Pb9lheg28gC_5fMalIYJ0aD763T7M1QqF0','1LEIJUOanvkKq9kv1fSOnD40GdE1Jt5LzSYsg8yAPmb8'];
   const source=catalog.get(c.release).sources?.[dataMarket(c.region)] || 'https://docs.google.com/spreadsheets/d/'+sheets[c.generation-1]+'/edit';
