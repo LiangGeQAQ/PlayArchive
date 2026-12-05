@@ -203,6 +203,7 @@ function ensureFaceViewer(face,card,angle){
  }).catch(()=>{});
 }
 const stack=el('stack'),faces=new Map(),facePool=[];
+function resetShelfFaces(){for(const f of faces.values())f.__viewer?.close?.();for(const f of facePool)f.__viewer?.close?.();faces.clear();facePool.length=0;stack.replaceChildren()}
 let faceWidth=0,visibleRadius=0,paintFrame=0;
 function paintStack(position){
  if(!faceWidth||!shelfCards.length)return;
@@ -298,7 +299,7 @@ rail.addEventListener('click',event=>{
 function shelf(items,c){
  const index=items.indexOf(c);
  if(shelfFan!==state.fan||items.length!==shelfCards.length||items.some((card,i)=>card!==shelfCards[i])){
-  shelfFan=state.fan;shelfCards=items;for(const f of faces.values())f.__viewer?.close?.();for(const f of facePool)f.__viewer?.close?.();faces.clear();facePool.length=0;stack.replaceChildren();
+  shelfFan=state.fan;shelfCards=items;resetShelfFaces();
   rail.replaceChildren(...items.map((card,i)=>{
    const button=document.createElement('button');button.className='tile';button.dataset.index=i;
    button.setAttribute('aria-label',card.title);return button;
@@ -452,7 +453,7 @@ document.onkeydown=e=>{if(e.key==='Escape'&&closeDetailMenu(true)){e.preventDefa
 el('searchOpen').onclick=openSearch;
 el('fan').onclick=()=>{state.fan=!state.fan;localStorage.setItem('vault-fan',state.fan);render();el('calendar').contentWindow?.refreshCovers?.()};
 const bannerToggle=document.getElementById('bannerToggle');
-if(bannerToggle){const sync=()=>bannerToggle.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));sync();bannerToggle.onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));sync();render();el('calendar').contentWindow?.refreshCovers?.()}}
+if(bannerToggle){const sync=()=>bannerToggle.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));sync();bannerToggle.onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));sync();resetShelfFaces();render();el('calendar').contentWindow?.refreshCovers?.()}}
 for(const [k,g] of Object.entries({shelf:'cards',wish:'heart',timeline:'date'})){
  const b=btn('','<span>'+icon(g)+'</span>'+t(names[k]),()=>{state.tab=k;el('pages').scrollTop=0;render()});
  b.dataset.tab=k;el('nav').append(b)
@@ -462,7 +463,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=47';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=48';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
