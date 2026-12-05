@@ -142,3 +142,14 @@ b='r.getContext("2d").drawImage(t,56*t.width/672,71*t.height/992,Math.round(564*
 s=s.replace(a,b)
 open(p,'w').write(s)
 PYEOF
+
+# 修补 11：再内缩 4px、底部多裁 10px，减少红线/暗带。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+a='r.width=Math.round(564*t.width/672);r.height=Math.round(804*t.height/992);r.getContext("2d").drawImage(t,56*t.width/672,71*t.height/992,Math.round(564*t.width/672),Math.round(718*t.height/992),0,0,r.width,r.height)'
+b='r.width=Math.round(560*t.width/672);r.height=Math.round(804*t.height/992);r.getContext("2d").drawImage(t,58*t.width/672,71*t.height/992,Math.round(560*t.width/672),Math.round(708*t.height/992),0,0,r.width,r.height)'
+s=s.replace(a,b)
+open(p,'w').write(s)
+PYEOF
