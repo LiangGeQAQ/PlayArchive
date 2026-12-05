@@ -179,15 +179,15 @@ async function steamTexture(card,width){
  const src=steamCoverOf(card);const c=document.createElement('canvas');c.width=width;c.height=Math.round(width*992/672);const x=c.getContext('2d');x.scale(c.width/672,c.height/992);
  x.fillStyle='#13202c';x.fillRect(0,0,672,992);
  // 卡包内部错落：先画 3 张略偏移的内卡边缘，再盖主封面
- for(let i=3;i>=1;i--){x.beginPath();x.roundRect(48+i*12,71+i*9,576,804,27);x.fillStyle=i===3?'#0b1420':i===2?'#162736':'#22384a';x.fill();x.strokeStyle='rgba(255,255,255,.18)';x.lineWidth=1;x.stroke()}
- x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.fillStyle='#101b26';x.fillRect(48,71,576,804);
- if(src){try{const im=await loadArtImage(src);drawCropped(x,im,card.cartCrop||card.boxCrop,48,71,576,804)}catch{}}
+ for(let i=3;i>=1;i--){x.beginPath();x.roundRect(49+i*3,72+i*3,576,804,27);x.fillStyle=i===3?'#0b1420':i===2?'#162736':'#22384a';x.fill();x.strokeStyle='rgba(255,255,255,.18)';x.lineWidth=1;x.stroke()}
+ x.save();x.beginPath();x.roundRect(58,81,556,784,24);x.clip();x.fillStyle='#101b26';x.fillRect(58,81,556,784);
+ if(src){try{const im=await loadArtImage(src);drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}catch{}}
  x.restore();
  if(localStorage.getItem('vault-banner')!=='false'){
-  x.save();x.beginPath();x.roundRect(48,71,576,201,[27,27,0,0]);x.clip();x.fillStyle='#1b6ec2';x.fillRect(48,71,576,201);
+  x.save();x.beginPath();x.roundRect(58,81,556,196,[24,24,0,0]);x.clip();x.fillStyle='#1b6ec2';x.fillRect(58,81,556,196);
   try{const logo=await loadArtImage('/icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);
    x.font='800 48px system-ui,sans-serif';x.textBaseline='middle';x.textAlign='left';const tw=x.measureText('STEAM').width;const ih=76,iw=ih*logo.naturalWidth/logo.naturalHeight,gap=16,total=iw+gap+tw,left=336-total/2;
-   x.drawImage(lc,left,172-ih/2,iw,ih);x.fillStyle='#fff';x.fillText('STEAM',left+iw+gap,172);}catch{}
+   x.drawImage(lc,left,179-ih/2,iw,ih);x.fillStyle='#fff';x.fillText('STEAM',left+iw+gap,179);}catch{}
   x.restore();
  x.strokeStyle='#0a0f14';x.lineWidth=14;x.beginPath();x.roundRect(48,71,576,804,27);x.stroke();
  x.strokeStyle='#1b6ec2';x.lineWidth=5;x.beginPath();x.roundRect(48,71,576,804,27);x.stroke();
@@ -204,7 +204,7 @@ async function cardTexture(card,spec,width){
  const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=/^https?:/i.test(customImage)?('/api/image-proxy?url='+encodeURIComponent(customImage)):customImage});
  const c=document.createElement('canvas');c.width=width;c.height=Math.round(width*992/672);const x=c.getContext('2d');x.scale(width/672,width*992/672/992);
  x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.restore();
- x.save();x.beginPath();x.rect(48,71,576,804);x.clip();drawCropped(x,im,card.cartCrop||card.boxCrop,48,71,576,804);x.restore();
+ x.save();x.beginPath();x.rect(48,71,576,804);x.clip();drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784);x.restore();
  const release=catalog.get(card.release);
  await paintOverlay(x,release,card.region,card.code,localStorage.getItem('vault-banner')!=='false');
  return c;
@@ -459,7 +459,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=183';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=184';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -713,7 +713,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=183';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=184';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
