@@ -223,6 +223,23 @@ function hitShelfCard(x,y){
 }
 bindCardGloss(rail,e=>faces.get(hitShelfCard(e.clientX,e.clientY))?.querySelector('vault-face'),{touch:true});
 bindCardGloss(el('other'),e=>e.target.closest('.gridcard vault-face'),{touch:true});
+// 桌面端鼠标靠近时的轻微 3D 倾斜，和光栅动效叠加。
+let tiltFace=null;
+function resetTilt(){if(tiltFace){tiltFace.style.removeProperty('transform');tiltFace.style.removeProperty('transition');tiltFace=null}}
+rail.addEventListener('pointermove',e=>{
+ if(e.pointerType!=='mouse'||e.buttons||reducedMotion.matches){if(e.pointerType!=='mouse')resetTilt();return}
+ const face=faces.get(hitShelfCard(e.clientX,e.clientY))?.querySelector('vault-face');
+ if(!face){resetTilt();return}
+ if(tiltFace&&tiltFace!==face)resetTilt();
+ const b=face.getBoundingClientRect();if(!b.width||!b.height)return;
+ const nx=Math.max(-1,Math.min(1,(e.clientX-b.left)/b.width*2-1));
+ const ny=Math.max(-1,Math.min(1,(e.clientY-b.top)/b.height*2-1));
+ face.style.transition='transform .12s ease-out';
+ face.style.transform='perspective(900px) rotateX('+(-ny*7).toFixed(2)+'deg) rotateY('+(nx*9).toFixed(2)+'deg) scale(1.02)';
+ tiltFace=face;
+},{passive:true});
+rail.addEventListener('pointerleave',resetTilt);
+rail.addEventListener('scroll',resetTilt,{passive:true});
 rail.addEventListener('click',event=>{
  const i=event.detail===0 ? event.target.closest('.tile')?.dataset.index : hitShelfCard(event.clientX,event.clientY);
  if(i===undefined)return;
@@ -391,8 +408,9 @@ for(const [k,g] of Object.entries({shelf:'cards',wish:'heart',timeline:'date'}))
 
 let viewerLoad;
 function loadViewer(){
+ if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='viewer.js';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
