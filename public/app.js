@@ -419,7 +419,7 @@ function searchPage(){
 }
 function render(){
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=126';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=127';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -628,7 +628,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=126';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=127';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -802,7 +802,17 @@ function editRecord(c,wish){
  }
  el('edition').onchange=()=>{el('physicalEdition').value='';pickEdition(el('market').value)};el('market').onchange=pickRegion;
  pickEdition(c.region);
- if(existing?.printedCode)el('printed').value=existing.printedCode;
+ const isSteam=(c.platform||selectedRelease.platform)==='Steam';
+ const formats=new Set(Object.values(selectedRelease.variants||{}).flat().map(v=>v.format));
+ const digitalOnly=!isSteam&&formats.size>0&&[...formats].every(f=>f==='gameKey');
+ el('editionLabel').hidden=isSteam;
+ el('printedBlock').hidden=isSteam;
+ el('printedBlock').classList.toggle('muted',digitalOnly);
+ el('printed').disabled=digitalOnly;
+ if(isSteam||digitalOnly)el('printed').value='';
+ if(existing?.printedCode&&!isSteam&&!digitalOnly)el('printed').value=existing.printedCode;
+ if(digitalOnly)el('printed').placeholder='数字版无需卡带编号';
+ if(isSteam)el('printed').placeholder='Steam 无卡带编号';
  dlg.showModal();dlg.scrollTop=0;
  dlg.querySelector('form').onsubmit=e=>{
   e.preventDefault();
