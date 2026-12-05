@@ -24,6 +24,7 @@ const glyphs = {
   arrow:'<path d="m9 5 7 7-7 7"/>',back:'<path d="m14 5-7 7 7 7"/>',
   heart:'<path d="M20 5c-3-2-6-1-8 2-2-3-5-4-8-2-4 4-1 8 8 15 9-7 12-11 8-15Z"/>',
   date:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18m-14 4h2m4 0h2"/>',
+  wallet:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14h2"/>',
   sort:'<path d="M7 20V7M4 10l3-3 3 3M17 4v13M14 14l3 3 3-3"/>'
 };
 function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+glyphs[k]+'</svg>'}
@@ -106,7 +107,7 @@ function syncLibrary(){
  owned.sort((a,b)=>compareCopies(a,b,sort,dir,collator));
 }
 syncLibrary();
-const names={shelf:'陈列架',wish:'心愿单',timeline:'发售时间线'};
+const names={shelf:'陈列架',wish:'心愿单',expenses:'消费记录',timeline:'发售时间线'};
 const state={tab:'shelf',gen:0,platforms:new Set((()=>{try{return JSON.parse(localStorage.getItem('vault-platforms')||'[]')}catch{return []}})()),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null};
 const platformOf=c=>c.platform||('NS'+c.generation);
 const PLATFORM_ICONS={NS1:'/icons/platform-ns1.png',NS2:'/icons/platform-ns2.png',PS5:'/icons/platform-playstation.svg',PS:'/icons/platform-playstation.svg',PLAYSTATION:'/icons/platform-playstation.svg',STEAM:'/icons/platform-steam.svg',EPIC:'/icons/platform-epicgames.svg',EPICGAMES:'/icons/platform-epicgames.svg',WEGAME:'/icons/platform-wegame.svg',TENCENT:'/icons/platform-wegame.svg',MIHOYO:'/icons/platform-mihoyo.svg'};
@@ -392,7 +393,8 @@ function render(){
  el('columns').hidden=!isShelf;el('other').hidden=isShelf;
  if(state.search){searchPage();return}
  if(cal)return
- if(state.tab==='wish'){el('other').innerHTML='<div class="cardgrid" style="margin-top:14px"></div>';pageRows(el('other').firstChild,wishes,c=>row(c,true,choose));if(!wishes.length)el('other').textContent=t('点击＋添加卡带');return}
+ if(state.tab==='wish'){el('other').innerHTML='<div class="cardgrid" style="margin-top:14px"></div>';pageRows(el('other').firstChild,wishes,c=>row(c,true,choose));if(!wishes.length){el('other').innerHTML='<div class="empty-state"><p>'+t('点击＋添加卡带')+'</p><button type="button" class="action-chip" id="emptyAdd">＋ '+t('添加卡带')+'</button></div>';el('emptyAdd').onclick=()=>el('add').click()}return}
+ if(state.tab==='expenses'){renderExpenses();return}
  const items=filtered(),c=items.find(c=>c.id===state.selected)||items[0];
  if(!owned.length){el('columns').hidden=true;el('other').hidden=false;el('other').textContent=t('点击＋添加卡带');return}
  el('showcase').hidden=!c;
@@ -409,6 +411,36 @@ function render(){
   el('items').className='rows';pageRows(el('items'),items,c=>row(c,false,choose,true));
  }
 
+}
+function moneyText(n){return '¥'+Number(n||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2})}
+async function renderExpenses(){
+ el('other').innerHTML='<div class="expenses"><div class="expense-head"><button type="button" class="action-chip" id="addExpense">＋ 记一笔</button><span id="expenseTotal" class="expense-total"></span></div><div id="expenseList" class="expense-list">加载中…</div></div>';
+ el('addExpense').onclick=openExpenseEditor;
+ try{
+  const r=await fetch('/api/expenses',{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'加载失败');
+  const list=el('expenseList');list.replaceChildren();
+  if(!d.expenses.length){list.innerHTML='<div class="empty-state"><p>还没有消费记录</p></div>';el('count').textContent='消费记录 · 0';return}
+  const cny=d.expenses.filter(x=>x.currency==='CNY').reduce((n,x)=>n+Number(x.amount||0),0);
+  el('expenseTotal').textContent='合计 '+moneyText(cny);el('count').textContent='消费记录 · '+d.expenses.length;
+  for(const x of d.expenses){
+   const row=document.createElement('div');row.className='expense-row';
+   const date=document.createElement('span');date.className='expense-date';date.textContent=x.date||'';
+   const main=document.createElement('span');main.className='expense-main';const b=document.createElement('b');b.textContent=x.title;const sm=document.createElement('small');sm.textContent=[x.kind,x.platform,x.note].filter(Boolean).join(' · ');main.append(b,sm);
+   const amount=document.createElement('span');amount.className='expense-amount';amount.textContent=(x.currency==='CNY'?'¥':x.currency+' ')+Number(x.amount||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2});
+   const del=document.createElement('button');del.type='button';del.className='icon expense-del';del.setAttribute('aria-label','删除');del.textContent='×';
+   del.onclick=async()=>{if(!confirm('删除这条消费记录？'))return;const rr=await fetch('/api/expenses?id='+encodeURIComponent(x.id),{method:'DELETE',credentials:'same-origin'});if(rr.ok)renderExpenses();else alert('删除失败')};
+   row.append(date,main,amount,del);list.append(row);
+  }
+ }catch(e){el('expenseList').textContent=String(e.message||e)}
+}
+function openExpenseEditor(){
+ const today=new Date().toISOString().slice(0,10);
+ const dlg=document.createElement('dialog');dlg.className='sheet expense-dialog';
+ dlg.innerHTML='<form><div class="section"><h2>记一笔消费</h2><button type="button" class="icon" data-close>×</button></div><label>日期<input name="date" type="date" value="'+today+'" required></label><label>类型<select name="kind"><option>购买</option><option>充值</option><option>其他</option></select></label><label>平台<input name="platform" placeholder="NS1 / PS5 / Steam / WeGame…"></label><label>名称<input name="title" placeholder="游戏或充值项目" required></label><label>金额<input name="amount" type="number" min="0.01" step="0.01" required></label><label>币种<input name="currency" value="CNY" maxlength="8"></label><label>备注<input name="note" placeholder="可选"></label><p id="expenseError" role="alert"></p><div class="actions"><button type="button" class="action-chip" data-cancel>取消</button><button type="submit">保存</button></div></form>';
+ document.body.append(dlg);dlg.showModal();
+ dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.querySelector('[data-cancel]').onclick=()=>dlg.close();
+ dlg.querySelector('form').onsubmit=async(e)=>{e.preventDefault();const f=new FormData(e.target);const body=Object.fromEntries(f);try{const r=await fetch('/api/expenses',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error||'保存失败');dlg.close();renderExpenses()}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}};
+ dlg.addEventListener('close',()=>dlg.remove());
 }
 function openPlatformPicker(){
  const list=[...new Set(cards.map(platformOf))].sort();
@@ -541,7 +573,7 @@ el('appMenu').addEventListener('click',e=>{
 document.addEventListener('pointerdown',e=>{
   if(!el('menuWrap').contains(e.target))closeAppMenu();
 });
-for(const [k,g] of Object.entries({shelf:'cards',wish:'heart',timeline:'date'})){
+for(const [k,g] of Object.entries({shelf:'cards',wish:'heart',expenses:'wallet',timeline:'date'})){
  const b=btn('','<span>'+icon(g)+'</span>'+t(names[k]),()=>{state.tab=k;el('pages').scrollTop=0;render()});
  b.dataset.tab=k;el('nav').append(b)
 }
@@ -550,7 +582,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=107';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=108';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -918,6 +950,12 @@ function backToPreferences(){
  el('chooseLanguage').focus();
 }
 el('settingsBtn').onclick=openPreferences;
+el('brandHome').onclick=()=>{
+ const home=state.tab==='shelf'&&!state.search&&!state.detail;
+ if(state.detail)closeDetail();
+ state.tab='shelf';state.search=false;render();el('pages').scrollTop=0;
+ if(home)openPreferences();
+};
 el('chooseLanguage').onclick=()=>{
  showPreferences(true);
  el('languageChoices').querySelector('[aria-pressed=true]').focus();

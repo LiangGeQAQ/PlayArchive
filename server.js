@@ -16,6 +16,20 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const UPLOAD_DIR = path.join(store.DATA_DIR, 'uploads');
 const ALBUM_DIR = path.join(store.DATA_DIR, 'albums');
 let artSources = null;
+
+const EXPENSE_FILE = path.join(store.DATA_DIR, 'expenses.json');
+function readExpenses() {
+  try {
+    const list = JSON.parse(fs.readFileSync(EXPENSE_FILE, 'utf8'));
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+function writeExpenses(list) {
+  const tmp = EXPENSE_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
+  fs.renameSync(tmp, EXPENSE_FILE);
+}
+
 const ALBUM_LIMIT = 2 * 1024 * 1024 * 1024;
 
 const MIME = {
@@ -409,6 +423,47 @@ async function handleApi(req, res, url) {
       return sendJSON(res, 200, { results });
     } catch (err) {
       return sendJSON(res, err.status || 502, { error: err.message || '图源不可用' });
+    }
+  }
+
+
+  if (pathname === '/api/expenses') {
+    try {
+      if (method === 'GET') {
+        const expenses = readExpenses().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        return sendJSON(res, 200, { expenses });
+      }
+      if (method === 'POST') {
+        const body = JSON.parse((await readBody(req, 256 * 1024)).toString('utf8') || '{}');
+        const title = String(body.title || '').trim().slice(0, 120);
+        const amount = Math.max(0, Math.round(Number(body.amount || 0) * 100) / 100);
+        if (!title) return sendJSON(res, 400, { error: '名称不能为空' });
+        if (!Number.isFinite(amount) || amount <= 0) return sendJSON(res, 400, { error: '金额需大于 0' });
+        const item = {
+          id: crypto.randomUUID(),
+          date: /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? body.date : new Date().toISOString().slice(0, 10),
+          kind: ['购买', '充值', '其他'].includes(body.kind) ? body.kind : '购买',
+          platform: String(body.platform || '').trim().slice(0, 40),
+          title,
+          amount,
+          currency: String(body.currency || 'CNY').trim().slice(0, 8).toUpperCase() || 'CNY',
+          note: String(body.note || '').trim().slice(0, 300),
+          createdAt: new Date().toISOString(),
+        };
+        const list = readExpenses(); list.push(item); writeExpenses(list);
+        return sendJSON(res, 201, { expense: item });
+      }
+      if (method === 'DELETE') {
+        const id = searchParams.get('id') || '';
+        const list = readExpenses();
+        const next = list.filter((x) => x.id !== id);
+        if (next.length === list.length) return sendJSON(res, 404, { error: '记录不存在' });
+        writeExpenses(next);
+        return sendJSON(res, 200, { ok: true });
+      }
+      return sendJSON(res, 405, { error: 'method not allowed' });
+    } catch (err) {
+      return sendJSON(res, 400, { error: err.message || '消费记录操作失败' });
     }
   }
 
