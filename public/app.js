@@ -25,7 +25,8 @@ const glyphs = {
   heart:'<path d="M20 5c-3-2-6-1-8 2-2-3-5-4-8-2-4 4-1 8 8 15 9-7 12-11 8-15Z"/>',
   date:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18m-14 4h2m4 0h2"/>',
   wallet:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14h2"/>',
-  sort:'<path d="M7 20V7M4 10l3-3 3 3M17 4v13M14 14l3 3 3-3"/>'
+  sort:'<path d="M7 20V7M4 10l3-3 3 3M17 4v13M14 14l3 3 3-3"/>',
+  view:'<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>'
 };
 function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+glyphs[k]+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
@@ -55,6 +56,9 @@ function makeCard(release,region=''){
 }
 const sortKeys={added:'添加时间',price:'价格（按币种）',purchased:'购买时间',name:'名称'};
 let sort=localStorage.getItem('sort-key')||'added',dir=Number(localStorage.getItem('sort-dir'))||1;
+const viewSizes=['large','medium','small'];
+let viewSize=viewSizes.includes(localStorage.getItem('vault-view-size'))?localStorage.getItem('vault-view-size'):'medium';
+const viewLabels={large:'大图',medium:'适中',small:'紧凑'};
 const collator=new Intl.Collator(language,{numeric:true,sensitivity:'base'});
 const games=new Map();
 for(const release of releases){
@@ -219,7 +223,7 @@ function row(c,grid,action,detailArrow=false){
  return entry
 }
 const rail = el('rail');
-let indexCards,indexFan;
+let indexCards,indexFan,indexView;
 let shelfCards = [], step = 0, shown = -1, shelfFan;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function scrollToCard(index, animate) {
@@ -430,7 +434,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=140';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=141';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -453,10 +457,11 @@ function render(){
  const picked=[...state.platforms];
  const pf=btn('platform-filter'+(picked.length?' on':''),t('平台')+(picked.length?' · '+picked.length:''),openPlatformPicker);pf.setAttribute('aria-pressed',String(!!picked.length));
  el('filters').replaceChildren(all,pf);
- if(c&&(indexCards!==shelfCards||indexFan!==state.fan)){
-  indexCards=shelfCards;indexFan=state.fan;
-  el('items').className='rows';pageRows(el('items'),items,c=>row(c,false,choose,true));
- }
+  if(c&&(indexCards!==shelfCards||indexFan!==state.fan||indexView!==viewSize)){
+   indexCards=shelfCards;indexFan=state.fan;indexView=viewSize;
+   if(viewSize==='large'){el('items').className='cardgrid';pageRows(el('items'),items,c=>row(c,true,choose))}
+   else{el('items').className='rows'+(viewSize==='small'?' rows-2':'');pageRows(el('items'),items,c=>row(c,false,choose,true))}
+  }
 
 }
 function moneyText(n){return '¥'+Number(n||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2})}
@@ -678,7 +683,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=140';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=141';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1081,6 +1086,11 @@ function showSort(){
  el('sortChoices').replaceChildren(...rows);el('ordering').showModal();
 }
 el('sortBtn').innerHTML=t('排序')+icon('sort');el('sortBtn').onclick=showSort;
+const viewBtn=el('viewBtn');
+const syncViewBtn=()=>{viewBtn.setAttribute('aria-label',t('列表视图')+'：'+t(viewLabels[viewSize]));viewBtn.title=t('列表视图')+'：'+t(viewLabels[viewSize])};
+viewBtn.innerHTML=icon('view');
+viewBtn.onclick=()=>{viewSize=viewSizes[(viewSizes.indexOf(viewSize)+1)%3];localStorage.setItem('vault-view-size',viewSize);syncViewBtn();render()};
+syncViewBtn();
 const languages = {'zh-Hans':'简体中文','zh-Hant':'繁體中文',en:'English',ja:'日本語',ko:'한국어'};
 el('currentLanguage').textContent=languages[language];
 function showPreferences(languagePage=false) {
