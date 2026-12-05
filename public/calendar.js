@@ -35,9 +35,9 @@ function rebuild() {
 
 function dayStyle(ns, steam) {
   const a = (n) => Math.min(0.55, 0.16 + n * 0.045);
-  if (ns && steam) return `background:linear-gradient(180deg,rgba(230,0,18,${a(ns)}) 0 50%,rgba(27,40,56,${a(steam)}) 50% 100%)`;
+  if (ns && steam) return `background:linear-gradient(180deg,rgba(230,0,18,${a(ns)}) 0 50%,rgba(27,110,194,${a(steam)}) 50% 100%)`;
   if (ns) return `background:rgba(230,0,18,${a(ns)})`;
-  if (steam) return `background:rgba(27,40,56,${a(steam)})`;
+  if (steam) return `background:rgba(27,110,194,${a(steam)})`;
   return '';
 }
 
