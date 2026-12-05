@@ -110,6 +110,17 @@ const state={tab:'shelf',gen:0,selected:owned[0]?.id,fan:localStorage.getItem('v
 let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
 const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false'});
+async function cardTexture(card,spec,width){
+ if(!card.cartImage)return paintFace(spec,false,width);
+ const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=/^https?:/i.test(card.cartImage)?('/api/image-proxy?url='+encodeURIComponent(card.cartImage)):card.cartImage});
+ const c=document.createElement('canvas');c.width=672;c.height=992;const x=c.getContext('2d');
+ const sc=Math.max(576/im.width,804/im.height),dw=im.width*sc,dh=im.height*sc;
+ x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.drawImage(im,336-dw/2,71+(804-dh)/2,dw,dh);x.restore();
+ const release=catalog.get(card.release);
+ await paintOverlay(x,release,card.region,card.code,localStorage.getItem('vault-banner')!=='false');
+ return c;
+}
+
 window.timelineFaceSpec=(release,region)=>faceSpec(makeCard(release,region));
 const norm=s=>s.normalize('NFKC').toLowerCase().trim();
 const cardBy=id=>cards.find(c=>c.id===id);
@@ -176,15 +187,8 @@ function ensureFaceViewer(face,card,angle){
   if(face.__card!==card)return;
   let texture;
   if(card.cartImage){
-   try{
-    const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=/^https?:/i.test(card.cartImage)?('/api/image-proxy?url='+encodeURIComponent(card.cartImage)):card.cartImage});
-    const c=document.createElement('canvas');c.width=672;c.height=992;const x=c.getContext('2d');
-    const sc=Math.max(576/im.width,804/im.height),dw=im.width*sc,dh=im.height*sc;
-    x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.drawImage(im,336-dw/2,71+(804-dh)/2,dw,dh);x.restore();
-    const release=catalog.get(card.release);
-    await paintOverlay(x,release,card.region,card.code,localStorage.getItem('vault-banner')!=='false');
-    texture=c;
-   }catch{texture=await paintFace(faceSpec(card),false,1344)}
+   try{texture=await cardTexture(card,faceSpec(card),1344)}
+   catch{texture=await paintFace(faceSpec(card),false,1344)}
   }else texture=await paintFace(faceSpec(card),false,1344);
   if(face.__card!==card)return;
   if(!face.__viewer){
@@ -427,7 +431,7 @@ async function openDetail(c,push=true){
  }
  el('hint').textContent=t('正在载入模型…');
  const width=Math.min(1344,Math.max(672,Math.ceil(stage.clientHeight*devicePixelRatio*672/992)));
- const face=paintFace(spec,false,width).then(image=>{
+ const face=cardTexture(c,spec,width).then(image=>{
   if(version===v)poster.replaceChildren(image);
   return image;
  });
@@ -471,7 +475,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=57';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=58';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
