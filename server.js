@@ -441,7 +441,7 @@ async function handleApi(req, res, url) {
         if (!Number.isFinite(amount) || amount <= 0) return sendJSON(res, 400, { error: '金额需大于 0' });
         const item = {
           id: crypto.randomUUID(),
-          date: /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? body.date : new Date().toISOString().slice(0, 10),
+          date: /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? body.date : (()=>{const n=new Date();return new Date(n.getTime()-n.getTimezoneOffset()*60000).toISOString().slice(0,10)})(),
           kind: ['购买', '充值', '其他'].includes(body.kind) ? body.kind : '购买',
           platform: String(body.platform || '').trim().slice(0, 40),
           title,

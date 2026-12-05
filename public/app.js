@@ -440,7 +440,7 @@ async function renderExpenses(){
  }catch(e){el('expenseRoot').textContent=String(e.message||e)}
 }
 function openExpenseEditor(){
- const today=new Date().toISOString().slice(0,10);
+ const now=new Date();const today=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
  const dlg=document.createElement('dialog');dlg.className='sheet expense-dialog';
  dlg.innerHTML='<form><div class="section"><h2>记一笔消费</h2><button type="button" class="icon" data-close>×</button></div><label>日期<input name="date" type="date" value="'+today+'" required></label><label>类型<select name="kind"><option>购买</option><option>充值</option><option>其他</option></select></label><label>平台<input name="platform" placeholder="NS1 / PS5 / Steam / WeGame…"></label><label>名称<input name="title" placeholder="游戏或充值项目" required></label><label>金额<input name="amount" type="number" min="0.01" step="0.01" required></label><label>币种<input name="currency" value="CNY" maxlength="8"></label><label>备注<input name="note" placeholder="可选"></label><div class="expense-image-row"><button type="button" class="action-chip" id="expenseImagePick">上传图片</button><input type="file" id="expenseImageFile" accept="image/*" hidden><input type="hidden" name="noteImage"><img id="expenseImagePreview" class="expense-image-preview" hidden alt=""></div><p id="expenseError" role="alert"></p><div class="actions"><button type="button" class="action-chip" data-cancel>取消</button><button type="submit">保存</button></div></form>';
  document.body.append(dlg);dlg.showModal();
