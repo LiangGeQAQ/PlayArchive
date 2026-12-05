@@ -25,6 +25,22 @@ for item in releases.json shell1.webp shell2.webp viewer.js art thumbs fan-art t
   cp -a "$TMP/apk/assets/$item" "$APP_DIR/public/library/$item"
 done
 echo "完成：$APP_DIR/public/library（$(du -sh "$APP_DIR/public/library" | cut -f1)）"
+
+# 网页端修补 2：gb() 缓存的是同一个 THREE 场景，多张卡同时渲染会互相 reparent。
+# 每次 show 返回 clone，并克隆 Sticker 材质，避免共用纹理。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+a='return Ka.get(s)}var el=class'
+b='return Ka.get(s).then(t=>t.clone(true))}var el=class'
+s=s.replace(a,b)
+a2='let a=i.getObjectByName("Sticker").material;a.map=this.texture,a.needsUpdate=!0'
+b2='let st=i.getObjectByName("Sticker"),a=st.material.clone();st.material=a;a.map=this.texture,a.needsUpdate=!0'
+s=s.replace(a2,b2)
+open(p,'w').write(s)
+PYEOF
+
 # 网页端修补：原版鼠标悬停不旋转（要求 pointerType==="mouse"），个别浏览器 pointerType 为空；
 # 去掉该限制，让鼠标靠近即可跟随旋转。
 python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
