@@ -419,7 +419,7 @@ function searchPage(){
 }
 function render(){
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=127';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=128';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -429,7 +429,7 @@ function render(){
  el('columns').hidden=!isShelf;el('other').hidden=isShelf;
  if(state.search){searchPage();return}
  if(cal)return
- if(state.tab==='wish'){el('other').innerHTML='<div class="cardgrid" style="margin-top:14px"></div>';pageRows(el('other').firstChild,wishes,c=>row(c,true,choose));if(!wishes.length){el('other').innerHTML='<div class="empty-state"><p>'+t('点击＋添加卡带')+'</p><button type="button" class="action-chip" id="emptyAdd">+ '+t('添加卡带')+'</button></div>';el('emptyAdd').onclick=()=>el('add').click()}return}
+ if(state.tab==='wish'){el('other').innerHTML='<div class="wish-rows"></div>';pageRows(el('other').firstChild,wishes,c=>row(c,false,choose,true));if(!wishes.length){el('other').innerHTML='<div class="empty-state"><p>'+t('点击＋添加卡带')+'</p><button type="button" class="action-chip" id="emptyAdd">+ '+t('添加卡带')+'</button></div>';el('emptyAdd').onclick=()=>el('add').click()}return}
  if(state.tab==='expenses'){renderExpenses();return}
  const items=filtered(),c=items.find(c=>c.id===state.selected)||items[0];
  if(!owned.length){el('columns').hidden=true;el('other').hidden=false;el('other').textContent=t('点击＋添加卡带');return}
@@ -628,7 +628,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=127';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=128';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
