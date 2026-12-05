@@ -26,6 +26,17 @@ for item in releases.json shell1.webp shell2.webp viewer.js art thumbs fan-art t
 done
 echo "完成：$APP_DIR/public/library（$(du -sh "$APP_DIR/public/library" | cut -f1)）"
 
+# 网页端修补 6：金手指（material7）改成金色。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+a='l.color.convertSRGBToLinear())});let i=t.getObjectByName("Sticker")'
+b='l.color.convertSRGBToLinear())});t.traverse(o=>{if(o.isMesh&&o.material&&o.material.name==="material7"){let m=o.material;m.color.setHex(0xd9b45a);m.metalness=.25;m.roughness=.35;m.emissive&&(m.emissive.setHex(0x332400),m.emissiveIntensity=.45)}});let i=t.getObjectByName("Sticker")'
+if a in s: open(p,'w').write(s.replace(a,b))
+PYEOF
+
+
 # 网页端修补 5：reflection 选项，仅陈列架开启倒影，详情页保持无倒影。
 python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
 import sys
