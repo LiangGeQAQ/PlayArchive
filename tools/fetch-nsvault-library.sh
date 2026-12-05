@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# 下载 NSVault 官方 Android 安装包并解出网页端所需的库资源（约 570MB）。
+# 这些资源不入库；换机器 / 重装后跑一次即可。
+set -euo pipefail
+APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+VERSION="${NSVAULT_VERSION:-0.4.0}"
+APK="NSVault-Android-${VERSION}.apk"
+URL="https://github.com/GuLu-Mi/NSVault/releases/download/v${VERSION}/${APK}"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+if [ ! -f "$TMP/$APK" ]; then
+  echo "下载 $APK …"
+  if ! curl -fL --retry 2 -o "$TMP/$APK" "$URL"; then
+    echo "直连失败，改用 ghfast.top 镜像"
+    curl -fL --retry 2 -o "$TMP/$APK" "https://ghfast.top/$URL"
+  fi
+fi
+
+echo "解包 assets …"
+unzip -q "$TMP/$APK" 'assets/*' -d "$TMP/apk"
+mkdir -p "$APP_DIR/public/library"
+for item in releases.json shell1.webp shell2.webp viewer.js art thumbs fan-art templates models sounds; do
+  rm -rf "$APP_DIR/public/library/$item"
+  cp -a "$TMP/apk/assets/$item" "$APP_DIR/public/library/$item"
+done
+echo "完成：$APP_DIR/public/library（$(du -sh "$APP_DIR/public/library" | cut -f1)）"

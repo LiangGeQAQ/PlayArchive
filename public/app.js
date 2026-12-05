@@ -1,568 +1,723 @@
-'use strict';
-
-const state = {
-  items: [],
-  stats: null,
-  type: '',
-  platform: '',
-  q: '',
-  sort: 'updated',
-  editing: null,
-  detail: null,
+import {compareCopies} from './collection-sort.js';
+import {generationFilter} from './generation-filter.js';
+import {enterCustomCard,savedCustomReleases} from './custom-card.js';
+import {showAlbum, closeAlbum, dismissAlbumLayer} from './album.js';
+import {ranked,searchEntry,searchRecordEntry} from './catalog-search.js';
+import {styleSelect,choose as showChoices,dismissChoices} from './choices.js';
+import {cardLabel,faceArt,paintFace,faceElement} from './card-face.js';
+import {bindCardGloss} from './card-gloss.js';
+import { editAddedTime, displayAddedTime, currencies, money, exportBackup, importBackup, mergeBackup, physicalEditionKey } from './library.js';
+import {language, defaultCurrency, t, gameTitle, localize} from './locale.js';
+localize();
+const el = id => document.getElementById(id);
+const glyphs = {
+  more:'<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  sound:'<path d="M4 9h4l5-4v14l-5-4H4zM17 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+  export:'<path d="M12 15V3m-4 4 4-4 4 4M4 14v6h16v-6"/>',
+  import:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  cards:'<rect x="7" y="3" width="12" height="17" rx="3"/><path d="M4 7v12a4 4 0 0 0 4 4M10 6h6M11 16h4"/>',
+  palette:'<path d="M21 11c0 3-2 4-4 4h-2c-1 0-2 1-1 2 1 2 0 4-3 4a9 9 0 1 1 10-10Z"/><path d="M7 9h.1M11 6h.1M16 8h.1" stroke-width="3"/>',
+  search:'<circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/>',
+  arrow:'<path d="m9 5 7 7-7 7"/>',back:'<path d="m14 5-7 7 7 7"/>',
+  heart:'<path d="M20 5c-3-2-6-1-8 2-2-3-5-4-8-2-4 4-1 8 8 15 9-7 12-11 8-15Z"/>',
+  date:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18m-14 4h2m4 0h2"/>'
 };
+function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+glyphs[k]+'</svg>'}
+document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
+const regions={HK:'港版',TW:'台版',ASI:'亚洲版',AUS:'澳版',CHN:'国行版',CHT:'港台版',EUR:'欧版',JPN:'日版',KOR:'韩版',USA:'美版'};
+const releases=await fetch('library/releases.json').then(r=>r.json());
+window.timelineCatalog=releases;
+const catalog=new Map(releases.map(r=>[r.id,r]));
 
-const $ = (sel, root = document) => root.querySelector(sel);
-const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-
-const els = {
-  loginView: $('#loginView'),
-  appView: $('#appView'),
-  loginForm: $('#loginForm'),
-  loginPassword: $('#loginPassword'),
-  loginError: $('#loginError'),
-  grid: $('#grid'),
-  empty: $('#empty'),
-  loading: $('#loading'),
-  statOwned: $('#statOwned'),
-  statValue: $('#statValue'),
-  statNote: $('#statNote'),
-  statWish: $('#statWish'),
-  search: $('#searchInput'),
-  sort: $('#sortSelect'),
-  chips: $('#platformChips'),
-  detailDialog: $('#detailDialog'),
-  detailBody: $('#detailBody'),
-  formDialog: $('#formDialog'),
-  form: $('#itemForm'),
-  formTitle: $('#formTitle'),
-  formError: $('#formError'),
-  coverPreview: $('#coverPreview'),
-  coverImg: $('#coverImg'),
-  coverPlaceholder: $('#coverPlaceholder'),
-  coverStatus: $('#coverStatus'),
-  coverFile: $('#coverFile'),
-  menu: $('#menu'),
-  menuBtn: $('#menuBtn'),
-  toast: $('#toast'),
-};
-
-const CURRENCY_SYMBOL = { CNY: '¥', JPY: '¥', HKD: 'HK$', USD: '$' };
-
-/* ---------------- 基础工具 ---------------- */
-
-async function api(url, options = {}) {
-  const res = await fetch(url, {
-    credentials: 'same-origin',
-    headers: options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {},
-    ...options,
-  });
-  if (res.status === 401 && url !== '/api/login') {
-    showLogin();
-    throw Object.assign(new Error('请先登录'), { silent: true });
+const storageKey='vault-library-v1';
+const saved=await VaultLibrary.load() || localStorage.getItem(storageKey);
+function persist(next){
+ if(!VaultLibrary.write(JSON.stringify(next))){notice(t('保存失败，请检查设备剩余空间后重试。'));return false}
+ records.splice(0,records.length,...next);syncLibrary();document.dispatchEvent(new Event('vault-sync-dirty'));return true
+}
+const records=saved?JSON.parse(saved):[];
+if(!Array.isArray(records))throw new Error('Invalid library');
+const migrated=records.some(r=>!r.id);
+for(const record of records){
+ record.id??=crypto.randomUUID().toUpperCase();
+}
+if(migrated&&!VaultLibrary.write(JSON.stringify(records)))throw new Error('Migration failed');
+const dataMarket=region=>['HK','TW'].includes(region)?'CHT':region;
+function makeCard(release,region=''){
+ const r=catalog.get(release);
+ return {id:release+'-'+region,release,region,title:gameTitle(r),english:r.english,code:cardLabel(r,region),
+  aliases:r.terms,generation:r.gen,date:r.dates[dataMarket(region)]||'—'};
+}
+const sortKeys={added:'添加时间',price:'价格（按币种）',purchased:'购买时间',name:'名称'};
+let sort=localStorage.getItem('sort-key')||'added',dir=Number(localStorage.getItem('sort-dir'))||1;
+const collator=new Intl.Collator(language,{numeric:true,sensitivity:'base'});
+const games=new Map();
+for(const release of releases){
+ if(!games.has(release.game))games.set(release.game,{editions:[],terms:[]});
+ const game=games.get(release.game);game.editions.push(release);game.terms.push(release.name,release.english,...release.terms);
+}
+for(const game of games.values()){
+ game.lookup=searchEntry(game.editions[0],gameTitle(game.editions[0]),game.terms);
+ game.byGeneration=new Map(game.editions.map(r=>[r.gen,game.editions.length===1?game.lookup:searchEntry(r,gameTitle(r))]));
+}
+let directory=[...games.values()].sort((a,b)=>collator.compare(gameTitle(a.editions[0]),gameTitle(b.editions[0])));
+const personalDirectory=new Map();
+const cards=[],owned=[],wishes=[];
+function syncLibrary(){
+ cards.length=owned.length=wishes.length=0;
+ personalDirectory.clear();
+ for(const [id,game] of games)if(game.editions[0].custom){games.delete(id);catalog.delete(game.editions[0].id)}
+ directory=directory.filter(g=>!g.editions[0].custom);
+ for(const release of savedCustomReleases(records)){
+  catalog.set(release.id,release);
+  const lookup=searchEntry(release,release.name),game={editions:[release],terms:[release.name],lookup,byGeneration:new Map([[release.gen,lookup]])};
+  games.set(release.game,game);directory.push(game);
+ }
+ const physicalNames=new Map();
+ for(const record of records){
+  if(!catalog.has(record.release))continue;
+  const c=Object.assign(makeCard(record.release,record.region),record);
+  if(record.printedCode)c.code=record.printedCode;
+  c.lookup=searchRecordEntry(catalog.get(c.release),c.title,c);
+  cards.push(c);(c.wish?wishes:owned).push(c);
+  if(c.physicalEdition){
+   const game=catalog.get(c.release).game;
+   if(!physicalNames.has(game))physicalNames.set(game,new Map());
+   const byGen=physicalNames.get(game);
+   if(!byGen.has(c.generation))byGen.set(c.generation,new Set());
+   byGen.get(c.generation).add(c.physicalEdition);
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
-  return data;
-}
-
-function money(value, currency = 'CNY') {
-  if (value == null || value === '') return '—';
-  const n = Number(value);
-  if (!Number.isFinite(n)) return '—';
-  const digits = Number.isInteger(n) ? 0 : 2;
-  const text = (CURRENCY_SYMBOL[currency] || '') + n.toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: 2 });
-  return currency === 'CNY' ? text : `${currency} ${text}`;
-}
-
-let toastTimer = null;
-function toast(message) {
-  els.toast.textContent = message;
-  els.toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { els.toast.hidden = true; }, 3200);
-}
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = text;
-  return node;
-}
-
-function coverImage(item, alt) {
-  if (item.cover) {
-    const img = document.createElement('img');
-    img.src = item.cover;
-    img.alt = alt || '';
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.addEventListener('error', () => img.replaceWith(coverFallback(item.title)), { once: true });
-    return img;
+ }
+ for(const [id,names] of physicalNames){
+  const game=games.get(id),first=game.editions[0],byGen=new Map(),all=new Set();
+  for(const release of game.editions){
+   const recorded=names.get(release.gen);
+   if(!recorded)continue;
+   byGen.set(release.gen,searchEntry(release,gameTitle(release),[...recorded]));
+   for(const name of recorded)all.add(name);
   }
-  return coverFallback(item.title);
+  byGen.set(0,searchEntry(first,gameTitle(first),[...game.terms,...all]));
+  personalDirectory.set(game,byGen);
+ }
+ owned.sort((a,b)=>compareCopies(a,b,sort,dir,collator));
 }
-
-function coverFallback(title) {
-  const box = el('div', 'cover-fallback', '暂无封面');
-  box.setAttribute('aria-hidden', 'true');
-  return box;
+syncLibrary();
+const names={shelf:'陈列架',wish:'心愿单',timeline:'发售时间线'};
+const state={tab:'shelf',gen:0,selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null};
+let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
+let crop=localStorage.getItem('vault-cover-layout')==='crop';
+const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/'});
+window.timelineFaceSpec=(release,region)=>faceSpec(makeCard(release,region));
+const norm=s=>s.normalize('NFKC').toLowerCase().trim();
+const cardBy=id=>cards.find(c=>c.id===id);
+const market=c=>t(regions[c.region]||'地区未记录');
+const pool=()=>state.tab==='shelf'?owned:state.tab==='wish'?wishes:cards;
+const filtered=()=>pool().filter(c=>!state.gen||state.gen===c.generation);
+function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
+function row(c,grid,action,detailArrow=false){
+ const selected=c.id===state.selected;
+ const b=btn(detailArrow?'row-select':grid?'gridcard':'row','',()=>action(c));
+ const entry=detailArrow?document.createElement('div'):b;
+ if(detailArrow){entry.className='row shelf-row';entry.append(b)}
+ entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
+ const img=faceElement(faceSpec(c),!grid);
+ if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);art.append(img);b.append(art)}else b.append(img);
+ const copy=document.createElement('span');copy.className='copy';
+ const title=document.createElement('b');title.textContent=c.title;
+ const line=document.createElement('small');line.textContent=['NS'+c.generation,market(c),c.physicalEdition].filter(Boolean).join(' · ');
+ copy.append(title,line);b.append(copy);
+ if(detailArrow){
+  const detail=btn('end row-detail',icon('arrow'),()=>openDetail(c));
+  detail.type='button';detail.setAttribute('aria-label',t('查看卡带详情')+' · '+c.title);entry.append(detail);
+ }else if(!grid){
+  const end=document.createElement('span');end.className='end';end.innerHTML=icon('arrow');b.append(end);
+ }
+ return entry
 }
-
-/* ---------------- 会话 ---------------- */
-
-async function boot() {
-  try {
-    const session = await api('/api/session');
-    if (session.authRequired && !session.signedIn) return showLogin();
-    await enterApp();
-  } catch (err) {
-    showLogin();
-    if (!err.silent) els.loginError.textContent = '服务器暂时不可用，请稍后再试。';
-    els.loginError.hidden = false;
+const rail = el('rail');
+let indexCards,indexFan;
+let shelfCards = [], step = 0, shown = -1, shelfFan;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function scrollToCard(index, animate) {
+ if(index<0 || !step)return;
+ if(!animate && Math.abs(rail.scrollLeft-index*step)<0.5)return;
+ rail.scrollTo({left:index*step, behavior:animate&&!reducedMotion.matches?'smooth':'instant'});
+}
+function choose(c){
+ if(state.search||state.tab!=='shelf'){state.selected=c.id;openDetail(c);return}
+ const index=shelfCards.indexOf(c);
+ if(index<0)return;
+ if(index!==shown)play('shelf-step');
+ updateCaption(index);
+ scrollToCard(index,false);
+ paintStack(index);
+ if(!wide)el('pages').scrollTo({top:0,behavior:'auto'});
+}
+function updateCaption(index){
+ const card=shelfCards[index];if(!card)return;
+ const previous=el('items').children[shown];
+ if(previous){previous.classList.remove('on');previous.setAttribute('aria-current','false')}
+ shown=index;state.selected=card.id;
+ const row=el('items').children[index];
+ if(row?.dataset.card===card.id){row.classList.add('on');row.setAttribute('aria-current','true')}
+ el('meta').textContent='NS'+card.generation+'　·　'+market(card)+'　　'+(index+1)+' / '+shelfCards.length;
+ el('featured').textContent=card.title;
+ el('showDetail').onclick=()=>openDetail(card);
+}
+const stack=el('stack'),faces=new Map();
+let faceWidth=0,visibleRadius=0,paintFrame=0;
+function paintStack(position){
+ if(!faceWidth||!shelfCards.length)return;
+ const start=Math.max(0,Math.ceil(position-visibleRadius)),end=Math.min(shelfCards.length-1,Math.floor(position+visibleRadius));
+ for(const [i,face] of faces){
+  if(i<start||i>end){face.remove();faces.delete(i)}
+ }
+ for(let i=start;i<=end;i++){
+  const d=i-position,dist=Math.abs(d),near=Math.min(dist,1),turn=near*near*(3-2*near);
+  const side=Math.sign(d),angle=-side*55*turn,scale=1-turn*.086;
+  const dx=side*faceWidth*(near*.93+Math.max(0,dist-1)*.34);
+  let face=faces.get(i);
+  if(!face){
+   const img=faceElement(faceSpec(shelfCards[i]));
+   face=document.createElement('span');face.className='face';face.dataset.index=i;
+   if(shelfCards[i].generation===2)face.style.setProperty('--shell','#951829');
+   face.append(img);stack.append(face);faces.set(i,face);
   }
+  face.style.zIndex=1000-Math.round(dist*10);
+  face.style.setProperty('--lip',(-Math.tan(angle*Math.PI/180)*faceWidth*.058).toFixed(2)+'px');
+  face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*4.2+'px) rotateY('+angle+'deg) scale('+scale+')';
+ }
 }
-
-function showLogin() {
-  els.loginView.hidden = false;
-  els.appView.hidden = true;
-  setTimeout(() => els.loginPassword.focus(), 50);
+rail.addEventListener('scroll',()=>{
+ if(!step||state.tab!=='shelf'||state.search||paintFrame)return;
+ paintFrame=requestAnimationFrame(()=>{
+  paintFrame=0;const position=rail.scrollLeft/step,index=Math.round(position);
+  paintStack(position);
+  if(index!==shown&&shelfCards[index]){updateCaption(index);play('shelf-step')}
+ });
+},{passive:true});
+function measureRail(){
+ const w=rail.clientWidth,h=rail.clientHeight;if(!w||!h)return;
+ faceWidth=Math.min(w*.30,h*.51,240);
+ visibleRadius=Math.max(2,1+(w/2/faceWidth+.4-.93)/.34);
+ step=Math.max(1,Math.round(faceWidth*.82));
+ stack.style.setProperty('--face',faceWidth+'px');rail.style.setProperty('--step',step+'px');
+ scrollToCard(shown,false);paintStack(Math.max(0,shown));
 }
-
-els.loginForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  els.loginError.hidden = true;
-  const btn = els.loginForm.querySelector('button[type="submit"]');
-  btn.disabled = true;
-  try {
-    await api('/api/login', { method: 'POST', body: JSON.stringify({ password: els.loginPassword.value }) });
-    els.loginPassword.value = '';
-    await enterApp();
-  } catch (err) {
-    els.loginError.textContent = err.message;
-    els.loginError.hidden = false;
-    els.loginPassword.select();
-  } finally {
-    btn.disabled = false;
-  }
+let railWidth=0,railHeight=0;
+new ResizeObserver(()=>{
+ const w=rail.clientWidth,h=rail.clientHeight;
+ if(w===railWidth && h===railHeight)return;
+ railWidth=w;railHeight=h;measureRail();
+}).observe(rail);
+function hitShelfCard(x,y){
+ const position=rail.scrollLeft/step;
+ const frontFirst=[...faces.keys()].sort((a,b)=>Math.abs(a-position)-Math.abs(b-position));
+ return frontFirst.find(index=>{
+  const r=faces.get(index).getBoundingClientRect();
+  return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+ });
+}
+bindCardGloss(rail,e=>faces.get(hitShelfCard(e.clientX,e.clientY))?.querySelector('vault-face'),{touch:true});
+bindCardGloss(el('other'),e=>e.target.closest('.gridcard vault-face'),{touch:true});
+rail.addEventListener('click',event=>{
+ const i=event.detail===0 ? event.target.closest('.tile')?.dataset.index : hitShelfCard(event.clientX,event.clientY);
+ if(i===undefined)return;
+ if(Number(i)===shown)openDetail(shelfCards[i]);else scrollToCard(Number(i),true);
 });
-
-async function enterApp() {
-  els.loginView.hidden = true;
-  els.appView.hidden = false;
-  if (!state.stats) {
-    els.loading.hidden = false;
+function shelf(items,c){
+ const index=items.indexOf(c);
+ if(shelfFan!==state.fan||items.length!==shelfCards.length||items.some((card,i)=>card!==shelfCards[i])){
+  shelfFan=state.fan;shelfCards=items;faces.clear();stack.replaceChildren();
+  rail.replaceChildren(...items.map((card,i)=>{
+   const button=document.createElement('button');button.className='tile';button.dataset.index=i;
+   button.setAttribute('aria-label',card.title);return button;
+  }));
+ }
+ updateCaption(index);measureRail();
+}
+function pageRows(list,values,makeRow){
+ list.replaceChildren();let count=0;
+ function append(){
+  const end=Math.min(count+80,values.length),fragment=document.createDocumentFragment();
+  for(;count<end;count++)fragment.append(makeRow(values[count]));
+  list.append(fragment);
+  if(count<values.length){
+   const more=textButton(t('显示更多'),()=>{more.remove();append()},'more');list.append(more);
   }
-  await Promise.all([loadItems(), loadStats()]);
-  els.loading.hidden = true;
+ }
+ append();
+}
+function showSearchResults(){
+ const q=norm(state.query);
+ const results=ranked(pool(),q,c=>c.lookup);
+ const list=el('results');pageRows(list,results,c=>row(c,false,choose));
+ if(!results.length){
+  const empty=document.createElement('p');empty.textContent=t('无匹配结果');list.append(empty);
+  if(q)list.append(textButton(t('在全部游戏中搜索'),()=>openDirectory(state.query),'more'));
+ }
+ el('count').textContent=t('记录数')+' · '+results.length
+}
+function openSearch(){
+ scrollBeforeSearch=el('pages').scrollTop;
+ state.search=true;state.query='';history.pushState({screen:'search'},'','#search');render();el('query').focus()
+}
+function searchPage(){
+ el('other').innerHTML='<button class="back" id="exitSearch">'+icon('back')+t('返回')+' '+t(names[state.tab])+'</button><label class="searchbar">'+icon('search')+'<input id="query" type="search" placeholder="名称、别名或卡号" aria-label="搜索词"></label><div id="results"></div>';
+ el('query').setAttribute('aria-label',t('搜索卡带'));el('query').placeholder=t('搜索游戏、别名或卡号');el('query').value=state.query;el('query').oninput=e=>{state.query=e.target.value;showSearchResults()};el('exitSearch').onclick=()=>history.back();showSearchResults()
+}
+function render(){
+ const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html';
+ el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
+ for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
+ el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
+ el('count').textContent=t('记录数')+' · '+pool().length;
+ if(state.tab==='shelf'){
+  const amounts=new Map();
+  for(const c of filtered()){if(c.paid){const [unit,n]=c.paid.split(' ');amounts.set(unit,(amounts.get(unit)||0)+Math.round(Number(n)*100))}}
+  el('count').textContent=[String(filtered().length),...Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language))].join(' · ');
+ }
+ const isShelf=!state.search&&state.tab==='shelf';
+ el('columns').hidden=!isShelf;el('other').hidden=isShelf;
+ if(state.search){searchPage();return}
+ if(cal)return
+ if(state.tab==='wish'){el('other').innerHTML='<div class="cardgrid" style="margin-top:14px"></div>';pageRows(el('other').firstChild,wishes,c=>row(c,true,choose));if(!wishes.length)el('other').textContent=t('点击＋添加卡带');return}
+ const items=filtered(),c=items.find(c=>c.id===state.selected)||items[0];
+ if(!owned.length){el('columns').hidden=true;el('other').hidden=false;el('other').textContent=t('点击＋添加卡带');return}
+ el('showcase').hidden=!c;
+ if(c){state.selected=c.id;shelf(items,c)}
+ else{el('items').textContent=t('无匹配结果');indexCards=null}
+
+ el('indexTitle').textContent=t('收藏索引');
+ el('filters').replaceChildren(...['全部','NS1','NS2'].map((label,i)=>{
+  const b=btn(i===state.gen?'on':'',t(label),()=>{state.gen=i;render()});b.setAttribute('aria-pressed',i===state.gen);return b
+ }));
+ if(c&&(indexCards!==shelfCards||indexFan!==state.fan)){
+  indexCards=shelfCards;indexFan=state.fan;
+  el('items').className='rows';pageRows(el('items'),items,c=>row(c,false,choose,true));
+ }
+
+}
+async function openDetail(c,push=true){
+ const v=++version;if(push){returnFocus=document.activeElement;play('open-card')}state.detail=c.id;
+ if(push)history.pushState({screen:'detail'},'','#card-'+c.id);
+ el('app').inert=true;el('detail').hidden=false;el('detail').scrollTop=0;el('fields').parentElement.scrollTop=0;el('close').focus();
+ el('detailTitle').textContent=c.title;el('english').textContent=c.english===c.title?'':c.english;
+ el('detailGen').textContent='Nintendo Switch'+(c.generation===2?' 2':'')+' · '+market(c);
+ const variants=catalog.get(c.release).variants,marketVariants=variants[dataMarket(c.region)]||[];
+ const possibilities=new Set((marketVariants.length?marketVariants:Object.values(variants).flat()).map(item=>item.format));
+ const format=catalog.get(c.release).custom?'original':marketVariants.find(v=>v.code===c.code)?.format||(possibilities.size===1?[...possibilities][0]:'varies');
+ const kind={original:'实体游戏卡',switch2:'实体游戏卡',enhanced:'实体游戏卡（含二代升级内容）',gameKey:'游戏钥匙卡',varies:'卡带类型因发行版而异'};
+ const rows=[['卡面编号',c.code],['卡带类型',t(kind[format])],['发售日期',c.date]];
+ const currentRelease=catalog.get(c.release),packaging=currentRelease.regional[dataMarket(c.region)]?.package;
+ if(packaging)rows.push(['地区包装',t(packaging)]);
+ const record=cardBy(c.id);
+ if(record){
+  if(c.physicalEdition)rows.push(['实体版本',c.physicalEdition]);
+  if(!c.wish)rows.push(['入手价',c.paid],['上架时间',displayAddedTime(c.addedAt,language)],['购买日期',c.acquired],['购买渠道',c.source],['备注',c.note]);
+  rows.push(['目标价',c.target]);
+ }
+ if(!record || c.wish) for(const [region,date] of Object.entries(catalog.get(c.release).dates))rows.push([regions[region]||region,date]);
+ el('fields').replaceChildren(...rows.map(([key,value])=>{
+  const pair=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
+  dt.textContent=t(key);dd.textContent=value||'—';pair.append(dt,dd);return pair;
+ }));
+ if((!record || c.wish)&&!currentRelease.custom){
+  const sheets=['1FNyvbbU64Pb9lheg28gC_5fMalIYJ0aD763T7M1QqF0','1LEIJUOanvkKq9kv1fSOnD40GdE1Jt5LzSYsg8yAPmb8'];
+  const source=catalog.get(c.release).sources?.[dataMarket(c.region)] || 'https://docs.google.com/spreadsheets/d/'+sheets[c.generation-1]+'/edit';
+  el('fields').append(textButton(t('查看发售来源'),()=>VaultLibrary.openSource(source),'back'));
+ }
+ el('gameAlbum').hidden=!!c.wish;
+ if(c.wish)closeAlbum(el('gameAlbum'));else showAlbum(el('gameAlbum'),currentRelease.game,t);
+ detailActions(c);
+ const stage=el('model'), poster=el('flat'), spec=faceSpec(c);
+ viewer?.close();
+ stage.classList.remove('model-ready');
+ poster.replaceChildren();
+ const selectedFace=shelfCards[shown]?.id===c.id ? faces.get(shown)?.querySelector('vault-face') : null;
+ const source=selectedFace || document.querySelector('[data-card="'+CSS.escape(c.id)+'"] vault-face')
+  || el('calendar').contentDocument?.querySelector('#items [data-id="'+CSS.escape(c.release)+'"] vault-face');
+ if(source?.spec?.code===spec.code && source.spec.crop===spec.crop && source.spec.fan===spec.fan){
+  const image=source.querySelector('canvas');
+  if(image){
+   const preview=document.createElement('canvas');
+   preview.width=image.width;preview.height=image.height;
+   preview.getContext('2d').drawImage(image,0,0);poster.append(preview);
+  }
+ }
+ el('hint').textContent=t('正在载入模型…');
+ const width=Math.min(1344,Math.max(672,Math.ceil(stage.clientHeight*devicePixelRatio*672/992)));
+ const face=paintFace(spec,false,width).then(image=>{
+  if(version===v)poster.replaceChildren(image);
+  return image;
+ });
+ try{
+  const [texture]=await Promise.all([face,loadViewer()]);
+  if(version!==v)return;
+  viewer??=new AndroidViewer.Viewer(stage, {animateReset:true});
+  await viewer.show(c,texture);
+  // The viewer schedules its first draw with requestAnimationFrame. Swap layers in
+  // the same paint cycle, after that draw and only for the still-open cartridge.
+  requestAnimationFrame(()=>{
+   if(version!==v)return;
+   stage.classList.add('model-ready');poster.replaceChildren();
+   el('hint').textContent=t('单指拖动看背面 · 双击回正');
+  });
+ }catch{
+  if(version===v)el('hint').textContent=t('当前设备显示卡带正面');
+ }
+}
+function closeDetail(){
+ closeAlbum(el('gameAlbum'));play('close-card');++version;viewer?.close();state.detail=null;el('app').inert=false;el('detail').hidden=true;
+ const scroll=el('pages').scrollTop;
+ if(!state.search&&state.tab==='shelf')render();
+ else if(state.search)showSearchResults();else if(state.tab==='wish')render();
+ el('pages').scrollTop=scroll;
+ if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});else el('pages').querySelector('[data-card="'+state.selected+'"]')?.focus({preventScroll:true})
+}
+window.onpopstate=()=>{if(state.detail)closeDetail();else if(state.search){state.search=false;state.query='';render();el('pages').scrollTop=scrollBeforeSearch;el('searchOpen').focus()}};
+el('close').onclick=()=>history.back();
+document.onkeydown=e=>{if(e.key==='Escape'&&closeDetailMenu(true)){e.preventDefault();return}if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&(state.search||state.detail)){e.preventDefault();history.back()}};
+el('searchOpen').onclick=openSearch;
+el('fan').onclick=()=>{state.fan=!state.fan;localStorage.setItem('vault-fan',state.fan);render();el('calendar').contentWindow?.refreshCovers?.()};
+for(const [k,g] of Object.entries({shelf:'cards',wish:'heart',timeline:'date'})){
+ const b=btn('','<span>'+icon(g)+'</span>'+t(names[k]),()=>{state.tab=k;el('pages').scrollTop=0;render()});
+ b.dataset.tab=k;el('nav').append(b)
 }
 
-/* ---------------- 数据 ---------------- */
-
-async function loadItems() {
-  const params = new URLSearchParams();
-  if (state.type) params.set('type', state.type);
-  if (state.platform) params.set('platform', state.platform);
-  if (state.q) params.set('q', state.q);
-  params.set('sort', state.sort);
-  try {
-    const data = await api('/api/items?' + params.toString());
-    state.items = data.items;
-    renderGrid();
-    renderChips();
-  } catch (err) {
-    if (!err.silent) toast(err.message);
-  }
+let viewerLoad;
+function loadViewer(){
+ if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='viewer.js';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+ });return viewerLoad
 }
-
-async function loadStats() {
-  try {
-    const data = await api('/api/stats');
-    state.stats = data.stats;
-    renderStats();
-    renderChips();
-  } catch (err) {
-    if (!err.silent) toast(err.message);
-  }
+const sounds=new Map();
+function play(name){
+ if(localStorage.getItem('vault-sounds')!=='true')return;
+ if(!sounds.has(name))sounds.set(name,new Audio(VaultLibrary.soundURL(name)||'sounds/'+name+'.wav'));
+ const sound=sounds.get(name);sound.currentTime=0;sound.play().catch(()=>{});
 }
-
-function renderStats() {
-  const s = state.stats;
-  if (!s) return;
-  els.statOwned.textContent = String(s.owned);
-  els.statValue.textContent = money(s.ownedValue);
-  els.statNote.hidden = !s.foreignOwned;
-  els.statNote.textContent = s.foreignOwned ? `不含 ${s.foreignOwned} 件外币记录` : '';
-  els.statWish.textContent = String(s.wish);
+function textButton(label,action,cls=''){
+ const button=btn(cls,'',action);button.textContent=label;return button;
 }
-
-function renderChips() {
-  const platforms = state.stats ? Object.keys(state.stats.platforms) : [];
-  els.chips.replaceChildren();
-  if (platforms.length < 2) return;
-  const all = el('button', 'chip', '全部平台');
-  all.type = 'button';
-  all.setAttribute('aria-pressed', String(state.platform === ''));
-  all.addEventListener('click', () => { state.platform = ''; loadItems(); });
-  els.chips.append(all);
-  for (const p of platforms.sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))) {
-    const chip = el('button', 'chip', p);
-    chip.type = 'button';
-    chip.setAttribute('aria-pressed', String(state.platform === p));
-    chip.addEventListener('click', () => { state.platform = state.platform === p ? '' : p; loadItems(); });
-    els.chips.append(chip);
-  }
+let directoryResults=[],directoryCount=0;
+const directoryGen=generationFilter(el('directoryGen'),findGames);
+function moreGames(){
+ const list=el('gameList'),page=directoryResults.slice(directoryCount,directoryCount+40);
+ list.querySelector('.more')?.remove();
+ for(const game of page){
+  const gen=directoryGen.value,editions=game.editions.filter(r=>!gen||r.gen===gen),release=editions[0];
+  list.append(textButton(gameTitle(release)+' · '+editions.map(r=>'NS'+r.gen).join(' / '),()=>{
+   editRecord(makeCard(release.id),state.tab==='wish');
+  }));
+ }
+ directoryCount+=page.length;
+ if(directoryCount<directoryResults.length)list.append(textButton(t('显示更多'),moreGames,'more'));
+ if(!directoryResults.length)list.textContent=t('无匹配结果');
 }
-
-function renderGrid() {
-  els.grid.replaceChildren();
-  const hasFilter = Boolean(state.q || state.type || state.platform);
-  els.empty.hidden = state.items.length > 0 || !hasFilter;
-  if (!state.items.length) {
-    if (!hasFilter) {
-      els.empty.querySelector('.empty-title').textContent = '还没有卡带';
-      els.empty.querySelector('.empty-text').textContent = '把第一张卡带放进来吧。封面可以直接粘贴图片地址，也能上传本地图片。';
-      els.empty.hidden = false;
-    } else {
-      els.empty.querySelector('.empty-title').textContent = '没有匹配的卡带';
-      els.empty.querySelector('.empty-text').textContent = '换个关键词，或者清空筛选再看看。';
-      els.empty.hidden = false;
-    }
-    return;
-  }
-
-  const frag = document.createDocumentFragment();
-  for (const item of state.items) {
-    const card = el('button', 'card');
-    card.type = 'button';
-    card.dataset.id = item.id;
-    card.setAttribute('aria-label', `${item.title}${item.type === 'wish' ? '（心愿单）' : ''}`);
-
-    const cover = el('div', 'card-cover');
-    cover.append(coverImage(item, item.title));
-    if (item.type === 'wish') cover.append(el('span', 'badge', '心愿'));
-    else if (item.condition === '全新未拆') cover.append(el('span', 'badge badge-quiet', '未拆'));
-    card.append(cover);
-
-    const body = el('div', 'card-body');
-    body.append(el('span', 'card-title', item.title));
-    const meta = el('div', 'card-meta');
-    meta.append(el('span', '', item.platform || '未分类'));
-    if (item.price != null) meta.append(el('span', 'card-price', money(item.price, item.currency)));
-    body.append(meta);
-    card.append(body);
-
-    card.addEventListener('click', () => openDetail(item.id));
-    frag.append(card);
-  }
-  els.grid.append(frag);
+function findGames(){
+ const term=norm(el('gameQuery').value),gen=directoryGen.value;
+ directoryResults=ranked(gen?directory.filter(game=>game.byGeneration.has(gen)):directory,term,
+  game=>personalDirectory.get(game)?.get(gen) || (gen?game.byGeneration.get(gen):game.lookup));
+ directoryCount=0;el('gameList').replaceChildren();el('gameList').scrollTop=0;moreGames();
 }
-
-/* ---------------- 详情 ---------------- */
-
-function openDetail(id) {
-  const item = state.items.find((i) => i.id === id) || state.detail;
-  if (!item) return;
-  state.detail = item;
-  const body = els.detailBody;
-  body.replaceChildren();
-
-  const top = el('div', 'detail-top');
-  const cover = el('div', 'detail-cover');
-  cover.append(coverImage(item, item.title));
-  top.append(cover);
-
-  const info = el('div');
-  info.append(el('h2', 'detail-title', item.title));
-  const subParts = [item.originalTitle, item.platform, item.region].filter(Boolean);
-  if (subParts.length) info.append(el('p', 'detail-sub', subParts.join(' · ')));
-  if (item.tags && item.tags.length) {
-    const tags = el('div', 'detail-tags');
-    for (const t of item.tags) tags.append(el('span', 'tag', t));
-    info.append(tags);
-  }
-  top.append(info);
-
-  const head = el('div', 'sheet-head');
-  const headTitle = el('span', 'visually-hidden', '卡带详情');
-  const closeBtn = el('button', 'btn btn-quiet btn-icon');
-  closeBtn.type = 'button';
-  closeBtn.setAttribute('aria-label', '关闭');
-  closeBtn.innerHTML = '<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
-  closeBtn.addEventListener('click', () => els.detailDialog.close());
-  head.append(headTitle, closeBtn);
-
-  body.append(head, top);
-
-  const facts = el('dl', 'detail-facts');
-  const addFact = (label, value) => {
-    const wrap = el('div', 'fact');
-    wrap.append(el('dt', '', label), el('dd', '', value));
-    facts.append(wrap);
+function openDirectory(query=''){
+ el('gameQuery').value=query;directoryGen.reset();findGames();el('directory').showModal();
+}
+el('add').onclick=()=>openDirectory(state.search?state.query:'');
+el('customAdd').onclick=()=>enterCustomCard(t,el('gameQuery').value,directoryGen.value,release=>{
+  catalog.set(release.id,release);editRecord(makeCard(release.id),state.tab==='wish');
+  el('saveForm').addEventListener('close',()=>{if(!games.has(release.game))catalog.delete(release.id)},{once:true});
+});
+el('gameQuery').oninput=findGames;
+function closeDetailMenu(restoreFocus=false){
+ if(el('detailMenu').hidden)return false;
+ el('detailMore').setAttribute('aria-expanded','false');
+ el('detailMenu').hidden=true;
+ if(restoreFocus)el('detailMore').focus();
+ return true;
+}
+el('detailMore').onclick=()=>{
+ if(closeDetailMenu())return;
+ el('detailMenu').hidden=false;
+ el('detailMore').setAttribute('aria-expanded','true');
+ el('detailMenu').firstElementChild?.focus({preventScroll:true});
+};
+document.addEventListener('pointerdown',e=>{
+ if(!el('detailTools').contains(e.target))closeDetailMenu();
+});
+function detailActions(c){
+ const saved=cardBy(c.id),actions=el('actions'),menu=el('detailMenu');
+ closeDetailMenu();menu.replaceChildren();actions.replaceChildren();
+ el('detailTools').hidden=!saved;
+ const acquire=el('acquireWish');acquire.hidden=!saved?.wish;acquire.textContent=t('转入收藏');
+ acquire.onclick=saved?.wish?()=>editRecord(c,false):null;
+ if(!saved)actions.append(textButton(t('添加到收藏'),()=>editRecord(c,false)));
+ if(!saved)actions.append(textButton(t('加入心愿单'),()=>editRecord(c,true)));
+ if(!saved)return;
+ menu.append(textButton(t('编辑'),()=>{
+  closeDetailMenu(true);editRecord(c,saved.wish);
+ }),textButton(t('移除'),()=>{
+  closeDetailMenu(true);
+  el('removeTitle').textContent=t(saved.wish?'从心愿单移除？':'从收藏中移除？');
+  el('removeName').textContent=c.title;
+  el('removeForm').showModal();
+  el('removeYes').onclick=()=>{
+   if(!persist(records.filter(r=>r.id!==c.id)))return;
+   el('removeForm').close();history.back();
   };
-  addFact('状态', item.type === 'wish' ? '心愿单' : '已拥有');
-  addFact('平台', item.platform || '—');
-  addFact('版本 / 区服', item.region || '—');
-  addFact('入手价', money(item.price, item.currency));
-  addFact('购入日期', item.purchaseDate || '—');
-  addFact('成色', item.condition || '—');
-  if (item.type === 'wish') addFact('优先级', item.priority ? `${item.priority} / 5` : '—');
-  else addFact('评分', item.rating ? `${item.rating} / 5` : '—');
-  body.append(facts);
-
-  if (item.notes) body.append(el('p', 'detail-notes', item.notes));
-
-  const actions = el('div', 'detail-actions');
-  const editBtn = el('button', 'btn btn-quiet', '编辑');
-  editBtn.type = 'button';
-  editBtn.addEventListener('click', () => { els.detailDialog.close(); openForm(item); });
-  const delBtn = el('button', 'btn btn-danger', item.type === 'wish' ? '从心愿单删除' : '删除');
-  delBtn.type = 'button';
-  delBtn.addEventListener('click', () => removeItem(item));
-  actions.append(editBtn, delBtn);
-  body.append(actions);
-
-  if (!els.detailDialog.open) els.detailDialog.showModal();
+ }));
 }
-
-async function removeItem(item) {
-  if (!window.confirm(`确定删除「${item.title}」吗？删除后无法恢复。`)) return;
-  try {
-    await api('/api/items/' + encodeURIComponent(item.id), { method: 'DELETE' });
-    els.detailDialog.close();
-    await Promise.all([loadItems(), loadStats()]);
-  } catch (err) {
-    if (!err.silent) toast(err.message);
-  }
+el('currency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
+const syncEdition=styleSelect(el('edition'),t('卡带世代'));
+const syncMarket=styleSelect(el('market'),t('卡带地区'));
+const syncCurrency=styleSelect(el('currency'),t('币种'));
+el('pickCode').onclick=()=>showChoices(t('卡带编号'),Array.from(el('codes').options,o=>({value:o.value,label:o.value})),el('printed').value,
+ code=>{el('printed').value=code},el('pickCode'));
+function updateCurrency(){
+ syncCurrency();
+ el('amount').step=['JPY','KRW'].includes(el('currency').value)?'1':'0.01';
 }
-
-/* ---------------- 表单 ---------------- */
-
-function openForm(item = null) {
-  state.editing = item;
-  els.form.reset();
-  els.formError.hidden = true;
-  els.formTitle.textContent = item ? '编辑卡带' : '添加卡带';
-  els.coverStatus.hidden = true;
-  els.coverStatus.textContent = '';
-
-  if (item) {
-    const form = els.form;
-    form.elements.id.value = item.id;
-    for (const key of ['title', 'originalTitle', 'type', 'platform', 'region', 'price', 'currency', 'purchaseDate', 'condition', 'priority', 'rating', 'cover', 'notes']) {
-      if (form.elements[key] != null && item[key] != null) form.elements[key].value = item[key];
-    }
-    form.elements.tags.value = (item.tags || []).join(' ');
-  } else {
-    const platform = state.platform || 'Switch';
-    els.form.elements.platform.value = ['Switch', 'Switch 2', 'Switch Lite', '其他'].includes(platform) ? platform : '其他';
-    els.form.elements.type.value = state.type === 'wish' ? 'wish' : 'owned';
-    els.form.elements.currency.value = 'CNY';
+el('currency').onchange=updateCurrency;
+function editRecord(c,wish){
+ const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
+ const readAddedAt=editAddedTime(el('addedAt'),!existing||converting?Date.now():existing.addedAt);
+ const selectedRelease=catalog.get(c.release);
+ const editions=selectedRelease.custom?[selectedRelease]:games.get(selectedRelease.game).editions;
+ const dlg=el('saveForm'),field=wish?'target':'paid';
+ const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
+ el('saveTitle').textContent=t(existing?(converting?'转入收藏':'编辑'):(wish?'加入心愿单':'记录收藏'));
+ el('saveGame').textContent=c.title;el('amountLabel').textContent=t(wish?'目标价':'入手价');
+ el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
+ el('purchase').hidden=wish;el('saveError').textContent='';
+ el('physicalEdition').value=existing?.physicalEdition||'';
+ for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
+ el('edition').replaceChildren(...editions.map(r=>new Option('NS'+r.gen,r.id)));el('edition').value=c.release;
+ function pickRegion(){
+  const edition=catalog.get(el('edition').value);
+  const codes=[...new Set((edition.variants[dataMarket(el('market').value)]||[]).map(v=>v.code).filter(Boolean))];
+  syncEdition();syncMarket();el('pickCode').hidden=!codes.length;
+  el('codes').replaceChildren(...codes.map(code=>new Option(code,code)));
+  el('printed').value=new Set(codes).size===1?codes[0]:'';
+  const region=el('market').value,packaging=edition.regional[dataMarket(region)]?.package;
+  el('regionalPackage').textContent=packaging?t(packaging):'';
+  el('regionalPackage').hidden=!packaging;
+  el('previewFan').hidden=!faceArt(edition,region).fan;
+  el('previewFan').onclick=()=>{
+   const sample=makeCard(edition.id,region),spec=faceSpec(sample);
+   spec.code=el('printed').value.trim()||spec.code;
+   for(const [id,fan] of [['originalFace',false],['fanFace',true]])el(id).replaceChildren(faceElement({...spec,fan}));
+   el('fanPreview').showModal();
+  };
+ }
+ function pickEdition(region){
+  el('market').replaceChildren(new Option(t('地区未记录'),''),...Object.keys(regions).map(m=>new Option(t(regions[m]),m)));
+  el('market').value=region;pickRegion();
+  const presets=catalog.get(el('edition').value).physicalEditions||[];
+  el('pickPhysical').hidden=!presets.length;
+  el('pickPhysical').onclick=()=>showChoices(t('实体版本'),presets.map(p=>({value:p.name,label:p.name})),
+   el('physicalEdition').value,name=>{el('physicalEdition').value=name},el('pickPhysical'));
+ }
+ el('edition').onchange=()=>{el('physicalEdition').value='';pickEdition(el('market').value)};el('market').onchange=pickRegion;
+ pickEdition(c.region);
+ if(existing?.printedCode)el('printed').value=existing.printedCode;
+ dlg.showModal();dlg.scrollTop=0;
+ dlg.querySelector('form').onsubmit=e=>{
+  e.preventDefault();
+  const release=el('edition').value,region=el('market').value;
+  const physicalEdition=el('physicalEdition').value.trim();
+  if(wish&&records.some(r=>r.id!==existing?.id&&r.wish&&r.release===release&&(r.region||'')===region&&physicalEditionKey(r.physicalEdition)===physicalEditionKey(physicalEdition))){
+   el('saveError').textContent=t('这个版本已在心愿单中。');return;
   }
-  updateCoverPreview(els.form.elements.cover.value);
-  if (!els.formDialog.open) els.formDialog.showModal();
-  setTimeout(() => els.form.elements.title.focus(), 60);
+  const entry={...existing,id:existing?.id||crypto.randomUUID().toUpperCase(),release,region,wish,
+   currency:el('currency').value,printedCode:el('printed').value.trim().toUpperCase()};
+  if(selectedRelease.custom)entry.custom=selectedRelease.custom;
+  if(physicalEdition)entry.physicalEdition=physicalEdition;else delete entry.physicalEdition;
+  const pattern=catalog.get(release).gen===1?/^L[A-D]-[A-Z0-9]-[A-Z0-9]{5}-[A-Z0-9]{3,4}$/:/^L[BNP]-[A-Z0-9]{5}-[A-Z0-9]{3,4}-[A-Z0-9]$/;
+  if(entry.printedCode&&!pattern.test(entry.printedCode)&&!Array.from(el('codes').options).some(o=>o.value===entry.printedCode)){
+   el('saveError').textContent=t('请按卡面格式填写完整编号。');return;
+  }
+  try{entry[field]=money(el('amount').value,entry.currency)}catch(error){el('saveError').textContent=t(error.message);return}
+  if(!wish){
+   for(const key of ['acquired','source','note'])entry[key]=el(key).value.trim();
+   entry.addedAt=readAddedAt();
+  }
+  if(!persist(existing?records.map(r=>r.id===existing.id?entry:r):[...records,entry]))return;
+  dlg.close();el('directory').close();
+  state.selected=entry.id;state.gen=0;
+  if(state.detail){openDetail(cardBy(entry.id),false);return}
+  state.tab=wish?'wish':'shelf';render();el('pages').scrollTop=0;
+ };
 }
-
-function updateCoverPreview(url) {
-  if (url) {
-    els.coverImg.src = url;
-    els.coverImg.hidden = false;
-    els.coverPlaceholder.hidden = true;
-  } else {
-    els.coverImg.removeAttribute('src');
-    els.coverImg.hidden = true;
-    els.coverPlaceholder.hidden = false;
+window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
+el('calendar').title=t('发售时间线');
+document.querySelectorAll('[data-close]').forEach(b=>{
+ b.setAttribute('aria-label',t('关闭'));b.onclick=()=>b.closest('dialog').close();
+});
+el('removeNo').onclick=()=>el('removeForm').close();el('cancelSave').onclick=()=>el('saveForm').close();
+let pendingEntryLink=null,activeEntryLink=null;
+window.receiveEntryLink=raw=>{
+ let url;try{url=new URL(raw)}catch{return}
+ if(url.protocol==='nsvault:' && url.host==='sync' && url.pathname==='/pair'){
+  const code=url.searchParams.get('code')||'',address=url.searchParams.get('address')||'';
+  if(!/^[A-Z2-7]{10}-[0-9]{6}$/.test(code) || address.length>64)return;
+  if(document.querySelector('dialog[open]:not(#options)')){notice(t('请先关闭当前窗口'));return}
+  if(!el('options').open)openPreferences();
+  el('deviceSync').dispatchEvent(new CustomEvent('vault-pair-invitation',{detail:{code,address}}));return;
+ }
+ if(url.protocol!=='nsvault:'||url.host!=='collection' ||url.pathname!=='/add')return;
+ const fields=url.searchParams;
+ if(['game','gen','region'].some(key=>fields.getAll(key).length!==1))return;
+ const release=fields.get('game')+'.'+fields.get('gen'),region=fields.get('region');
+ if(!catalog.has(release)||!Object.hasOwn(regions,region))return;
+ const key=release+'-'+region;
+ if(el('saveForm').open){
+  if(key!==activeEntryLink)pendingEntryLink=raw;
+  return;
+ }
+ activeEntryLink=key;editRecord(makeCard(release,region),false);
+};
+el('saveForm').addEventListener('close',()=>{
+ activeEntryLink=null;
+ const next=pendingEntryLink;pendingEntryLink=null;
+ if(next)window.receiveEntryLink(next);
+});
+function showSort(){
+ const rows=Object.entries(sortKeys).map(([key,label])=>{
+  const row=document.createElement('div');
+  for(const [text,sign] of [[t(label),1],['↑',1],['↓',-1]]){
+   const b=textButton(text,()=>{
+    sort=key;dir=sign;localStorage.setItem('sort-key',key);localStorage.setItem('sort-dir',String(sign));
+    syncLibrary();el('ordering').close();render();
+   });
+   b.classList.toggle('on',key===sort&&(text===t(label)||dir===sign));
+   b.setAttribute('aria-label',t(label)+' '+t(sign===1?'升序':'降序'));row.append(b);
   }
+  return row;
+ });
+ el('sortChoices').replaceChildren(...rows);el('ordering').showModal();
 }
-
-els.form.elements.cover.addEventListener('input', (e) => updateCoverPreview(e.target.value.trim()));
-els.form.elements.cover.addEventListener('change', (e) => updateCoverPreview(e.target.value.trim()));
-
-$('#coverClear').addEventListener('click', () => {
-  els.form.elements.cover.value = '';
-  updateCoverPreview('');
-});
-
-els.coverFile.addEventListener('change', async (event) => {
-  const file = event.target.files && event.target.files[0];
-  if (!file) return;
-  const data = new FormData();
-  data.append('file', file);
-  els.coverStatus.hidden = false;
-  els.coverStatus.textContent = '正在上传…';
-  try {
-    const res = await api('/api/upload', { method: 'POST', body: data });
-    const url = res.urls[0];
-    els.form.elements.cover.value = url;
-    updateCoverPreview(url);
-    els.coverStatus.textContent = '上传完成';
-    setTimeout(() => { els.coverStatus.hidden = true; }, 2000);
-  } catch (err) {
-    els.coverStatus.textContent = err.message;
-  } finally {
-    event.target.value = '';
-  }
-});
-
-els.form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  els.formError.hidden = true;
-  const form = els.form;
-  const payload = {};
-  for (const key of ['title', 'originalTitle', 'type', 'platform', 'region', 'price', 'currency', 'purchaseDate', 'condition', 'priority', 'rating', 'cover', 'tags', 'notes']) {
-    payload[key] = form.elements[key].value;
-  }
-  const saveBtn = $('#saveBtn');
-  saveBtn.disabled = true;
-  saveBtn.textContent = '保存中…';
-  try {
-    if (state.editing) await api('/api/items/' + encodeURIComponent(state.editing.id), { method: 'PATCH', body: JSON.stringify(payload) });
-    else await api('/api/items', { method: 'POST', body: JSON.stringify(payload) });
-    els.formDialog.close();
-    await Promise.all([loadItems(), loadStats()]);
-  } catch (err) {
-    if (!err.silent) {
-      els.formError.textContent = err.message;
-      els.formError.hidden = false;
-    }
-  } finally {
-    saveBtn.disabled = false;
-    saveBtn.textContent = '保存';
-  }
-});
-
-for (const dialog of [els.detailDialog, els.formDialog]) {
-  dialog.addEventListener('click', (event) => {
-    if (event.target === dialog) dialog.close();
-  });
+el('sortBtn').textContent=t('排序')+' ↕';el('sortBtn').onclick=showSort;
+const languages = {'zh-Hans':'简体中文','zh-Hant':'繁體中文',en:'English',ja:'日本語',ko:'한국어'};
+el('currentLanguage').textContent=languages[language];
+function showPreferences(languagePage=false) {
+ el('prefsHome').hidden=languagePage;
+ el('languagePage').hidden=!languagePage;
+ el('prefsBack').hidden=!languagePage;
+ el('prefsTitle').textContent=t(languagePage?'语言':'设置');
 }
-
-/* ---------------- 筛选 ---------------- */
-
-let searchTimer = null;
-els.search.addEventListener('input', () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    state.q = els.search.value.trim();
-    loadItems();
-  }, 220);
-});
-
-els.sort.addEventListener('change', () => {
-  state.sort = els.sort.value;
-  loadItems();
-});
-
-$$('.seg').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    state.type = btn.dataset.type;
-    $$('.seg').forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
-    loadItems();
-  });
-});
-
-/* ---------------- 菜单 / 导入导出 ---------------- */
-
-function toggleMenu(force) {
-  const open = force != null ? force : els.menu.hidden;
-  els.menu.hidden = !open;
-  els.menuBtn.setAttribute('aria-expanded', String(open));
-  if (open) {
-    const rect = els.menuBtn.getBoundingClientRect();
-    els.menu.style.top = `${Math.round(rect.bottom + 6)}px`;
-    els.menu.style.left = `${Math.round(Math.min(rect.left, window.innerWidth - 200))}px`;
-  }
+function openPreferences(){
+ showPreferences();
+ el('options').showModal();
+ el('prefsTitle').focus();
 }
-
-els.menuBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(); });
-document.addEventListener('click', (e) => {
-  if (!els.menu.hidden && !els.menu.contains(e.target)) toggleMenu(false);
-});
-
-$('#addBtn').addEventListener('click', () => openForm());
-$$('[data-action="add"]').forEach((b) => b.addEventListener('click', () => openForm()));
-
-els.menu.addEventListener('click', async (e) => {
-  const action = e.target.closest('[data-menu]')?.dataset.menu;
-  if (!action) return;
-  toggleMenu(false);
-  if (action === 'export') {
-    try {
-      const res = await fetch('/api/export', { credentials: 'same-origin' });
-      if (!res.ok) throw new Error('导出失败');
-      const blob = await res.blob();
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `cartridge-vault-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    } catch (err) { toast(err.message); }
-  }
-  if (action === 'import') $('#importFile').click();
-  if (action === 'install') installApp();
-  if (action === 'logout') {
-    await api('/api/logout', { method: 'POST' });
-    location.reload();
-  }
-});
-
-$('#importBtn').addEventListener('click', () => $('#importFile').click());
-$('#exportLink').addEventListener('click', async () => {
-  try {
-    const res = await fetch('/api/export', { credentials: 'same-origin' });
-    if (!res.ok) throw new Error('导出失败');
-    const blob = await res.blob();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `cartridge-vault-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  } catch (err) { toast(err.message); }
-});
-
-$('#importFile').addEventListener('change', async (event) => {
-  const file = event.target.files && event.target.files[0];
-  event.target.value = '';
-  if (!file) return;
-  if (!window.confirm('导入会覆盖服务器上现有的全部收藏，确定继续吗？')) return;
-  try {
-    const text = await file.text();
-    const payload = JSON.parse(text);
-    const res = await api('/api/import', { method: 'POST', body: JSON.stringify(payload) });
-    await Promise.all([loadItems(), loadStats()]);
-    toast(`已导入 ${res.count} 张卡带`);
-  } catch (err) {
-    if (!err.silent) toast('导入失败：' + err.message);
-  }
-});
-
-/* ---------------- PWA ---------------- */
-
-let deferredPrompt = null;
-window.addEventListener('beforeinstallprompt', (event) => {
-  event.preventDefault();
-  deferredPrompt = event;
-});
-
-async function installApp() {
-  if (deferredPrompt) {
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    deferredPrompt = null;
-    return;
-  }
-  toast('请在浏览器菜单中选择「添加到主屏幕」');
+function backToPreferences(){
+ showPreferences();
+ el('chooseLanguage').focus();
 }
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
-  });
-}
-
-/* 从桌面图标启动时，返回键先关弹层 */
-window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !els.menu.hidden) toggleMenu(false);
+el('settingsBtn').onclick=openPreferences;
+el('chooseLanguage').onclick=()=>{
+ showPreferences(true);
+ el('languageChoices').querySelector('[aria-pressed=true]').focus();
+};
+el('prefsBack').onclick=backToPreferences;
+el('options').addEventListener('cancel',event=>{
+ if(!el('languagePage').hidden){event.preventDefault();backToPreferences()}
 });
+for(const [code,name] of Object.entries(languages)){
+ const option=textButton(name,()=>{
+  if(code===language){backToPreferences();return}
+  localStorage.setItem('vault-language',code);
+  sessionStorage.setItem('reopen-preferences','1');
+  location.reload();
+ });
+ option.className='prefs-row language-choice';
+ option.lang=code;
+ option.setAttribute('aria-pressed',String(code===language));
+ if(code===language)option.insertAdjacentHTML('beforeend',icon('check'));
+ el('languageChoices').append(option);
+}
+if(sessionStorage.getItem('reopen-preferences')){
+ sessionStorage.removeItem('reopen-preferences');
+ openPreferences();
+}
+el('sounds').checked=localStorage.getItem('vault-sounds')==='true';
+el('coverMode').textContent=t(crop?'平铺':'蒙层');
+el('coverLayout').onclick=()=>{
+ crop=!crop;localStorage.setItem('vault-cover-layout',crop?'crop':'overlay');el('coverMode').textContent=t(crop?'平铺':'蒙层');
+ shelfFan=null;indexCards=null;render();el('calendar').contentWindow?.refreshCovers?.();
+};
+el('customSounds').hidden=!el('sounds').checked;
+el('sounds').onchange=e=>{
+ localStorage.setItem('vault-sounds',e.target.checked);el('customSounds').hidden=!e.target.checked;
+ if(!e.target.checked)for(const sound of sounds.values())sound.pause();
+};
+for(const item of el('customSounds').querySelectorAll('[data-sound]'))item.onclick=()=>VaultLibrary.chooseSound(item.dataset.sound);
+window.soundChanged=()=>{for(const sound of sounds.values())sound.pause();sounds.clear()};
+el('resetSound').onclick=()=>{VaultLibrary.resetSounds();soundChanged()};
+const systemDark=matchMedia('(prefers-color-scheme:dark)');
+let theme=localStorage.getItem('vault-theme')||'system';
+const themeChoices=document.querySelectorAll('#options [data-theme]');
+function setTheme(){
+ const dark=theme==='dark'||(theme==='system'&&(VaultLibrary.systemDark?.()??systemDark.matches));
+ VaultLibrary.setAppearance?.(dark);document.documentElement.classList.toggle('dark',dark);el('calendar').contentDocument?.documentElement.classList.toggle('dark',dark);
+ for(const button of themeChoices)button.setAttribute('aria-pressed',String(button.dataset.theme===theme));
+}
+for(const button of themeChoices)button.onclick=()=>{
+ theme=button.dataset.theme;localStorage.setItem('vault-theme',theme);setTheme();
+};
+window.refreshAppearance=setTheme;
+systemDark.addEventListener('change',setTheme);el('calendar').addEventListener('load',setTheme);setTheme();
+function notice(text,accept){
+ el('noticeText').textContent=text;
+ el('noticeCancel').hidden=!accept;el('noticeCancel').onclick=()=>el('notice').close();
+ el('noticeOK').textContent=t(accept?'合并导入':'关闭');
+ el('noticeOK').onclick=()=>{el('notice').close();accept?.()};
+ if(!el('notice').open)el('notice').showModal();
+}
+window.backupNotice=msg=>notice(t(msg));
+el('exportBtn').onclick=()=>{try{VaultLibrary.exportFile(JSON.stringify(exportBackup(records),null,2))}catch(e){backupNotice(e.message)}};
+el('importBtn').onclick=()=>VaultLibrary.importFile();
+window.receiveBackup=text=>{
+ try{
+  const merged=mergeBackup(records,importBackup(JSON.parse(text),catalog));
+  if(!merged.added){backupNotice(t('新增记录')+' · 0');return}
+  notice(t('合并导入')+'？ '+t('新增记录')+' · '+merged.added,()=>{if(persist(merged.records))render()});
+ }catch{backupNotice('文件中有无法识别的收藏记录，请检查备份文件。')}
+};
+window.vaultBack=()=>{
+ if(dismissAlbumLayer())return true;
+ const customForm=document.querySelector('.custom-card-form[open]');if(customForm){customForm.close();return true}
+ if(closeDetailMenu(true))return true;
+ if(dismissChoices())return true;
+ if(el('notice').open){el('notice').close();return true}
+ if(el('options').open&&!el('languagePage').hidden){backToPreferences();return true}
+ for(const id of ['updatePrompt','removeForm','fanPreview','saveForm','directory','ordering','options'])if(el(id).open){el(id).close();return true}
+ if(state.detail||state.search){history.back();return true}
+ if(state.tab==='timeline'&&el('calendar').contentWindow.calendarBack?.())return true;
+ if(state.tab!=='shelf'){state.tab='shelf';render();return true}return false;
+};
 
-boot();
+function layout(){
+ const next=innerWidth>=720 || (innerWidth>=480 && innerWidth>innerHeight);
+ wide=next;
+}
+window.addEventListener('resize',layout);render();layout();
+
+import('./update.js');
+
+import {deviceSync} from './device-sync.js';
+deviceSync({host:el('deviceSync'),t,read:()=>exportBackup(records),titleFor:id=>{const r=catalog.get(id+'.1')||catalog.get(id+'.2');return r?gameTitle(r):id},
+ blocked:()=>el('saveForm').open || el('removeForm').open || !!document.querySelector('.album-preview[open]'),
+ apply:doc=>{
+  const next=importBackup(doc,catalog);
+  if(!persist(next))throw Error('storage');
+  render();
+  if(state.detail){const card=cardBy(state.detail);if(card)openDetail(card,false);else history.back()}
+ }});
+
+VaultLibrary.entryReady?.();

@@ -74,7 +74,7 @@ function securityHeaders(extra = {}) {
     'X-Frame-Options': 'SAMEORIGIN',
     'Referrer-Policy': 'same-origin',
     'Content-Security-Policy':
-      "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'",
+      "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'",
     ...extra,
   };
 }
@@ -88,7 +88,7 @@ async function serveStatic(req, res, pathname) {
     const stat = await fsp.stat(filePath);
     if (stat.isDirectory()) return sendJSON(res, 404, { error: '未找到' });
     const ext = path.extname(filePath).toLowerCase();
-    const isShell = ext === '.html' || ext === '.webmanifest' || filePath.endsWith('/sw.js');
+    const isShell = ['.html', '.webmanifest', '.js', '.css'].includes(ext) || filePath.endsWith('/sw.js');
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Content-Length': stat.size,
@@ -177,6 +177,30 @@ async function handleApi(req, res, url) {
 
   // 以下接口都需要登录（未设置密码时自动放行）
   if (!auth.sessionFromReq(req)) return sendJSON(res, 401, { error: '请先登录' });
+
+  if (pathname === '/api/vault' && (method === 'GET' || method === 'PUT')) {
+    const file = path.join(store.DATA_DIR, 'vault.json');
+    if (method === 'GET') {
+      let text = '[]';
+      try { text = await fsp.readFile(file, 'utf8'); } catch { /* 空收藏 */ }
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': Buffer.byteLength(text),
+        'Cache-Control': 'no-store',
+        ...securityHeaders(),
+      });
+      return res.end(text);
+    }
+    const raw = (await readBody(req, 16 * 1024 * 1024)).toString('utf8');
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { return sendJSON(res, 400, { error: '收藏数据不是合法 JSON' }); }
+    if (!Array.isArray(parsed)) return sendJSON(res, 400, { error: '收藏数据必须是数组' });
+    const tmp = file + '.tmp';
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    await fsp.writeFile(tmp, JSON.stringify(parsed), 'utf8');
+    await fsp.rename(tmp, file);
+    return sendJSON(res, 200, { ok: true, count: parsed.length });
+  }
 
   if (pathname === '/api/items' && method === 'GET') {
     const items = store.listItems({

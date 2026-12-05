@@ -13,3 +13,6 @@ harmony/**/.preview/
 
 tools/memory-mcp/.token
 .env
+
+# NSVault library assets (generated/downloaded, not in git)
+public/library/

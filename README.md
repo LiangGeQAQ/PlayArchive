@@ -1,6 +1,6 @@
 # 卡带匣 Cartridge Vault
 
-记录 Switch 卡带收藏和心愿单的小工具，数据放在自己的 NAS 上。网页端和鸿蒙客户端共用一套后端，安卓 / iOS 直接用浏览器打开也能当 App 用。
+记录 Switch / Switch 2 卡带收藏和心愿单的小工具，数据放在自己的 NAS 上。网页端基于开源项目 NSVault 移植，陈列架、心愿单、发售时间线和 3D 卡带查看都保留；鸿蒙客户端用 WebView 壳，安卓 / iOS 浏览器也能直接用。
 
 参考了小黑盒上那款卡带收藏工具的思路，但做成了**自托管 + 跨端**：不用装桌面软件，不用注册账号，一张卡带一条记录，随时能导出备份。
 
@@ -14,7 +14,7 @@
 - 列表：按类型、平台筛选，关键词搜索，六种排序
 - 概览：拥有数量、合计花费（只累计人民币记录，外币会单独标注）、心愿数量
 - 备份：一键导出 / 导入 JSON，服务器端每天自动留一份快照（保留 14 天）
-- 网页端是 PWA：手机浏览器里「添加到主屏幕」后全屏运行，断网时能打开外壳
+- 网页端是 NSVault 的 Web 移植：卡带陈列架、3D 旋转、同人封面、发售时间线、多语言与深浅色主题
 - 鸿蒙客户端：ArkTS WebView 壳，首次启动填服务器地址，之后自动进入
 
 ## 快速开始
@@ -112,7 +112,8 @@ HarmonyOS 默认拦截 `http://`。工程已带 `entry/src/main/resources/base/p
 
 ```
 data/
-├── db.json          # 全部收藏（原子写入，写坏会自动留 .broken 副本）
+├── db.json          # 旧版收藏数据（保留兼容 /api/items）
+├── vault.json       # 网页端（NSVault）收藏与心愿单
 ├── backups/         # 每天第一笔写入时备份一份，保留 14 天
 ├── uploads/         # 上传的封面
 └── secret.key       # 会话签名密钥（不要外传）
@@ -140,9 +141,21 @@ data/
 | GET | `/api/tags` | 全部标签 |
 | POST | `/api/upload` | `multipart/form-data`，字段名 `file`，最多 8 张、单张 12MB |
 | GET | `/api/export` | 导出 JSON |
-| POST | `/api/import` | 覆盖导入 |
+| POST | `/api/import` | 覆盖导入（旧版格式） |
+| GET/PUT | `/api/vault` | 网页端（NSVault）整库读取 / 覆盖保存 |
 
 `sort` 可选：`updated`（默认）、`created`、`title`、`purchase`、`priceDesc`、`priceAsc`。
+
+## 网页端来源与许可
+
+- 网页端基于开源项目 [NSVault](https://github.com/GuLu-Mi/NSVault)（MIT License）的 Android/Windows 前端移植，交互与视觉保持一致；改动集中在存储桥接（`public/vault-bridge.js`）和少量路径适配。
+- NSVault 的卡面图片、卡带模型、游戏目录等素材体积较大（约 570MB），**不进入本仓库**。首次部署后运行：
+
+```bash
+bash tools/fetch-nsvault-library.sh   # 下载官方 0.4.0 APK 并解出 assets 到 public/library/
+```
+
+- 游戏图像、角色和商标的权利归各自权利人；NSVault 代码许可不涵盖这些素材。原始项目采用 MIT 许可证，副本见 `public/LICENSE-NSVault.txt`。
 
 ## 安全设计
 
@@ -162,7 +175,8 @@ cartridge-vault/
 │   ├── store.js           # JSON 存储、统计、导入导出
 │   ├── auth.js            # 密码、会话、限流
 │   └── multipart.js       # 极简上传解析
-├── public/                # 网页端（原生 JS，无构建）
+├── public/                # 网页端（NSVault fork，原生 JS，无构建）
+│   └── library/           # 卡面、封面、模型、目录数据（体积大，不入库）
 │   ├── index.html
 │   ├── app.js
 │   ├── style.css
