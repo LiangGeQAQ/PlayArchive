@@ -513,7 +513,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=90';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=91';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -755,7 +755,13 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
     const img=new Image();img.src=x.thumb||x.url;img.alt='';img.loading='lazy';img.dataset.url=x.url;
     img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};
     img.onload=()=>{if(img.naturalWidth<400||img.naturalHeight<400)b.remove()};
-    b.append(img);b.onclick=()=>{el(inputId).value=x.url;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;more.hidden=true;el('saveError').textContent='已选择图片';openCropEditor(inputId,inputId==='cartImage'?'576 / 804':'3 / 4')};
+    b.append(img);b.onclick=async()=>{
+     const probe=(u)=>new Promise((ok)=>{const im=new Image();im.onload=()=>ok(true);im.onerror=()=>ok(false);im.src=artPreviewUrl(u)});
+     el('saveError').textContent='正在加载图片…';
+     let use=(await probe(x.url))?x.url:((x.thumb&&await probe(x.thumb))?x.thumb:'');
+     if(!use){el('saveError').textContent='这张图无法访问，换一张试试';return}
+     el(inputId).value=use;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;more.hidden=true;el('saveError').textContent='已选择图片';
+     openCropEditor(inputId,inputId==='cartImage'?'576 / 804':'3 / 4')};
     box.append(b);
    }
   }catch(e){if(reset)box.textContent=String(e.message||e)}
