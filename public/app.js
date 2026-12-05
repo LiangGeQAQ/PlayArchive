@@ -513,7 +513,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=82';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=83';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -718,13 +718,15 @@ async function openCropEditor(inputId,aspect){
  const rel=catalog.get(el('edition').value),gen=rel?.gen===2?2:1;
  if(inputId==='cartImage'){const bn=dlg.querySelector('.crop-banner');bn.hidden=false;bn.style.backgroundImage='url(/banner-switch'+gen+'.png?v=45)';bn.style.backgroundColor=gen===2?'rgba(252,32,32,.45)':'rgba(230,0,18,.45)'}
  img.src=artPreviewUrl(url);
- const layout=()=>{const sw=stage.clientWidth,sh=stage.clientHeight;const base=Math.max(sw/im.width,sh/im.height)*1.18;const dw=im.width*base*crop.zoom,dh=im.height*base*crop.zoom;const mx=Math.max(0,(dw-sw)/2/sw),my=Math.max(0,(dh-sh)/2/sh);crop.ox=clampN(crop.ox,-mx,mx);crop.oy=clampN(crop.oy,-my,my);img.style.width=dw+'px';img.style.height=dh+'px';img.style.left='50%';img.style.top='50%';img.style.transform=`translate(-50%,-50%) translate(${crop.ox*sw}px,${crop.oy*sh}px)`};
+ const layout=()=>{const sw=stage.clientWidth,sh=stage.clientHeight;const base=Math.max(sw/im.width,sh/im.height)*1.18;const dw=im.width*base*crop.zoom,dh=im.height*base*crop.zoom;const mx=Math.max(0,Math.abs(dw-sw)/2/sw),my=Math.max(0,Math.abs(dh-sh)/2/sh);crop.ox=clampN(crop.ox,-mx,mx);crop.oy=clampN(crop.oy,-my,my);img.style.width=dw+'px';img.style.height=dh+'px';img.style.left='50%';img.style.top='50%';img.style.transform=`translate(-50%,-50%) translate(${crop.ox*sw}px,${crop.oy*sh}px)`};
  zoom.value=String(Math.round(crop.zoom*100));
  zoom.oninput=()=>{crop.zoom=Number(zoom.value)/100;layout()};
  let drag=null;
- stage.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,ox:crop.ox,oy:crop.oy};stage.setPointerCapture(e.pointerId)});
+ stage.addEventListener('pointerdown',e=>{e.preventDefault();drag={x:e.clientX,y:e.clientY,ox:crop.ox,oy:crop.oy};stage.setPointerCapture(e.pointerId)});
  stage.addEventListener('pointermove',e=>{if(!drag)return;const sw=stage.clientWidth,sh=stage.clientHeight;crop.ox=drag.ox+(e.clientX-drag.x)/sw;crop.oy=drag.oy+(e.clientY-drag.y)/sh;layout()});
  stage.addEventListener('pointerup',()=>{drag=null});
+ stage.addEventListener('pointercancel',()=>{drag=null});
+ stage.addEventListener('wheel',e=>{e.preventDefault();const dir=e.deltaY<0?1:-1;crop.zoom=clampN(crop.zoom*(dir>0?1.1:0.9),.25,3);zoom.value=String(Math.round(crop.zoom*100));layout()},{passive:false});
  dlg.querySelector('[data-cancel]').onclick=()=>dlg.close();
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();
  dlg.querySelector('[data-ok]').onclick=()=>{cropDrafts[inputId]={zoom:crop.zoom,ox:crop.ox,oy:crop.oy};dlg.close();syncArtPreviews()};
