@@ -414,14 +414,19 @@ function render(){
 }
 function moneyText(n){return '¥'+Number(n||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2})}
 async function renderExpenses(){
- el('other').innerHTML='<div class="expenses"><div class="expense-head"><button type="button" class="action-chip" id="addExpense">＋ 记一笔</button><span id="expenseTotal" class="expense-total"></span></div><div id="expenseList" class="expense-list">加载中…</div></div>';
- el('addExpense').onclick=openExpenseEditor;
+ el('other').innerHTML='<div class="expenses" id="expenseRoot">加载中…</div>';
  try{
   const r=await fetch('/api/expenses',{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'加载失败');
-  const list=el('expenseList');list.replaceChildren();
-  if(!d.expenses.length){list.innerHTML='<div class="empty-state"><p>还没有消费记录</p></div>';el('count').textContent='消费记录 · 0';return}
+  const root=el('expenseRoot');
+  if(!d.expenses.length){
+   root.innerHTML='<div class="empty-state"><p>还没有消费记录</p><button type="button" class="action-chip" id="emptyExpenseAdd">＋ 记一笔</button></div>';
+   el('emptyExpenseAdd').onclick=openExpenseEditor;
+   el('count').textContent='消费记录 · 0';return;
+  }
   const cny=d.expenses.filter(x=>x.currency==='CNY').reduce((n,x)=>n+Number(x.amount||0),0);
-  el('expenseTotal').textContent='合计 '+moneyText(cny);el('count').textContent='消费记录 · '+d.expenses.length;
+  root.innerHTML='<div class="expense-head"><button type="button" class="action-chip" id="addExpense">＋ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div><div id="expenseList" class="expense-list"></div>';
+  el('addExpense').onclick=openExpenseEditor;el('count').textContent='消费记录 · '+d.expenses.length;
+  const list=el('expenseList');
   for(const x of d.expenses){
    const row=document.createElement('div');row.className='expense-row';
    const date=document.createElement('span');date.className='expense-date';date.textContent=x.date||'';
@@ -431,7 +436,7 @@ async function renderExpenses(){
    del.onclick=async()=>{if(!confirm('删除这条消费记录？'))return;const rr=await fetch('/api/expenses?id='+encodeURIComponent(x.id),{method:'DELETE',credentials:'same-origin'});if(rr.ok)renderExpenses();else alert('删除失败')};
    row.append(date,main,amount,del);list.append(row);
   }
- }catch(e){el('expenseList').textContent=String(e.message||e)}
+ }catch(e){el('expenseRoot').textContent=String(e.message||e)}
 }
 function openExpenseEditor(){
  const today=new Date().toISOString().slice(0,10);
@@ -582,7 +587,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=109';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=110';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
