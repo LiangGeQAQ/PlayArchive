@@ -464,7 +464,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=40';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=41';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -565,7 +565,7 @@ function editRecord(c,wish){
  el('saveTitle').textContent=t(existing?(converting?'转入收藏':'编辑'):(wish?'加入心愿单':'记录收藏'));
  el('saveGame').textContent=c.title;el('amountLabel').textContent=t(wish?'目标价':'入手价');
  el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
- el('purchase').hidden=wish;el('saveError').textContent='';
+ el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.boxImage||'';el('cartImage').value=existing?.cartImage||'';
  el('physicalEdition').value=existing?.physicalEdition||'';
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  el('edition').replaceChildren(...editions.map(r=>new Option('NS'+r.gen,r.id)));el('edition').value=c.release;
@@ -608,6 +608,8 @@ function editRecord(c,wish){
   const entry={...existing,id:existing?.id||crypto.randomUUID().toUpperCase(),release,region,wish,
    currency:el('currency').value,printedCode:el('printed').value.trim().toUpperCase()};
   if(selectedRelease.custom)entry.custom=selectedRelease.custom;
+  entry.boxImage=el('boxImage').value.trim();entry.cartImage=el('cartImage').value.trim();
+  if(!entry.boxImage)delete entry.boxImage;if(!entry.cartImage)delete entry.cartImage;
   if(physicalEdition)entry.physicalEdition=physicalEdition;else delete entry.physicalEdition;
   const pattern=catalog.get(release).gen===1?/^L[A-D]-[A-Z0-9]-[A-Z0-9]{5}-[A-Z0-9]{3,4}$/:/^L[BNP]-[A-Z0-9]{5}-[A-Z0-9]{3,4}-[A-Z0-9]$/;
   if(entry.printedCode&&!pattern.test(entry.printedCode)&&!Array.from(el('codes').options).some(o=>o.value===entry.printedCode)){
@@ -624,6 +626,11 @@ function editRecord(c,wish){
   if(state.detail){openDetail(cardBy(entry.id),false);return}
   state.tab=wish?'wish':'shelf';render();el('pages').scrollTop=0;
  };
+}
+for(const [btn,file,input] of [['uploadBox','boxFile','boxImage'],['uploadCart','cartFile','cartImage']]){
+ el(btn).onclick=()=>el(file).click();
+ el(file).onchange=async()=>{const f=el(file).files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
+  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];el('saveError').textContent='已上传'}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
 }
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
 el('calendar').title=t('发售时间线');
