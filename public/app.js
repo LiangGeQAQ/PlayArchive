@@ -167,13 +167,33 @@ function updateCaption(index){
  el('featured').textContent=card.title;
  el('showDetail').onclick=()=>openDetail(card);
 }
-const stack=el('stack'),faces=new Map();
+function ensureFaceViewer(face,card,angle){
+ if(face.__card===card)return;
+ face.__card=card;face.__ready=false;face.__angle=angle;
+ const holder=face.__holder;
+ loadViewer().then(async()=>{
+  if(face.__card!==card)return;
+  const texture=await paintFace(faceSpec(card),false,900);
+  if(face.__card!==card)return;
+  if(!face.__viewer)face.__viewer=new AndroidViewer.Viewer(holder,{animateReset:true});
+  await face.__viewer.show(card,texture);
+  if(face.__card!==card)return;
+  face.__ready=true;
+  face.__viewer.yaw.rotation.y=face.__angle*Math.PI/180;
+  face.__viewer.render();
+ }).catch(()=>{});
+}
+const stack=el('stack'),faces=new Map(),facePool=[];
 let faceWidth=0,visibleRadius=0,paintFrame=0;
 function paintStack(position){
  if(!faceWidth||!shelfCards.length)return;
  const start=Math.max(0,Math.ceil(position-visibleRadius)),end=Math.min(shelfCards.length-1,Math.floor(position+visibleRadius));
  for(const [i,face] of faces){
-  if(i<start||i>end){face.remove();faces.delete(i)}
+  if(i<start||i>end){
+   faces.delete(i);
+   if(face.__viewer){face.style.display='none';face.__free=true;facePool.push(face)}
+   else face.remove();
+  }
  }
  for(let i=start;i<=end;i++){
   const d=i-position,dist=Math.abs(d),near=Math.min(dist,1),turn=near*near*(3-2*near);
@@ -181,15 +201,22 @@ function paintStack(position){
   const dx=side*faceWidth*(near*.93+Math.max(0,dist-1)*.34);
   let face=faces.get(i);
   if(!face){
-   const img=faceElement(faceSpec(shelfCards[i]));
-   face=document.createElement('span');face.className='face';face.dataset.index=i;
-   if(shelfCards[i].generation===2)face.style.setProperty('--shell','#951829');
-   face.append(img);stack.append(face);faces.set(i,face);
+   face=facePool.pop();
+   if(face){face.style.display='';face.__free=false}
+   else{
+    face=document.createElement('span');face.className='face';
+    const holder=document.createElement('span');holder.className='face3d';face.append(holder);
+    face.__holder=holder;stack.append(face);
+   }
+   face.dataset.index=i;
+   if(shelfCards[i].generation===2)face.style.setProperty('--shell','#951829');else face.style.removeProperty('--shell');
+   faces.set(i,face);
+   ensureFaceViewer(face,shelfCards[i],angle);
   }
   face.style.zIndex=1000-Math.round(dist*10);
-  face.style.setProperty('--depth-x',(-Math.tan(angle*Math.PI/180)*faceWidth*.105).toFixed(2)+'px');
-  face.style.setProperty('--depth-y','0px');
-  face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*4.2+'px) rotateY('+angle+'deg) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) scale('+scale+')';
+  face.__angle=angle;
+  if(face.__viewer&&face.__ready){face.__viewer.yaw.rotation.y=angle*Math.PI/180;face.__viewer.render()}
+  face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*7.5+'px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) scale('+scale+')';
  }
 }
 rail.addEventListener('scroll',()=>{
@@ -252,7 +279,7 @@ rail.addEventListener('click',event=>{
 function shelf(items,c){
  const index=items.indexOf(c);
  if(shelfFan!==state.fan||items.length!==shelfCards.length||items.some((card,i)=>card!==shelfCards[i])){
-  shelfFan=state.fan;shelfCards=items;faces.clear();stack.replaceChildren();
+  shelfFan=state.fan;shelfCards=items;for(const f of faces.values())f.__viewer?.close?.();for(const f of facePool)f.__viewer?.close?.();faces.clear();facePool.length=0;stack.replaceChildren();
   rail.replaceChildren(...items.map((card,i)=>{
    const button=document.createElement('button');button.className='tile';button.dataset.index=i;
    button.setAttribute('aria-label',card.title);return button;
@@ -414,7 +441,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=15';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=19';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
