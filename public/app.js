@@ -221,7 +221,7 @@ function makeSteamCard(c,depth=24,banner=localStorage.getItem('vault-banner')!==
  return node;
 }
 function steamThumb(c,banner=false,threeD=false){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);
- if(threeD){s.classList.add('steam-3d');s.append(makeSteamCard(c,24,banner));return s}
+ if(threeD){s.classList.add('steam-3d');s.append(makeSteamCard(c,24,banner));if(src){const r=document.createElement('img');r.className='steam-reflection';r.src=src;r.alt='';s.append(r)}return s}
  if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
 function cardFace(c,small){return platformOf(c)==='Steam'?steamThumb(c,false):faceElement({...faceSpec(c),banner:false},small)}
 function row(c,grid,action,detailArrow=false){
@@ -282,6 +282,11 @@ function ensureFaceViewer(face,card,angle){
  if(face.__card===card)return;
  face.__card=card;face.__ready=false;face.__angle=angle;
  const holder=face.__holder;
+ if(platformOf(card)==='Steam'){
+  face.__viewer?.close?.();face.__viewer=null;face.classList.add('steam-shelf');
+  holder.replaceChildren(steamThumb(card,true,true));face.__ready=true;return;
+ }
+ face.classList.remove('steam-shelf');
  loadViewer().then(async()=>{
   if(face.__card!==card)return;
   let texture;
@@ -454,7 +459,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=173';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=174';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -708,7 +713,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=173';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=174';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
