@@ -329,7 +329,8 @@ function paintStack(position){
   face.style.zIndex=1000-Math.round(dist*10);
   face.__angle=angle;
   if(face.__viewer&&face.__ready){face.__viewer.yaw.rotation.y=angle*Math.PI/180;face.__viewer.render()}
-  face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*7.5+'px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) scale('+scale+')';
+  face.style.setProperty('--turn',platformOf(shelfCards[i])==='Steam'?angle+'deg':'0deg');
+  face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*7.5+'px) rotateX(var(--tilt-x,0deg)) rotateY(calc(var(--tilt-y,0deg) + var(--turn,0deg))) scale('+scale+')';
  }
 }
 rail.addEventListener('scroll',()=>{
@@ -434,7 +435,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=151';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=152';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -690,7 +691,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=151';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=152';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -752,25 +753,21 @@ document.addEventListener('pointerdown',e=>{
 function detailActions(c){
  const saved=cardBy(c.id),actions=el('actions'),menu=el('detailMenu');
  closeDetailMenu();menu.replaceChildren();actions.replaceChildren();
- el('detailTools').hidden=!saved;
+ el('detailTools').hidden=false;
  const db=el('detailBanner');if(db){db.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'))}
+ const editBtn=el('detailEdit'),removeBtn=el('detailRemove');editBtn.hidden=removeBtn.hidden=!saved;
+ const openRemove=()=>{
+  el('removeTitle').textContent=t(saved.wish?'从心愿单移除？':'从收藏中移除？');
+  el('removeName').textContent=c.title;el('removeForm').showModal();
+  el('removeYes').onclick=()=>{if(!persist(records.filter(r=>r.id!==c.id)))return;el('removeForm').close();history.back()};
+ };
+ editBtn.onclick=saved?()=>editRecord(c,saved.wish):null;removeBtn.onclick=saved?openRemove:null;
  const acquire=el('acquireWish');acquire.hidden=!saved?.wish;acquire.textContent='移到陈列架';
  acquire.onclick=saved?.wish?()=>editRecord(c,false):null;
  if(!saved)actions.append(textButton('加入陈列架（已拥有）',()=>editRecord(c,false)));
  if(!saved)actions.append(textButton(t('加入心愿单'),()=>editRecord(c,true)));
+ el('detailMore').hidden=!menu.children.length;
  if(!saved)return;
- menu.append(textButton(t('编辑'),()=>{
-  closeDetailMenu(true);editRecord(c,saved.wish);
- }),textButton(t('移除'),()=>{
-  closeDetailMenu(true);
-  el('removeTitle').textContent=t(saved.wish?'从心愿单移除？':'从收藏中移除？');
-  el('removeName').textContent=c.title;
-  el('removeForm').showModal();
-  el('removeYes').onclick=()=>{
-   if(!persist(records.filter(r=>r.id!==c.id)))return;
-   el('removeForm').close();history.back();
-  };
- }));
 }
 el('currency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
 el('msrpCurrency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
