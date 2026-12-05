@@ -215,7 +215,7 @@ function securityHeaders(extra = {}) {
     'X-Frame-Options': 'SAMEORIGIN',
     'Referrer-Policy': 'same-origin',
     'Content-Security-Policy':
-      "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'",
+      "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'self'",
     ...extra,
   };
 }
