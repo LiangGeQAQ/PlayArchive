@@ -513,7 +513,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=91';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=92';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -743,7 +743,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
   if(reset)page=0;
   box.hidden=false;if(reset)box.textContent='正在搜索…';
   try{
-   const filter=el('coverFilter').checked?'strict':'all';
+   const filter=el('coverFilter').value||'loose';
    const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind+'&page='+page+'&filter='+filter+'&release='+encodeURIComponent(el('edition').value||''),{credentials:'same-origin'});
    const d=await r.json();if(!r.ok)throw Error(d.error||'搜索失败');
    if(reset)box.replaceChildren();
@@ -768,6 +768,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
  };
  el(btnId).onclick=()=>load(true);
 }
+try{const cf=el('coverFilter');const saved=localStorage.getItem('cv-cover-filter');if(saved)cf.value=saved;cf.onchange=()=>localStorage.setItem('cv-cover-filter',cf.value)}catch{}
 bindCoverSearch('coverSearchBox','boxResults','boxImage','box','moreBox');
 bindCoverSearch('coverSearchCart','cartResults','cartImage','cart','moreCart');
 el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage','3 / 4')};
