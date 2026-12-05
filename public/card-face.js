@@ -73,7 +73,6 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
  const ctx=canvas.getContext('2d');
  ctx.imageSmoothingQuality='high';
  ctx.scale(canvas.width/672,canvas.height/992);
- const bh=(banner&&!release.custom)?804*.25:0;
  if(shell)ctx.drawImage(shell,0,0,672,992);
  if(!small && image && image.naturalWidth<=720)ctx.filter=coverDetailFilter();
  if(image && art.whole)ctx.drawImage(image,0,0,672,992);
@@ -98,7 +97,7 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
  return canvas;
 }
 export async function paintOverlay(ctx,release,region,code,banner=true){
- const bh=(banner&&!release.custom)?804*.25:0;
+ const bh=banner?804*.25:0;
  if(bh){
   const top=71;
   ctx.save();ctx.beginPath();ctx.roundRect(48,top,576,bh,[27,27,0,0]);ctx.clip();
