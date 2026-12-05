@@ -478,7 +478,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=60';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=61';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -668,7 +668,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind){
    for(const x of d.results){
     const b=document.createElement('button');b.type='button';b.className='cover-result';
     const img=new Image();img.src=x.thumb||x.url;img.alt='';img.loading='lazy';
-    img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};
+    img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};img.onload=()=>{if(img.naturalWidth<400||img.naturalHeight<400)b.remove()};
     b.append(img);b.onclick=()=>{el(inputId).value=x.url;syncArtPreviews();box.hidden=true;el('saveError').textContent='已选择图片'};
     box.append(b);
    }
