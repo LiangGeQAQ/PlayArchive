@@ -13,7 +13,7 @@ b='let i=await gb(e.platform==="Steam"?"steam":e.generation);if(e.platform==="St
 if a in s: s=s.replace(a,b)
 
 a='this.yaw.add(i);if(this.reflection)'
-b='if(e.platform==="Steam"){i.traverse(o=>{if(!o.isMesh)return;let ms=[].concat(o.material);for(const m of ms){m.side=2;m.transparent=false;m.opacity=1;m.depthWrite=true;m.alphaTest=0;if(o.name!=="Sticker"&&m.emissive){m.emissive.setHex(0x1b2838);m.emissiveIntensity=.85}m.needsUpdate=!0;if(m.name==="Back"&&e.__steamBack){let tx=new Bs(e.__steamBack);tx.colorSpace=ut;tx.generateMipmaps=!0;tx.minFilter=1008;tx.magFilter=1006;m.map=tx;m.emissiveMap=tx;m.emissive&&m.emissive.setHex(0xffffff);m.emissiveIntensity=1;m.color&&m.color.setHex(0xffffff);m.needsUpdate=!0}}})}this.yaw.add(i);if(this.reflection)'
+b='if(e.platform==="Steam"){i.traverse(o=>{if(!o.isMesh)return;let ms=[].concat(o.material);for(const m of ms){m.side=o.name==="Sticker"?0:2;m.transparent=false;m.opacity=1;m.depthWrite=true;m.alphaTest=0;if(o.name!=="Sticker"&&m.emissive){m.emissive.setHex(0x1b2838);m.emissiveIntensity=.85}m.needsUpdate=!0;if(m.name==="Back"&&e.__steamBack){let tx=new Bs(e.__steamBack);tx.colorSpace=ut;tx.generateMipmaps=!0;tx.minFilter=1008;tx.magFilter=1006;m.map=tx;m.emissiveMap=tx;m.emissive&&m.emissive.setHex(0xffffff);m.emissiveIntensity=1;m.color&&m.color.setHex(0xffffff);m.needsUpdate=!0}}})}this.yaw.add(i);if(this.reflection)'
 if a in s: s=s.replace(a,b)
 
 
