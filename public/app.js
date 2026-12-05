@@ -187,7 +187,7 @@ function paintStack(position){
    face.append(img);stack.append(face);faces.set(i,face);
   }
   face.style.zIndex=1000-Math.round(dist*10);
-  face.style.setProperty('--depth-x',(-Math.tan(angle*Math.PI/180)*faceWidth*.058).toFixed(2)+'px');
+  face.style.setProperty('--depth-x',(-Math.tan(angle*Math.PI/180)*faceWidth*.105).toFixed(2)+'px');
   face.style.setProperty('--depth-y','0px');
   face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*4.2+'px) rotateY('+angle+'deg) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) scale('+scale+')';
  }
@@ -239,7 +239,7 @@ rail.addEventListener('pointermove',e=>{
  face.classList.add('tilting');
  face.style.setProperty('--tilt-x',tiltX.toFixed(2)+'deg');
  face.style.setProperty('--tilt-y',(nx*8).toFixed(2)+'deg');
- face.style.setProperty('--depth-y',(b.width*.058*Math.tan(tiltX*Math.PI/180)).toFixed(2)+'px');
+ face.style.setProperty('--depth-y',(b.width*.105*Math.tan(tiltX*Math.PI/180)).toFixed(2)+'px');
  tiltFace=face;
 },{passive:true});
 rail.addEventListener('pointerleave',resetTilt);
@@ -414,7 +414,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=10';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=11';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
