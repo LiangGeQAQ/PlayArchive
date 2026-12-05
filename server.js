@@ -86,6 +86,33 @@ function clientIp(req) {
   return req.socket.remoteAddress || 'unknown';
 }
 
+const FALLBACK_RATES = { CNY: 1, JPY: 21, HKD: 1.08, USD: 0.14, KRW: 196 };
+const RATES_TTL_MS = 24 * 60 * 60 * 1000;
+let ratesCache = null;
+const ratesFile = () => path.join(store.DATA_DIR, 'rates-cache.json');
+
+async function loadRates() {
+  if (ratesCache && Date.now() - ratesCache.fetchedAt < RATES_TTL_MS) return ratesCache;
+  try {
+    ratesCache = JSON.parse(await fsp.readFile(ratesFile(), 'utf8'));
+  } catch { /* 无本地缓存 */ }
+  if (ratesCache && Date.now() - ratesCache.fetchedAt < RATES_TTL_MS) return ratesCache;
+  try {
+    const upstream = await fetch('https://api.frankfurter.dev/v1/latest?base=CNY&symbols=JPY,HKD,USD,KRW', { signal: AbortSignal.timeout(5000) });
+    if (!upstream.ok) throw new Error('汇率源返回 ' + upstream.status);
+    const data = await upstream.json();
+    for (const code of ['JPY', 'HKD', 'USD', 'KRW']) {
+      if (!data.rates || !Number.isFinite(data.rates[code])) throw new Error('汇率数据缺少 ' + code);
+    }
+    ratesCache = { fetchedAt: Date.now(), date: data.date, source: 'live', rates: { CNY: 1, JPY: data.rates.JPY, HKD: data.rates.HKD, USD: data.rates.USD, KRW: data.rates.KRW } };
+    fsp.writeFile(ratesFile(), JSON.stringify(ratesCache), 'utf8').catch(() => {});
+    return ratesCache;
+  } catch {
+    if (ratesCache) return { ...ratesCache, source: 'cache' };
+    return { fetchedAt: Date.now(), date: new Date().toISOString().slice(0, 10), source: 'fallback', rates: { ...FALLBACK_RATES } };
+  }
+}
+
 function securityHeaders(extra = {}) {
   return {
     'X-Content-Type-Options': 'nosniff',
@@ -284,6 +311,11 @@ async function handleApi(req, res, url) {
     await fsp.writeFile(tmp, JSON.stringify(parsed), 'utf8');
     await fsp.rename(tmp, file);
     return sendJSON(res, 200, { ok: true, count: parsed.length });
+  }
+
+  if (pathname === '/api/rates' && method === 'GET') {
+    const rates = await loadRates();
+    return sendJSON(res, 200, { base: 'CNY', date: rates.date, source: rates.source, rates: rates.rates });
   }
 
   if (pathname === '/api/boxart' && method === 'GET') {

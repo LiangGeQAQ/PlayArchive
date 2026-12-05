@@ -107,6 +107,7 @@ function syncLibrary(){
  owned.sort((a,b)=>compareCopies(a,b,sort,dir,collator));
 }
 syncLibrary();
+loadRates();
 const names={shelf:'陈列架',wish:'心愿单',expenses:'消费记录',timeline:'发售时间线'};
 const state={tab:'shelf',gen:0,platforms:new Set((()=>{try{return JSON.parse(localStorage.getItem('vault-platforms')||'[]')}catch{return []}})()),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null};
 const platformOf=c=>c.platform||('NS'+c.generation);
@@ -118,6 +119,45 @@ let crop=localStorage.getItem('vault-cover-layout')==='crop';
 const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false'});
 const cropDrafts={boxImage:null,cartImage:null};
 let linkDrafts=[],tagDrafts=[];
+let ratesCache=null;
+try{ratesCache=JSON.parse(localStorage.getItem('vault-rates'))}catch{ratesCache=null}
+function convertCNY(text){
+  if(!ratesCache||!text)return null;
+  const [unit,n]=text.split(' ');
+  const rate=ratesCache.rates?.[unit],num=Number(n);
+  if(!rate||!Number.isFinite(num))return null;
+  return num/rate;
+}
+function renderCount(){
+  if(state.search||state.tab!=='shelf')return;
+  const approx=ratesCache?.source==='fallback';
+  const fmt=n=>Math.round(n).toLocaleString(language);
+  let paid=null,msrp=null;
+  if(ratesCache){
+    let p=0,pa=false,m=0,ma=false;
+    for(const rec of owned){
+      const pv=convertCNY(rec.paid);if(pv!=null){pa=true;p+=pv}
+      const mv=convertCNY(rec.msrp);if(mv!=null){ma=true;m+=mv}
+    }
+    if(pa)paid=(approx?'约 ':'')+'CNY '+fmt(p);
+    if(ma)msrp=(approx?'约 ':'')+'CNY '+fmt(m);
+  }
+  else{
+    const amounts=new Map();
+    for(const c of owned){if(c.paid){const [unit,n]=c.paid.split(' ');amounts.set(unit,(amounts.get(unit)||0)+Math.round(Number(n)*100))}}
+    paid=Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language)).join(' / ');
+  }
+  el('count').textContent=[t('已拥有')+' '+owned.length,...(paid?[t('合计花费')+' '+paid]:[]),...(msrp?[t('官方价值')+' '+msrp]:[]),...(wishes.length?[t('心愿单')+' '+wishes.length]:[])].join(' · ');
+}
+async function loadRates(){
+  try{
+    const r=await fetch('/api/rates',{credentials:'same-origin'});
+    const d=await r.json();
+    if(!r.ok||!d.rates||!d.rates.CNY)throw new Error('bad rates');
+    ratesCache=d;localStorage.setItem('vault-rates',JSON.stringify(d));
+  }catch{}
+  renderCount();
+}
 const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
 function drawCropped(ctx,img,crop,x,y,w,h){
  const zoom=crop?.zoom||1,ox=crop?.ox||0,oy=crop?.oy||0;
@@ -383,12 +423,7 @@ function render(){
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
  el('count').textContent=t('记录数')+' · '+pool().length;
- if(state.tab==='shelf'){
-  const amounts=new Map();
-  for(const c of owned){if(c.paid){const [unit,n]=c.paid.split(' ');amounts.set(unit,(amounts.get(unit)||0)+Math.round(Number(n)*100))}}
-  const total=Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language)).join(' / ');
-  el('count').textContent=[t('已拥有')+' '+owned.length,...(total?[t('合计花费')+' '+total]:[]),...(wishes.length?[t('心愿单')+' '+wishes.length]:[])].join(' · ');
- }
+ if(state.tab==='shelf')renderCount();
  const isShelf=!state.search&&state.tab==='shelf';
  el('columns').hidden=!isShelf;el('other').hidden=isShelf;
  if(state.search){searchPage();return}
@@ -485,8 +520,9 @@ async function openDetail(c,push=true){
 
  if(record){
   if(c.physicalEdition)rows.push(['实体版本',c.physicalEdition]);
-  if(!c.wish)rows.push(['入手价',c.paid],['上架时间',displayAddedTime(c.addedAt,language)],['购买日期',c.acquired],['购买渠道',c.source],['备注',c.note]);
-  rows.push(['目标价',c.target]);
+   if(!c.wish)rows.push(['入手价',c.paid],['上架时间',displayAddedTime(c.addedAt,language)],['购买日期',c.acquired],['购买渠道',c.source],['备注',c.note]);
+   rows.push(['目标价',c.target]);
+   if(c.msrp)rows.push(['官方价',c.msrp]);
  }
  if(!record || c.wish) for(const [region,date] of Object.entries(catalog.get(c.release).dates))rows.push([regions[region]||region,date]);
  el('fields').replaceChildren(...rows.map(([key,value])=>{
@@ -591,7 +627,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=113';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+   const script=document.createElement('script');script.src='library/viewer.js?v=114';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -672,16 +708,23 @@ function detailActions(c){
  }));
 }
 el('currency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
+el('msrpCurrency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
 const syncEdition=styleSelect(el('edition'),t('卡带世代'));
 const syncMarket=styleSelect(el('market'),t('卡带地区'));
 const syncCurrency=styleSelect(el('currency'),t('币种'));
+const syncMsrpCurrency=styleSelect(el('msrpCurrency'),t('官方价币种'));
 el('pickCode').onclick=()=>showChoices(t('卡带编号'),Array.from(el('codes').options,o=>({value:o.value,label:o.value})),el('printed').value,
  code=>{el('printed').value=code},el('pickCode'));
 function updateCurrency(){
- syncCurrency();
- el('amount').step=['JPY','KRW'].includes(el('currency').value)?'1':'0.01';
+  syncCurrency();
+  el('amount').step=['JPY','KRW'].includes(el('currency').value)?'1':'0.01';
+}
+function updateMsrpCurrency(){
+  syncMsrpCurrency();
+  el('msrp').step=['JPY','KRW'].includes(el('msrpCurrency').value)?'1':'0.01';
 }
 el('currency').onchange=updateCurrency;
+el('msrpCurrency').onchange=updateMsrpCurrency;
 function drawLinks(){
  const list=el('linkList');list.replaceChildren();
  linkDrafts.forEach((l,i)=>{
@@ -721,7 +764,9 @@ function editRecord(c,wish){
  const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
  el('saveTitle').textContent=t(existing?(converting?'转入收藏':'编辑'):(wish?'加入心愿单':'记录收藏'));
  el('saveGame').textContent=c.title;el('amountLabel').textContent=t(wish?'目标价':'入手价');
- el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
+  el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
+  const [msrpCurrency,msrpAmount]=(existing?.msrp||((existing?.currency||currency||defaultCurrency)+' ')).split(' ');
+  el('msrp').value=msrpAmount||'';el('msrpCurrency').value=msrpCurrency;updateMsrpCurrency();
  el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.boxImage||'';el('cartImage').value=existing?.cartImage||'';cropDrafts.boxImage=existing?.boxCrop||null;cropDrafts.cartImage=existing?.cartCrop||null;syncArtPreviews();
  el('physicalEdition').value=existing?.physicalEdition||'';
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
@@ -777,7 +822,8 @@ function editRecord(c,wish){
   if(entry.printedCode&&!pattern.test(entry.printedCode)&&!Array.from(el('codes').options).some(o=>o.value===entry.printedCode)){
    el('saveError').textContent=t('请按卡面格式填写完整编号。');return;
   }
-  try{entry[field]=money(el('amount').value,entry.currency)}catch(error){el('saveError').textContent=t(error.message);return}
+   try{entry[field]=money(el('amount').value,entry.currency)}catch(error){el('saveError').textContent=t(error.message);return}
+   try{const msrpValue=money(el('msrp').value,el('msrpCurrency').value);if(msrpValue)entry.msrp=msrpValue;else delete entry.msrp}catch(error){el('saveError').textContent=t(error.message);return}
    if(!wish){
     for(const key of ['acquired','source','note'])entry[key]=el(key).value.trim();
     entry.addedAt=readAddedAt();
