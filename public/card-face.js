@@ -105,7 +105,7 @@ export async function paintOverlay(ctx,release,region,code,banner=true){
   const n=release.gen===2?2:1;
   ctx.fillStyle=n===2?'#fc2020':'#e60012';ctx.fillRect(48,top,576,bh);
   let img=null;try{img=await load('/banner-switch'+n+'.png?v=45')}catch(e){}
-  if(img){const maxH=bh*.62,maxW=430,s=Math.min(1,maxH/img.naturalHeight,maxW/img.naturalWidth),iw=img.naturalWidth*s,ih=img.naturalHeight*s;ctx.drawImage(img,336-iw/2,top+(bh-ih)/2,iw,ih)}
+   if(img){const maxH=bh*(n===2?.82:.62),maxW=430,s=Math.min(1,maxH/img.naturalHeight,maxW/img.naturalWidth),iw=img.naturalWidth*s,ih=img.naturalHeight*s;ctx.drawImage(img,336-iw/2,top+(bh-ih)/2,iw,ih)}
   else{ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 40px system-ui,sans-serif';ctx.fillText('NINTENDO SWITCH',336,top+bh*.58)}
   ctx.restore();
  }
