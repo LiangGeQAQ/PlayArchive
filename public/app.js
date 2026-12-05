@@ -187,21 +187,9 @@ function paintStack(position){
    face.append(img);stack.append(face);faces.set(i,face);
   }
   face.style.zIndex=1000-Math.round(dist*10);
-  const depth=-Math.tan(angle*Math.PI/180)*faceWidth*.095;
-  face.style.setProperty('--depth-x',depth.toFixed(2)+'px');
+  face.style.setProperty('--depth-x',(-Math.tan(angle*Math.PI/180)*faceWidth*.105).toFixed(2)+'px');
   face.style.setProperty('--depth-y','0px');
-  const img=face.firstElementChild;
-  if(img){
-    img.style.webkitBoxReflect=Math.abs(angle)>3?'none':'below 2px linear-gradient(to top,rgba(0,0,0,.19),transparent 26%)';
-    const n=Math.min(48,Math.round(Math.abs(depth)));
-    if(n<1)img.style.boxShadow='none';
-    else{
-      const sign=Math.sign(depth),parts=[];
-      for(let k=1;k<=n;k++)parts.push(sign*k+'px 0 0 var(--edge-color,var(--shell,#2b2b2b))');
-      img.style.boxShadow=parts.join(',');
-    }
-  }
-  face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*7.5+'px) rotateY('+angle+'deg) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) scale('+scale+')';
+  face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*4.2+'px) rotateY('+angle+'deg) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) scale('+scale+')';
  }
 }
 rail.addEventListener('scroll',()=>{
@@ -426,7 +414,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=13';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=14';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
