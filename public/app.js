@@ -513,7 +513,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=83';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=84';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -734,8 +734,9 @@ async function openCropEditor(inputId,aspect){
  requestAnimationFrame(layout);
 }
 el('boxImage').addEventListener('input',()=>{cropDrafts.boxImage=null;syncArtPreviews()});el('cartImage').addEventListener('input',()=>{cropDrafts.cartImage=null;syncArtPreviews()});
-function bindCoverSearch(btnId,resultsId,inputId,kind){
+function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
  let page=0;
+ const more=el(moreId);more.hidden=true;more.onclick=()=>{page++;load(false)};
  const load=async(reset)=>{
   const q=(el('saveGame').textContent||'').trim();const box=el(resultsId);
   if(!q){el('saveError').textContent='先选择游戏再搜索';return}
@@ -746,7 +747,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind){
    const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind+'&page='+page+'&filter='+filter,{credentials:'same-origin'});
    const d=await r.json();if(!r.ok)throw Error(d.error||'搜索失败');
    if(reset)box.replaceChildren();
-   box.querySelector('.cover-more')?.remove();
+   more.hidden=!d.results.length;
    if(!d.results.length){if(reset)box.textContent='没有搜到候选图';return}
    for(const x of d.results){
     if([...box.querySelectorAll('img')].some(i=>i.dataset.url===x.url))continue;
@@ -754,17 +755,15 @@ function bindCoverSearch(btnId,resultsId,inputId,kind){
     const img=new Image();img.src=x.thumb||x.url;img.alt='';img.loading='lazy';img.dataset.url=x.url;
     img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};
     img.onload=()=>{if(img.naturalWidth<400||img.naturalHeight<400)b.remove()};
-    b.append(img);b.onclick=()=>{el(inputId).value=x.url;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;el('saveError').textContent='已选择图片';openCropEditor(inputId,inputId==='cartImage'?'576 / 804':'3 / 4')};
+    b.append(img);b.onclick=()=>{el(inputId).value=x.url;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;more.hidden=true;el('saveError').textContent='已选择图片';openCropEditor(inputId,inputId==='cartImage'?'576 / 804':'3 / 4')};
     box.append(b);
    }
-   const more=document.createElement('button');more.type='button';more.className='choice-trigger cover-more';more.textContent='换一批';
-   more.onclick=()=>{page++;load(false)};box.append(more);
   }catch(e){if(reset)box.textContent=String(e.message||e)}
  };
  el(btnId).onclick=()=>load(true);
 }
-bindCoverSearch('coverSearchBox','boxResults','boxImage','box');
-bindCoverSearch('coverSearchCart','cartResults','cartImage','cart');
+bindCoverSearch('coverSearchBox','boxResults','boxImage','box','moreBox');
+bindCoverSearch('coverSearchCart','cartResults','cartImage','cart','moreCart');
 el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage','3 / 4')};
 el('cropCart').onclick=()=>{if(!el('cartImage').value.trim()){el('saveError').textContent='先上传或选择卡带图，再裁剪';el('cartFile').click();return}openCropEditor('cartImage','576 / 804')};
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
