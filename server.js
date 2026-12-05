@@ -14,6 +14,7 @@ const HOST = process.env.CV_HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const UPLOAD_DIR = path.join(store.DATA_DIR, 'uploads');
 const ALBUM_DIR = path.join(store.DATA_DIR, 'albums');
+let artSources = null;
 const ALBUM_LIMIT = 2 * 1024 * 1024 * 1024;
 
 const MIME = {
@@ -268,6 +269,25 @@ async function handleApi(req, res, url) {
     await fsp.writeFile(tmp, JSON.stringify(parsed), 'utf8');
     await fsp.rename(tmp, file);
     return sendJSON(res, 200, { ok: true, count: parsed.length });
+  }
+
+  if (pathname === '/api/boxart' && method === 'GET') {
+    const release = searchParams.get('release') || '';
+    const m = /^([A-Za-z0-9_-]+)\.(\d+)$/.exec(release);
+    if (!m) return sendJSON(res, 400, { error: 'release 不合法' });
+    if (!artSources) {
+      try { artSources = JSON.parse(await fsp.readFile(path.join(store.DATA_DIR, 'art-sources.json'), 'utf8')); } catch { artSources = {}; }
+    }
+    const url = artSources['c' + m[2] + '-' + m[1]];
+    if (!url || !/^https:\/\/([a-z0-9-]+\.)*nintendo\.(com|net)\//i.test(url)) return sendJSON(res, 404, { error: '没有盒子图' });
+    try {
+      const upstream = await fetch(url, { redirect: 'follow' });
+      if (!upstream.ok) return sendJSON(res, 502, { error: '图片源返回 ' + upstream.status });
+      const type = upstream.headers.get('content-type') || 'image/jpeg';
+      const body = Buffer.from(await upstream.arrayBuffer());
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length, 'Cache-Control': 'public, max-age=604800', ...securityHeaders() });
+      return res.end(body);
+    } catch { return sendJSON(res, 502, { error: '图片源不可达' }); }
   }
 
   if (pathname === '/api/albums' && method === 'GET') {
