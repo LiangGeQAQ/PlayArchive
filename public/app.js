@@ -177,7 +177,13 @@ function ensureFaceViewer(face,card,angle){
   let texture;
   if(card.cartImage){
    try{
-    texture=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=672;c.height=992;c.getContext('2d').drawImage(im,0,0,672,992);resolve(c)};im.onerror=reject;im.src=/^https?:/i.test(card.cartImage)?('/api/image-proxy?url='+encodeURIComponent(card.cartImage)):card.cartImage});
+    const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=/^https?:/i.test(card.cartImage)?('/api/image-proxy?url='+encodeURIComponent(card.cartImage)):card.cartImage});
+    const c=document.createElement('canvas');c.width=672;c.height=992;const x=c.getContext('2d');
+    const sc=Math.max(576/im.width,804/im.height),dw=im.width*sc,dh=im.height*sc;
+    x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.drawImage(im,336-dw/2,71+(804-dh)/2,dw,dh);x.restore();
+    const release=catalog.get(card.release);
+    await paintOverlay(x,release,card.region,card.code,localStorage.getItem('vault-banner')!=='false');
+    texture=c;
    }catch{texture=await paintFace(faceSpec(card),false,1344)}
   }else texture=await paintFace(faceSpec(card),false,1344);
   if(face.__card!==card)return;
@@ -465,7 +471,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=55';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=56';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();

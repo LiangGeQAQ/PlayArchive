@@ -93,20 +93,25 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
   const y=writeCaption(ctx,name(language),64,769,600);
   writeCaption(ctx,language==='en'?name('ja'):release.english.toUpperCase(),23,y-8,500);
  }
+ await paintOverlay(ctx,release,region,code,banner);
+ return canvas;
+}
+export async function paintOverlay(ctx,release,region,code,banner=true){
+ const bh=(banner&&!release.custom)?804*.25:0;
  if(bh){
   const top=71;
   ctx.save();ctx.beginPath();ctx.roundRect(48,top,576,bh,[27,27,0,0]);ctx.clip();
   const n=release.gen===2?2:1;
   ctx.fillStyle=n===2?'#fc2020':'#e60012';ctx.fillRect(48,top,576,bh);
-  let banner=null;try{banner=await load('/banner-switch'+n+'.png?v=45')}catch(e){}
-  if(banner){const maxH=bh*.62,maxW=430,s=Math.min(1,maxH/banner.naturalHeight,maxW/banner.naturalWidth),iw=banner.naturalWidth*s,ih=banner.naturalHeight*s;ctx.drawImage(banner,336-iw/2,top+(bh-ih)/2,iw,ih)}
+  let img=null;try{img=await load('/banner-switch'+n+'.png?v=45')}catch(e){}
+  if(img){const maxH=bh*.62,maxW=430,s=Math.min(1,maxH/img.naturalHeight,maxW/img.naturalWidth),iw=img.naturalWidth*s,ih=img.naturalHeight*s;ctx.drawImage(img,336-iw/2,top+(bh-ih)/2,iw,ih)}
   else{ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 40px system-ui,sans-serif';ctx.fillText('NINTENDO SWITCH',336,top+bh*.58)}
   ctx.restore();
  }
  ctx.font='500 35px monospace';ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillStyle='#f0f0f0';
  ctx.fillText(code||cardLabel(release,region),336,832,552);
- return canvas;
 }
+
 const visible=new IntersectionObserver(entries=>{
  for(const {target,isIntersecting} of entries){
   target.visible=isIntersecting;
