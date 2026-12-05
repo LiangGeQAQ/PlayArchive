@@ -15,11 +15,23 @@ export function generationFilter(host, onChange) {
     return button;
   });
   host.replaceChildren(...buttons);
+  const sync = () => {
+    for (const button of buttons) {
+      const gen = Number(button.textContent.replace('NS', ''));
+      button.setAttribute('aria-pressed', String(selected.has(gen)));
+    }
+  };
   return {
     get value() { return selected.size === 1 ? selected.values().next().value : 0 },
     reset() {
       selected.clear();
-      for (const button of buttons) button.setAttribute('aria-pressed', 'false');
+      sync();
+    },
+    set(gen) {
+      selected.clear();
+      if (gen) selected.add(gen);
+      sync();
+      onChange();
     }
   };
 }

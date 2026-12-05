@@ -748,10 +748,28 @@ function findGames(){
   game=>personalDirectory.get(game)?.get(gen) || (gen?game.byGeneration.get(gen):game.lookup));
  directoryCount=0;el('gameList').replaceChildren();el('gameList').scrollTop=0;moreGames();
 }
-function openDirectory(query=''){
- el('gameQuery').value=query;directoryGen.reset();findGames();el('directory').showModal();
+function openDirectory(query='',gen=0){
+ el('gameQuery').value=query;if(gen)directoryGen.set(gen);else directoryGen.reset();findGames();el('directory').showModal();
 }
-el('add').onclick=()=>openDirectory(state.search?state.query:'');
+function showAddGameSheet(){
+ const box=el('addGameChoices');box.replaceChildren();
+ for(const o of [
+  {key:'NS1',gen:1,icon:'/icons/platform-ns1.png',sub:'搜索 Switch 游戏库'},
+  {key:'NS2',gen:2,icon:'/icons/platform-ns2.png',sub:'搜索 Switch 2 游戏库'},
+  {key:'Steam',gen:0,icon:'/icons/platform-steam.svg',sub:'搜索 Steam 商店'}
+ ]){
+  const b=document.createElement('button');b.type='button';b.className='add-game-option';
+  b.setAttribute('aria-label',t('添加游戏')+'：'+o.key);
+  const im=document.createElement('img');im.src=o.icon;im.alt='';im.loading='lazy';
+  const lb=document.createElement('span');lb.className='add-game-label';lb.textContent=o.key;
+  const sub=document.createElement('span');sub.className='add-game-sub';sub.textContent=t(o.sub);
+  b.append(im,lb,sub);
+  b.onclick=()=>{el('addGameSheet').close();o.gen?openDirectory(state.search?state.query:'',o.gen):openSteamDirectory()};
+  box.append(b);
+ }
+ el('addGameSheet').showModal();
+}
+el('add').onclick=showAddGameSheet;
 el('customAdd').onclick=()=>enterCustomCard(t,el('gameQuery').value,directoryGen.value,release=>{
   catalog.set(release.id,release);editRecord(makeCard(release.id),state.tab==='wish');
   el('saveForm').addEventListener('close',()=>{if(!games.has(release.game))catalog.delete(release.id)},{once:true});
