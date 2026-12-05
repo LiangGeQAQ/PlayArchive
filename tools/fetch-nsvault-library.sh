@@ -25,3 +25,14 @@ for item in releases.json shell1.webp shell2.webp viewer.js art thumbs fan-art t
   cp -a "$TMP/apk/assets/$item" "$APP_DIR/public/library/$item"
 done
 echo "完成：$APP_DIR/public/library（$(du -sh "$APP_DIR/public/library" | cut -f1)）"
+# 网页端修补：原版鼠标悬停不旋转（要求 pointerType==="mouse"），个别浏览器 pointerType 为空；
+# 去掉该限制，让鼠标靠近即可跟随旋转。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+a='if(n.pointerType!=="mouse"&&!n.buttons)return;'
+if a in s:
+    open(p,'w').write(s.replace(a,''))
+PYEOF
+

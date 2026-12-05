@@ -375,7 +375,7 @@ async function openDetail(c,push=true){
  try{
   const [texture]=await Promise.all([face,loadViewer()]);
   if(version!==v)return;
-  viewer??=new AndroidViewer.Viewer(stage, {animateReset:true});
+  viewer??=new AndroidViewer.Viewer(stage, {animateReset:true});window.__vaultViewer=viewer;
   await viewer.show(c,texture);
   // The viewer schedules its first draw with requestAnimationFrame. Swap layers in
   // the same paint cycle, after that draw and only for the still-open cartridge.
