@@ -21,5 +21,10 @@ a='rf.scale.y=-1;rf.position.y=2*mn-(mx-mn)*.08;this.yaw.add(rf);'
 b='rf.scale.y=-1;rf.position.y=2*mn-(mx-mn)*.08;this.yaw.add(rf);if(e.platform==="Steam")rf.visible=!1;'
 if a in s: s=s.replace(a,b)
 
+
+a='let i=t.getObjectByName("Sticker"),r=i.geometry'
+b='let i=t.getObjectByName("Sticker");if(!i)t.traverse(o=>{if(!i&&o.isMesh&&o.material&&o.material.name==="Sticker")i=o});let r=i.geometry'
+if a in s: s=s.replace(a,b)
+
 open(p,'w').write(s)
 # fallback: GLTFLoader 可能不保留 Sticker 名称
