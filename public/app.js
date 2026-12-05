@@ -513,7 +513,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=79';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=80';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -711,10 +711,12 @@ async function openCropEditor(inputId,aspect){
  const im=await loadArtImage(url);
  const crop={zoom:1,ox:0,oy:0,...(cropDrafts[inputId]||{})};
  const dlg=document.createElement('dialog');dlg.className='sheet crop-dialog';
- dlg.innerHTML='<div class="section"><h2>调整图片</h2><button type="button" class="icon" data-close>×</button></div><div class="crop-stage"><img alt=""><div class="crop-grid"></div></div><label class="crop-zoom">缩放<input type="range" min="100" max="300" value="100"></label><div class="actions"><button type="button" class="choice-trigger" data-cancel>取消</button><button type="button" class="choice-trigger" data-ok>确定</button></div>';
+ dlg.innerHTML='<div class="section"><h2>调整图片</h2><button type="button" class="icon" data-close>×</button></div><div class="crop-stage"><img alt=""><div class="crop-grid"></div><div class="crop-banner" hidden></div></div><label class="crop-zoom">缩放<input type="range" min="25" max="300" value="100"></label><div class="actions"><button type="button" class="action-chip" data-cancel>取消</button><button type="button" class="action-chip" data-ok>确定</button></div>';
  document.body.append(dlg);dlg.showModal();
  const stage=dlg.querySelector('.crop-stage'),img=dlg.querySelector('.crop-stage img'),zoom=dlg.querySelector('.crop-zoom input');
  stage.style.aspectRatio=aspect;
+ const rel=catalog.get(el('edition').value),gen=rel?.gen===2?2:1;
+ if(inputId==='cartImage'){const bn=dlg.querySelector('.crop-banner');bn.hidden=false;bn.style.backgroundImage='url(/banner-switch'+gen+'.png?v=45)';bn.style.backgroundColor=gen===2?'rgba(252,32,32,.45)':'rgba(230,0,18,.45)'}
  img.src=artPreviewUrl(url);
  const layout=()=>{const sw=stage.clientWidth,sh=stage.clientHeight;const base=Math.max(sw/im.width,sh/im.height);const dw=im.width*base*crop.zoom,dh=im.height*base*crop.zoom;const mx=Math.max(0,(dw-sw)/2/sw),my=Math.max(0,(dh-sh)/2/sh);crop.ox=clampN(crop.ox,-mx,mx);crop.oy=clampN(crop.oy,-my,my);img.style.width=dw+'px';img.style.height=dh+'px';img.style.left='50%';img.style.top='50%';img.style.transform=`translate(-50%,-50%) translate(${crop.ox*sw}px,${crop.oy*sh}px)`};
  zoom.value=String(Math.round(crop.zoom*100));
