@@ -191,7 +191,9 @@ function ensureFaceViewer(face,card,angle){
     });
    };
   }
-  await face.__viewer.show(card,texture);
+  const release=catalog.get(card.release);
+  const whole=!!(release&&faceArt(release,card.region).whole);
+  await face.__viewer.show(card,texture,whole);
   if(face.__card!==card)return;
   face.__ready=true;
   face.__viewer.yaw.rotation.y=face.__angle*Math.PI/180;
@@ -456,7 +458,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=29';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=30';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
