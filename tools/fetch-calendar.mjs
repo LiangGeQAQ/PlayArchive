@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+// 从官方商店抓取发售日程：Nintendo US Store + Steam Store。
+// 输出 data/official-calendar.json，供 /api/calendar 读取。
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = path.join(ROOT, 'data', 'official-calendar.json');
+const PROXY = process.env.CV_PROXY || 'http://127.0.0.1:7890';
+
+function curl(url) {
+  for (const args of [['-sL', '-m', '35', '-x', PROXY, url], ['-sL', '-m', '35', url]]) {
+    try { return execFileSync('/usr/bin/curl', args, { maxBuffer: 24 * 1024 * 1024 }).toString('utf8'); } catch {}
+  }
+  return '';
+}
+
+function nextData(html) {
+  const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  try { return JSON.parse(m[1]); } catch { return null; }
+}
+
+function collectProducts(obj) {
+  const out = [];
+  const walk = (x) => {
+    if (Array.isArray(x)) { for (const v of x) walk(v); return; }
+    if (!x || typeof x !== 'object') return;
+    if (x.releaseDate && (x.name || x.title) && (x.nsuid || x.urlKey)) out.push(x);
+    for (const v of Object.values(x)) walk(v);
+  };
+  walk(obj);
+  return out;
+}
+
+function nintendoCover(product) {
+  const asset = product.productImage || (product.productGallery || []).find((g) => g.resourceType === 'image');
+  const id = asset?.publicId;
+  if (!id) return '';
+  if (/^https?:/i.test(id)) return id.replace(/^http:/, 'https:');
+  return 'https://assets.nintendo.com/image/upload/f_auto/q_auto/' + encodeURI(id).replace(/%2F/g, '/');
+}
+
+function nintendoEvents() {
+  const pages = [
+    'https://www.nintendo.com/us/store/games/coming-soon/',
+    'https://www.nintendo.com/us/store/games/nintendo-switch-games/',
+  ];
+  const seen = new Set();
+  const events = [];
+  for (const page of pages) {
+    const data = nextData(curl(page));
+    if (!data) continue;
+    for (const p of collectProducts(data)) {
+      const id = String(p.nsuid || p.urlKey || '');
+      const key = id + '|' + p.releaseDate;
+      if (!id || seen.has(key)) continue;
+      seen.add(key);
+      const date = String(p.releaseDate).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      if (date < new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10)) continue;
+      const platform = String(p.fullNamePlatform || p.platformCode || (p.categories || []).join(' '));
+      const gen = /switch\s*2/i.test(platform) || /switch2/i.test(JSON.stringify(p.productImage || '')) ? 2 : 1;
+      const urlKey = p.urlKey || '';
+      events.push({
+        platform: 'ns',
+        id: 'ns' + id + '-' + date,
+        gen,
+        title: String(p.name || p.title || '').replace(/™|®/g, '').trim(),
+        date,
+        cover: nintendoCover(p),
+        url: urlKey ? 'https://www.nintendo.com/us/store/products/' + urlKey + '/' : 'https://www.nintendo.com/us/store/games/',
+        source: 'nintendo-store',
+      });
+    }
+  }
+  const unique = new Map();
+  for (const e of events) {
+    const key = e.title.toLowerCase() + '|' + e.date;
+    const prev = unique.get(key);
+    if (!prev || (!prev.cover && e.cover)) unique.set(key, e);
+  }
+  return [...unique.values()];
+}
+
+function steamSearch(start, filter) {
+  const url = `https://store.steampowered.com/search/results/?query&start=${start}&count=100&dynamic_data=&sort_by=Released_DESC&snr=1_7_7_230_7&filter=${filter}&infinite=1&cc=us&l=english`;
+  const raw = curl(url);
+  try {
+    const html = String(JSON.parse(raw).results_html || '');
+    const re = /<a href="(https:\/\/store\.steampowered\.com\/app\/(\d+)[^"]*)"[^>]*data-ds-appid="(\d+)"[^>]*>([\s\S]*?)<\/a>/g;
+    const rows = [];
+    let m;
+    while ((m = re.exec(html))) {
+      const body = m[4];
+      const title = (body.match(/class="title">([^<]+)/) || [])[1];
+      const rel = (body.match(/class="search_released[^"]*"[^>]*>\s*([^<]+)/) || [])[1];
+      const img = (body.match(/<img[^>]+src="([^"]+)"/) || [])[1];
+      if (!title || !rel) continue;
+      if (/\b(demo|soundtrack|artbook|season pass|founder|upgrade|dlc|expansion pass)\b/i.test(title)) continue;
+      const dt = new Date(rel.replace(/&nbsp;/g, ' ').trim());
+      if (Number.isNaN(dt.getTime())) continue;
+      const year = dt.getUTCFullYear();
+      if (year > new Date().getUTCFullYear() + 8) continue;
+      rows.push({
+        platform: 'steam', id: 'steam' + m[3], appid: m[3], title: title.trim(),
+        date: dt.toISOString().slice(0, 10),
+        cover: img ? img.replace(/^http:/, 'https:') : '',
+        url: 'https://store.steampowered.com/app/' + m[3] + '/',
+        source: 'steam-store',
+      });
+    }
+    return rows;
+  } catch { return []; }
+}
+
+function steamEvents() {
+  const seen = new Set();
+  const out = [];
+  for (const filter of ['released', 'comingsoon']) {
+    for (let start = 0; start < 300; start += 100) {
+      for (const e of steamSearch(start, filter)) {
+        if (seen.has(e.appid)) continue;
+        seen.add(e.appid);
+        out.push(e);
+      }
+    }
+  }
+  return out;
+}
+
+const nintendo = nintendoEvents();
+const steam = steamEvents();
+fs.mkdirSync(path.dirname(OUT), { recursive: true });
+fs.writeFileSync(OUT, JSON.stringify({ at: Date.now(), nintendo, steam }, null, 2));
+console.log(JSON.stringify({ nintendo: nintendo.length, steam: steam.length, out: OUT }));

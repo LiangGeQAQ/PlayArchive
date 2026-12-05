@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, execFile } = require('node:child_process');
 
 const store = require('./lib/store');
 const auth = require('./lib/auth');
@@ -20,6 +20,7 @@ let artSources = null;
 
 
 const STEAM_CACHE = path.join(store.DATA_DIR, 'steam-calendar.json');
+const OFFICIAL_CALENDAR = path.join(store.DATA_DIR, 'official-calendar.json');
 function steamFetch(url) {
   const proxy = process.env.CV_PROXY || 'http://127.0.0.1:7890';
   try {
@@ -96,6 +97,20 @@ function nsCalendarEvents() {
     });
   }
   return out;
+}
+
+
+function readOfficialCalendar() {
+  try { return JSON.parse(fs.readFileSync(OFFICIAL_CALENDAR, 'utf8')); } catch { return null; }
+}
+function refreshOfficialCalendar() {
+  try {
+    const cache = readOfficialCalendar();
+    if (cache && Date.now() - Number(cache.at || 0) < 6 * 60 * 60 * 1000) return;
+    execFile('node', [path.join(__dirname, 'tools/fetch-calendar.mjs')], { cwd: __dirname, timeout: 5 * 60 * 1000 }, (err) => {
+      if (err) console.error('[calendar] 官方数据刷新失败', err.message);
+    });
+  } catch {}
 }
 
 const EXPENSE_FILE = path.join(store.DATA_DIR, 'expenses.json');
@@ -542,7 +557,14 @@ async function handleApi(req, res, url) {
 
   if (pathname === '/api/calendar' && method === 'GET') {
     try {
-      const events = [...nsCalendarEvents(), ...loadSteamEvents()];
+      const official = readOfficialCalendar();
+      const raw = [...(official?.nintendo || []), ...nsCalendarEvents(), ...((official?.steam?.length ? official.steam : loadSteamEvents()))];
+      const map = new Map();
+      for (const e of raw) {
+        const key = e.platform + '|' + String(e.title || '').toLowerCase() + '|' + e.date;
+        if (!map.has(key)) map.set(key, e);
+      }
+      const events = [...map.values()];
       events.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
       return sendJSON(res, 200, { events });
     } catch (err) {
@@ -656,6 +678,8 @@ async function handleApi(req, res, url) {
   return sendJSON(res, 404, { error: '接口不存在' });
 }
 
+refreshOfficialCalendar();
+setInterval(refreshOfficialCalendar, 6 * 60 * 60 * 1000).unref();
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
