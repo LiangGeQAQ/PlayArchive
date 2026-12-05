@@ -192,3 +192,7 @@ html:root #removeForm #removeYes {background:#a42939;color:white}
 .detail-title-row {display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .detail-title-row h1 {min-width:0;overflow-wrap:anywhere}
 #acquireWish {flex:none;min-height:40px;padding:6px 12px;border-radius:10px;color:var(--page);background:var(--active);font-weight:600}
+
+/* 陈列架悬停倾斜：给整个卡带（含外壳/倒影）加一点缓动，避免突变 */
+.face.tilting{transition:transform 90ms linear}
+@media (prefers-reduced-motion:reduce){.face.tilting{transition:none}}

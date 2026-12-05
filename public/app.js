@@ -188,7 +188,7 @@ function paintStack(position){
   }
   face.style.zIndex=1000-Math.round(dist*10);
   face.style.setProperty('--lip',(-Math.tan(angle*Math.PI/180)*faceWidth*.058).toFixed(2)+'px');
-  face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*4.2+'px) rotateY('+angle+'deg) scale('+scale+')';
+  face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*4.2+'px) rotateY('+angle+'deg) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) scale('+scale+')';
  }
 }
 rail.addEventListener('scroll',()=>{
@@ -225,17 +225,18 @@ bindCardGloss(rail,e=>faces.get(hitShelfCard(e.clientX,e.clientY))?.querySelecto
 bindCardGloss(el('other'),e=>e.target.closest('.gridcard vault-face'),{touch:true});
 // 桌面端鼠标靠近时的轻微 3D 倾斜，和光栅动效叠加。
 let tiltFace=null;
-function resetTilt(){if(tiltFace){tiltFace.style.removeProperty('transform');tiltFace.style.removeProperty('transition');tiltFace=null}}
+function resetTilt(){if(tiltFace){const f=tiltFace;f.style.setProperty('--tilt-x','0deg');f.style.setProperty('--tilt-y','0deg');setTimeout(()=>f.classList.remove('tilting'),150);tiltFace=null}}
 rail.addEventListener('pointermove',e=>{
  if(e.pointerType!=='mouse'||e.buttons||reducedMotion.matches){if(e.pointerType!=='mouse')resetTilt();return}
- const face=faces.get(hitShelfCard(e.clientX,e.clientY))?.querySelector('vault-face');
+ const face=faces.get(hitShelfCard(e.clientX,e.clientY));
  if(!face){resetTilt();return}
  if(tiltFace&&tiltFace!==face)resetTilt();
  const b=face.getBoundingClientRect();if(!b.width||!b.height)return;
  const nx=Math.max(-1,Math.min(1,(e.clientX-b.left)/b.width*2-1));
  const ny=Math.max(-1,Math.min(1,(e.clientY-b.top)/b.height*2-1));
- face.style.transition='transform .12s ease-out';
- face.style.transform='perspective(900px) rotateX('+(-ny*7).toFixed(2)+'deg) rotateY('+(nx*9).toFixed(2)+'deg) scale(1.02)';
+ face.classList.add('tilting');
+ face.style.setProperty('--tilt-x',(-ny*6).toFixed(2)+'deg');
+ face.style.setProperty('--tilt-y',(nx*8).toFixed(2)+'deg');
  tiltFace=face;
 },{passive:true});
 rail.addEventListener('pointerleave',resetTilt);
@@ -410,7 +411,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=7';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=9';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
