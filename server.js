@@ -402,6 +402,16 @@ async function handleApi(req, res, url) {
     let parsed;
     try { parsed = JSON.parse(raw); } catch { return sendJSON(res, 400, { error: '收藏数据不是合法 JSON' }); }
     if (!Array.isArray(parsed)) return sendJSON(res, 400, { error: '收藏数据必须是数组' });
+    const backupDir = path.join(store.DATA_DIR, 'backups');
+    await fsp.mkdir(backupDir, { recursive: true });
+    try {
+      const old = await fsp.readFile(file, 'utf8');
+      if (old.trim()) {
+        await fsp.writeFile(path.join(backupDir, 'vault-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json'), old);
+        const files = (await fsp.readdir(backupDir)).filter((f) => f.startsWith('vault-')).sort();
+        while (files.length > 30) await fsp.unlink(path.join(backupDir, files.shift()));
+      }
+    } catch {}
     const tmp = file + '.tmp';
     await fsp.mkdir(path.dirname(file), { recursive: true });
     await fsp.writeFile(tmp, JSON.stringify(parsed), 'utf8');

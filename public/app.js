@@ -421,7 +421,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=130';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=131';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -568,7 +568,13 @@ async function openDetail(c,push=true){
   const cover=record?.cartImage||record?.boxImage||(record?.custom?.cover?'data:image/jpeg;base64,'+record.custom.cover:'');
   pack.innerHTML='<div class="steam-pack"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'><div class="steam-fade"></div><div class="steam-shine"></div><div class="steam-meta"><span class="steam-mark"></span><span class="steam-name"></span></div></div>';
   pack.querySelector('.steam-name').textContent=c.title;
-  el('hint').textContent='Steam 游戏 · 官方商店';
+  const card=pack.querySelector('.steam-pack');
+  let drag=null;
+  card.addEventListener('pointerdown',e=>{e.preventDefault();drag={x:e.clientX,y:e.clientY};card.style.transition='none';card.style.cursor='grabbing';card.setPointerCapture(e.pointerId)});
+  card.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;card.style.transform='rotateY('+Math.max(-18,Math.min(18,dx*.28))+'deg) rotateX('+Math.max(-14,Math.min(14,-dy*.25))+'deg) scale(1.02)'});
+  const reset=()=>{drag=null;card.style.transition='transform .24s ease';card.style.cursor='grab';card.style.transform=''};
+  card.addEventListener('pointerup',reset);card.addEventListener('pointercancel',reset);card.addEventListener('pointerleave',()=>{if(drag)reset()});
+  el('hint').textContent='Steam 游戏 · 拖动查看';
   return;
  }
  el('steamPack').hidden=true;el('flat').hidden=false;
@@ -652,7 +658,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=130';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=131';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
