@@ -72,7 +72,7 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
  const ctx=canvas.getContext('2d');
  ctx.imageSmoothingQuality='high';
  ctx.scale(canvas.width/672,canvas.height/992);
- const bh=(banner&&!release.custom)?804*.17:0;
+ const bh=(banner&&!release.custom)?804*.25:0;
  if(shell)ctx.drawImage(shell,0,0,672,992);
  if(!small && image && image.naturalWidth<=720)ctx.filter=coverDetailFilter();
  if(image && art.whole){
@@ -103,7 +103,7 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
   const n=release.gen===2?2:1;
   ctx.fillStyle=n===2?'#fc2020':'#e60012';ctx.fillRect(48,top,576,bh);
   let banner=null;try{banner=await load('/banner-switch'+n+'.png?v=45')}catch(e){}
-  if(banner){const maxH=bh*.66,maxW=420,s=Math.min(1,maxH/banner.naturalHeight,maxW/banner.naturalWidth),iw=banner.naturalWidth*s,ih=banner.naturalHeight*s;ctx.drawImage(banner,336-iw/2,top+(bh-ih)/2,iw,ih)}
+  if(banner){const maxH=bh*.62,maxW=430,s=Math.min(1,maxH/banner.naturalHeight,maxW/banner.naturalWidth),iw=banner.naturalWidth*s,ih=banner.naturalHeight*s;ctx.drawImage(banner,336-iw/2,top+(bh-ih)/2,iw,ih)}
   else{ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 40px system-ui,sans-serif';ctx.fillText('NINTENDO SWITCH',336,top+bh*.58)}
   ctx.restore();
  }
