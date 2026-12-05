@@ -110,12 +110,24 @@ const state={tab:'shelf',gen:0,selected:owned[0]?.id,fan:localStorage.getItem('v
 let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
 const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false'});
+const cropDrafts={boxImage:null,cartImage:null};
+const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
+function drawCropped(ctx,img,crop,x,y,w,h){
+ const zoom=crop?.zoom||1,ox=crop?.ox||0,oy=crop?.oy||0;
+ const base=Math.max(w/img.width,h/img.height),dw=img.width*base*zoom,dh=img.height*base*zoom;
+ const dx=x+(w-dw)/2+ox*w,dy=y+(h-dh)/2+oy*h;
+ ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(img,dx,dy,dw,dh);ctx.restore();
+}
+async function croppedCanvas(url,crop,w,h){
+ const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=/^https?:/i.test(url)?('/api/image-proxy?url='+encodeURIComponent(url)):url});
+ const c=document.createElement('canvas');c.width=w;c.height=h;drawCropped(c.getContext('2d'),im,crop,0,0,w,h);return c;
+}
 async function cardTexture(card,spec,width){
  if(!card.cartImage)return paintFace(spec,false,width);
  const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=/^https?:/i.test(card.cartImage)?('/api/image-proxy?url='+encodeURIComponent(card.cartImage)):card.cartImage});
  const c=document.createElement('canvas');c.width=width;c.height=Math.round(width*992/672);const x=c.getContext('2d');x.scale(width/672,width*992/672/992);
- const sc=Math.max(576/im.width,804/im.height),dw=im.width*sc,dh=im.height*sc;
- x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.drawImage(im,336-dw/2,71+(804-dh)/2,dw,dh);x.restore();
+ x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.restore();
+ x.save();x.beginPath();x.rect(48,71,576,804);x.clip();drawCropped(x,im,card.cartCrop,48,71,576,804);x.restore();
  const release=catalog.get(card.release);
  await paintOverlay(x,release,card.region,card.code,localStorage.getItem('vault-banner')!=='false');
  return c;
@@ -397,7 +409,10 @@ async function openDetail(c,push=true){
  if(packaging)rows.push(['地区包装',t(packaging)]);
  const record=cardBy(c.id);
  const boxArt=el('detailBoxArt');
- if(boxArt){const src=record?.boxImage||('/api/boxart?release='+encodeURIComponent(c.release));boxArt.onerror=()=>{boxArt.hidden=true};boxArt.onload=()=>{boxArt.hidden=false};boxArt.src=/^https?:/i.test(src)?('/api/image-proxy?url='+encodeURIComponent(src)):src;boxArt.hidden=true;}
+ if(boxArt){const src=record?.boxImage||('/api/boxart?release='+encodeURIComponent(c.release));boxArt.onerror=()=>{boxArt.hidden=true};boxArt.onload=()=>{boxArt.hidden=false};boxArt.hidden=true;
+ if(record?.boxImage&&record.boxCrop){croppedCanvas(src,record.boxCrop,120,160).then(c=>{boxArt.src=c.toDataURL('image/jpeg',0.85);boxArt.hidden=false}).catch(()=>{boxArt.src=artPreviewUrl(src)})}
+ else boxArt.src=artPreviewUrl(src);
+}
 
  if(record){
   if(c.physicalEdition)rows.push(['实体版本',c.physicalEdition]);
@@ -478,7 +493,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=69';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=70';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -579,7 +594,7 @@ function editRecord(c,wish){
  el('saveTitle').textContent=t(existing?(converting?'转入收藏':'编辑'):(wish?'加入心愿单':'记录收藏'));
  el('saveGame').textContent=c.title;el('amountLabel').textContent=t(wish?'目标价':'入手价');
  el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
- el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.boxImage||'';el('cartImage').value=existing?.cartImage||'';syncArtPreviews();
+ el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.boxImage||'';el('cartImage').value=existing?.cartImage||'';cropDrafts.boxImage=existing?.boxCrop||null;cropDrafts.cartImage=existing?.cartCrop||null;syncArtPreviews();
  el('physicalEdition').value=existing?.physicalEdition||'';
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  el('edition').replaceChildren(...editions.map(r=>new Option('NS'+r.gen,r.id)));el('edition').value=c.release;
@@ -624,6 +639,8 @@ function editRecord(c,wish){
   if(selectedRelease.custom)entry.custom=selectedRelease.custom;
   entry.boxImage=el('boxImage').value.trim();entry.cartImage=el('cartImage').value.trim();
   if(!entry.boxImage)delete entry.boxImage;if(!entry.cartImage)delete entry.cartImage;
+  if(entry.cartImage&&cropDrafts.cartImage)entry.cartCrop=cropDrafts.cartImage;else delete entry.cartCrop;
+  if(entry.boxImage&&cropDrafts.boxImage)entry.boxCrop=cropDrafts.boxImage;else delete entry.boxCrop;
   if(physicalEdition)entry.physicalEdition=physicalEdition;else delete entry.physicalEdition;
   const pattern=catalog.get(release).gen===1?/^L[A-D]-[A-Z0-9]-[A-Z0-9]{5}-[A-Z0-9]{3,4}$/:/^L[BNP]-[A-Z0-9]{5}-[A-Z0-9]{3,4}-[A-Z0-9]$/;
   if(entry.printedCode&&!pattern.test(entry.printedCode)&&!Array.from(el('codes').options).some(o=>o.value===entry.printedCode)){
@@ -648,13 +665,13 @@ for(const [btn,file,input] of [['uploadBox','boxFile','boxImage'],['uploadCart',
   try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];syncArtPreviews();el('saveError').textContent='已上传'}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
 }
 function artPreviewUrl(v){return /^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v}
-function loadArtImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=url})}
+function loadArtImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=artPreviewUrl(url)})}
 async function cartPreviewData(url){
  try{
-  const im=await loadArtImage(artPreviewUrl(url));
+  const im=await loadArtImage(url);
   const c=document.createElement('canvas');c.width=672;c.height=992;const x=c.getContext('2d');
-  const sc=Math.max(576/im.width,804/im.height),dw=im.width*sc,dh=im.height*sc;
-  x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.drawImage(im,336-dw/2,71+(804-dh)/2,dw,dh);x.restore();
+  x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.restore();
+  drawCropped(x,im,cropDrafts.cartImage,48,71,576,804);
   const rel=catalog.get(el('edition').value);
   await paintOverlay(x,rel,el('market').value,el('printed').value||'',true);
   return c.toDataURL('image/jpeg',0.85);
@@ -664,10 +681,33 @@ async function syncArtPreviews(){
  for(const [inputId,mediaId,origId,prevId,kind] of [['boxImage','boxMedia','boxOriginal','boxPreview','box'],['cartImage','cartMedia','cartOriginal','cartPreview','cart']]){
   const v=el(inputId).value.trim(),media=el(mediaId);
   if(!v){media.hidden=true;continue}
-  media.hidden=false;
-  el(origId).src=artPreviewUrl(v);
-  el(prevId).src=kind==='cart'?await cartPreviewData(v):artPreviewUrl(v);
+  media.hidden=false;el(origId).src=artPreviewUrl(v);
+  if(kind==='cart')el(prevId).src=await cartPreviewData(v);
+  else{try{const c=await croppedCanvas(v,cropDrafts.boxImage,120,160);el(prevId).src=c.toDataURL('image/jpeg',0.85)}catch{el(prevId).src=artPreviewUrl(v)}}
  }
+}
+async function openCropEditor(inputId,aspect){
+ const url=el(inputId).value.trim();if(!url)return;
+ const im=await loadArtImage(url);
+ const crop={zoom:1,ox:0,oy:0,...(cropDrafts[inputId]||{})};
+ const dlg=document.createElement('dialog');dlg.className='sheet crop-dialog';
+ dlg.innerHTML='<div class="section"><h2>调整图片</h2><button type="button" class="icon" data-close>×</button></div><div class="crop-stage"><img alt=""><div class="crop-grid"></div></div><label class="crop-zoom">缩放<input type="range" min="100" max="300" value="100"></label><div class="actions"><button type="button" class="choice-trigger" data-cancel>取消</button><button type="button" class="choice-trigger" data-ok>确定</button></div>';
+ document.body.append(dlg);dlg.showModal();
+ const stage=dlg.querySelector('.crop-stage'),img=dlg.querySelector('.crop-stage img'),zoom=dlg.querySelector('.crop-zoom input');
+ stage.style.aspectRatio=aspect;
+ img.src=artPreviewUrl(url);
+ const layout=()=>{const sw=stage.clientWidth,sh=stage.clientHeight;const base=Math.max(sw/im.width,sh/im.height);const dw=im.width*base*crop.zoom,dh=im.height*base*crop.zoom;const mx=Math.max(0,(dw-sw)/2/sw),my=Math.max(0,(dh-sh)/2/sh);crop.ox=clampN(crop.ox,-mx,mx);crop.oy=clampN(crop.oy,-my,my);img.style.width=dw+'px';img.style.height=dh+'px';img.style.left='50%';img.style.top='50%';img.style.transform=`translate(-50%,-50%) translate(${crop.ox*sw}px,${crop.oy*sh}px)`};
+ zoom.value=String(Math.round(crop.zoom*100));
+ zoom.oninput=()=>{crop.zoom=Number(zoom.value)/100;layout()};
+ let drag=null;
+ stage.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,ox:crop.ox,oy:crop.oy};stage.setPointerCapture(e.pointerId)});
+ stage.addEventListener('pointermove',e=>{if(!drag)return;const sw=stage.clientWidth,sh=stage.clientHeight;crop.ox=drag.ox+(e.clientX-drag.x)/sw;crop.oy=drag.oy+(e.clientY-drag.y)/sh;layout()});
+ stage.addEventListener('pointerup',()=>{drag=null});
+ dlg.querySelector('[data-cancel]').onclick=()=>dlg.close();
+ dlg.querySelector('[data-close]').onclick=()=>dlg.close();
+ dlg.querySelector('[data-ok]').onclick=()=>{cropDrafts[inputId]={zoom:crop.zoom,ox:crop.ox,oy:crop.oy};dlg.close();syncArtPreviews()};
+ dlg.addEventListener('close',()=>dlg.remove());
+ requestAnimationFrame(layout);
 }
 el('boxImage').addEventListener('input',syncArtPreviews);el('cartImage').addEventListener('input',syncArtPreviews);
 function bindCoverSearch(btnId,resultsId,inputId,kind){
@@ -692,6 +732,8 @@ function bindCoverSearch(btnId,resultsId,inputId,kind){
 }
 bindCoverSearch('coverSearchBox','boxResults','boxImage','box');
 bindCoverSearch('coverSearchCart','cartResults','cartImage','cart');
+el('cropBox').onclick=()=>openCropEditor('boxImage','3 / 4');
+el('cropCart').onclick=()=>openCropEditor('cartImage','576 / 804');
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
 el('calendar').title=t('发售时间线');
 document.querySelectorAll('[data-close]').forEach(b=>{
