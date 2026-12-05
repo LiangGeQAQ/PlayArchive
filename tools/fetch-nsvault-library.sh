@@ -26,27 +26,6 @@ for item in releases.json shell1.webp shell2.webp viewer.js art thumbs fan-art t
 done
 echo "完成：$APP_DIR/public/library（$(du -sh "$APP_DIR/public/library" | cut -f1)）"
 
-# 修补 7 的逗号语法修正
-python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
-import sys
-p=sys.argv[1]
-s=open(p).read()
-s=s.replace('},this.texture=new Bs(r)','};this.texture=new Bs(r)').replace('} ,this.texture=new Bs(r)','};this.texture=new Bs(r)')
-open(p,'w').write(s)
-PYEOF
-
-
-# 网页端修补 7：整卡 overlay 素材用完整纹理，避免顶部 banner 被裁掉。
-python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
-import sys
-p=sys.argv[1]
-s=open(p).read()
-a='async show(e,t){this.close();let n=this.version;this.reset(),this.resize();let i=await gb(e.generation);if(n!==this.version)return;let r=document.createElement("canvas");r.width=Math.round(576*t.width/672),r.height=Math.round(804*t.height/992),r.getContext("2d").drawImage(t,48*t.width/672,71*t.height/992,r.width,r.height,0,0,r.width,r.height)'
-b='async show(e,t,f){this.close();let n=this.version;this.reset(),this.resize();let i=await gb(e.generation);if(n!==this.version)return;let r=document.createElement("canvas");if(f){r.width=t.width;r.height=t.height;r.getContext("2d").drawImage(t,0,0)}else{r.width=Math.round(576*t.width/672),r.height=Math.round(804*t.height/992),r.getContext("2d").drawImage(t,48*t.width/672,71*t.height/992,r.width,r.height,0,0,r.width,r.height)}'
-if a in s: open(p,'w').write(s.replace(a,b))
-PYEOF
-
-
 # 网页端修补 6：金手指（material7）改成金色。
 python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
 import sys
