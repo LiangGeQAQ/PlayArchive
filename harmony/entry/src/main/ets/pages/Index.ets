@@ -3,6 +3,7 @@ import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
 import { SettingsDialog } from './SettingsDialog';
+import { WebFilePicker } from '../common/WebFilePicker';
 
 const PREF_NAME = 'cv_settings';
 const PREF_KEY = 'serverUrl';
@@ -199,6 +200,18 @@ struct Index {
               this.loading = false;
               this.failDetail = event.error.getErrorInfo();
             }
+          })
+          .onShowFileSelector((event: OnShowFileSelectorEvent): boolean => {
+            if (event.fileSelector.isCapture()) {
+              return false;
+            }
+            const acceptTypes: Array<string> = event.fileSelector.getAcceptType();
+            if (WebFilePicker.isImageAccept(acceptTypes)) {
+              WebFilePicker.pickPhotos(event.result);
+            } else {
+              WebFilePicker.pickDocuments(event.result, acceptTypes);
+            }
+            return true;
           })
       } else if (this.booted) {
         this.SetupView()
