@@ -565,6 +565,23 @@ async function handleApi(req, res, url) {
   }
 
 
+  if (pathname === '/api/steam-search' && method === 'GET') {
+    const q = String(searchParams.get('q') || '').trim().slice(0, 100);
+    if (!q) return sendJSON(res, 200, { results: [] });
+    try {
+      const raw = steamFetch('https://store.steampowered.com/api/storesearch/?term=' + encodeURIComponent(q) + '&l=english&cc=us');
+      const data = JSON.parse(raw);
+      const results = (Array.isArray(data.items) ? data.items : []).slice(0, 24).map((x) => ({
+        id: String(x.id), name: String(x.name || '').replace(/™|®/g, '').trim(),
+        cover: String(x.tiny_image || '').replace(/^http:/, 'https:'),
+        url: 'https://store.steampowered.com/app/' + x.id + '/',
+      })).filter((x) => x.id && x.name);
+      return sendJSON(res, 200, { results });
+    } catch (err) {
+      return sendJSON(res, 502, { error: 'Steam 搜索失败' });
+    }
+  }
+
   if (pathname === '/api/calendar' && method === 'GET') {
     try {
       const official = readOfficialCalendar();
