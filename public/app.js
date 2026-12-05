@@ -422,7 +422,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=133';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=134';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -664,7 +664,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=133';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=134';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -805,7 +805,7 @@ function editRecord(c,wish){
   el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
   const [msrpCurrency,msrpAmount]=(existing?.msrp||((existing?.currency||currency||defaultCurrency)+' ')).split(' ');
   el('msrp').value=msrpAmount||'';el('msrpCurrency').value=msrpCurrency;updateMsrpCurrency();
- el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.cartImage||existing?.boxImage||'';cropDrafts.boxImage=existing?.cartCrop||existing?.boxCrop||null;syncArtPreviews();
+ el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.cartImage||existing?.boxImage||(existing?.custom?.cover?'data:image/jpeg;base64,'+existing.custom.cover:'');cropDrafts.boxImage=existing?.cartCrop||existing?.boxCrop||null;syncArtPreviews();
  el('physicalEdition').value=existing?.physicalEdition||'';
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  linkDrafts=(existing?.links||[]).map(l=>({label:l.label||'',url:l.url||''}));
