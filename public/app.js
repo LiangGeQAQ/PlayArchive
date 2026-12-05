@@ -422,7 +422,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=135';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=136';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -572,15 +572,20 @@ async function openDetail(c,push=true){
   if(!ar&&cover){try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=cover});ratio=im.naturalWidth/im.naturalHeight}catch{}}
   const maxW=pack.clientWidth*.82,maxH=pack.clientHeight*.82;
   let cw=maxW,ch=cw/ratio;if(ch>maxH){ch=maxH;cw=ch*ratio}
-  pack.innerHTML='<div class="steam-card"><div class="steam-side steam-left"></div><div class="steam-side steam-right"></div><div class="steam-side steam-top"></div><div class="steam-side steam-bottom"></div><div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'></div><div class="steam-face steam-back"><span class="steam-bigmark"></span><b>STEAM</b></div></div>';
+  const depth=Math.max(10,Math.min(22,Math.round(Math.min(cw,ch)*.045)));
+  const half=depth/2;
+  let layers='';
+  for(let i=0;i<9;i++){const z=half-(depth*i/8);layers+='<div class="steam-layer" style="transform:translateZ('+z.toFixed(2)+'px)"></div>'}
+  pack.innerHTML='<div class="steam-card" style="--half:'+half+'px">'+layers+'<div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'></div><div class="steam-face steam-back"><span class="steam-bigmark"></span><b>STEAM</b></div></div>';
   const card=pack.querySelector('.steam-card');
   card.style.width=Math.max(60,cw)+'px';card.style.height=Math.max(60,ch)+'px';
-  let drag=null;
-  card.addEventListener('pointerdown',e=>{e.preventDefault();drag={x:e.clientX,y:e.clientY};card.style.transition='none';card.style.cursor='grabbing';card.setPointerCapture(e.pointerId)});
-  card.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;card.style.transform='rotateY('+(dx*.45)+'deg) rotateX('+(-dy*.35)+'deg)'});
-  card.addEventListener('pointerup',()=>{drag=null;card.style.cursor='grab'});
+  let drag=null,rotX=0,rotY=0;
+  const apply=()=>{card.style.transform='rotateY('+rotY+'deg) rotateX('+rotX+'deg)'};
+  card.addEventListener('pointerdown',e=>{e.preventDefault();drag={x:e.clientX,y:e.clientY,rx:rotX,ry:rotY};card.style.transition='none';card.style.cursor='grabbing';card.setPointerCapture(e.pointerId)});
+  card.addEventListener('pointermove',e=>{if(!drag)return;rotY=drag.ry+(e.clientX-drag.x)*.45;rotX=drag.rx-(e.clientY-drag.y)*.35;apply()});
+  card.addEventListener('pointerup',()=>{drag=null;card.style.cursor='grab';card.style.transition='transform .2s ease'});
   card.addEventListener('pointercancel',()=>{drag=null;card.style.cursor='grab'});
-  card.addEventListener('dblclick',()=>{card.style.transition='transform .3s ease';card.style.transform='';setTimeout(()=>{card.style.transition=''},320)});
+  card.addEventListener('dblclick',()=>{rotX=0;rotY=0;card.style.transition='transform .32s ease';apply();setTimeout(()=>{card.style.transition=''},340)});
   el('hint').textContent='Steam 游戏 · 拖动旋转，双击回正';
   return;
  }
@@ -665,7 +670,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=135';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=136';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
