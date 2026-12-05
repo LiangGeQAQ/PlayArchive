@@ -108,7 +108,7 @@ export async function paintOverlay(ctx,release,region,code,banner=true){
   else{ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 40px system-ui,sans-serif';ctx.fillText('NINTENDO SWITCH',336,top+bh*.58)}
   ctx.restore();
  }
- const scrim=ctx.createLinearGradient(0,772,0,875);scrim.addColorStop(0,'rgba(0,0,0,0)');scrim.addColorStop(1,'rgba(0,0,0,.62)');ctx.fillStyle=scrim;ctx.fillRect(48,772,576,103);
+ ctx.fillStyle='#111214';ctx.beginPath();ctx.roundRect(48,789,576,86,[0,0,27,27]);ctx.fill();
  ctx.font='500 35px monospace';ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillStyle='#f0f0f0';
  ctx.fillText(code||cardLabel(release,region),336,832,552);
 }
