@@ -457,7 +457,7 @@ function render(){
  const all=btn(state.platforms.size?'':'on',t('全部'),()=>{state.platforms.clear();savePlatforms();render()});all.setAttribute('aria-pressed',String(!state.platforms.size));
  const picked=[...state.platforms];
  const pf=btn('platform-filter'+(picked.length?' on':''),t('平台')+(picked.length?' · '+picked.length:''),openPlatformPicker);pf.setAttribute('aria-pressed',String(!!picked.length));
- el('filters').replaceChildren(all,pf);
+ el('filters').replaceChildren(all,pf,viewBtn);
   if(c&&(indexCards!==shelfCards||indexFan!==state.fan||indexView!==viewSize)){
    indexCards=shelfCards;indexFan=state.fan;indexView=viewSize;
    if(viewSize==='large'){el('items').className='cardgrid';pageRows(el('items'),items,c=>row(c,true,choose))}
@@ -1092,11 +1092,24 @@ function showSort(){
  el('sortChoices').replaceChildren(...rows);el('ordering').showModal();
 }
 el('sortBtn').innerHTML=t('排序')+icon('sort');el('sortBtn').onclick=showSort;
-const viewBtn=el('viewBtn');
-const syncViewBtn=()=>{viewBtn.setAttribute('aria-label',t('列表视图')+'：'+t(viewLabels[viewSize]));viewBtn.title=t('列表视图')+'：'+t(viewLabels[viewSize])};
+const viewBtn=document.createElement('button');
+viewBtn.type='button';viewBtn.id='viewBtn';viewBtn.className='icon';viewBtn.setAttribute('aria-label',t('列表视图'));
 viewBtn.innerHTML=icon('view');
-viewBtn.onclick=()=>{viewSize=viewSizes[(viewSizes.indexOf(viewSize)+1)%3];localStorage.setItem('vault-view-size',viewSize);syncViewBtn();render()};
-syncViewBtn();
+function showViewSheet(){
+  const box=el('viewChoices');box.replaceChildren();
+  for(const size of viewSizes){
+    const o=document.createElement('button');o.type='button';
+    o.className='view-option'+(size===viewSize?' on':'');
+    o.innerHTML='<span class="demo demo-'+size+'">'+'<i></i>'.repeat(size==='small'?4:2)+'</span>';
+    const label=document.createElement('span');label.textContent=t(viewLabels[size]);o.append(label);
+    o.setAttribute('aria-pressed',String(size===viewSize));
+    o.onclick=()=>{viewSize=size;localStorage.setItem('vault-view-size',size);el('viewSheet').close();render()};
+    box.append(o);
+  }
+  el('viewSheet').querySelector('[data-close]').onclick=()=>el('viewSheet').close();
+  el('viewSheet').showModal();
+}
+viewBtn.onclick=showViewSheet;
 const languages = {'zh-Hans':'简体中文','zh-Hant':'繁體中文',en:'English',ja:'日本語',ko:'한국어'};
 el('currentLanguage').textContent=languages[language];
 function showPreferences(languagePage=false) {
