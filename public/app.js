@@ -478,7 +478,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=66';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=67';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -656,7 +656,7 @@ async function cartPreviewData(url){
   const sc=Math.max(576/im.width,804/im.height),dw=im.width*sc,dh=im.height*sc;
   x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.drawImage(im,336-dw/2,71+(804-dh)/2,dw,dh);x.restore();
   const rel=catalog.get(el('edition').value);
-  await paintOverlay(x,rel,el('market').value,el('printed').value||'',localStorage.getItem('vault-banner')!=='false');
+  await paintOverlay(x,rel,el('market').value,el('printed').value||'',true);
   return c.toDataURL('image/jpeg',0.85);
  }catch{return artPreviewUrl(url)}
 }
