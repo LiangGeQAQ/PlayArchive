@@ -396,6 +396,9 @@ async function openDetail(c,push=true){
  const currentRelease=catalog.get(c.release),packaging=currentRelease.regional[dataMarket(c.region)]?.package;
  if(packaging)rows.push(['地区包装',t(packaging)]);
  const record=cardBy(c.id);
+ const boxArt=el('detailBoxArt');
+ if(boxArt){const src=record?.boxImage||('/api/boxart?release='+encodeURIComponent(c.release));boxArt.onerror=()=>{boxArt.hidden=true};boxArt.onload=()=>{boxArt.hidden=false};boxArt.src=/^https?:/i.test(src)?('/api/image-proxy?url='+encodeURIComponent(src)):src;boxArt.hidden=true;}
+
  if(record){
   if(c.physicalEdition)rows.push(['实体版本',c.physicalEdition]);
   if(!c.wish)rows.push(['入手价',c.paid],['上架时间',displayAddedTime(c.addedAt,language)],['购买日期',c.acquired],['购买渠道',c.source],['备注',c.note]);
@@ -475,7 +478,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=59';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=60';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
