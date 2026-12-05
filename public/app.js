@@ -493,7 +493,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=73';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=74';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -730,7 +730,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind){
     const img=new Image();img.src=x.thumb||x.url;img.alt='';img.loading='lazy';img.dataset.url=x.url;
     img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};
     img.onload=()=>{if(img.naturalWidth<400||img.naturalHeight<400)b.remove()};
-    b.append(img);b.onclick=()=>{el(inputId).value=x.url;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;el('saveError').textContent='已选择图片'};
+    b.append(img);b.onclick=()=>{el(inputId).value=x.url;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;el('saveError').textContent='已选择图片';openCropEditor(inputId,inputId==='cartImage'?'576 / 804':'3 / 4')};
     box.append(b);
    }
    const more=document.createElement('button');more.type='button';more.className='choice-trigger cover-more';more.textContent='换一批';
