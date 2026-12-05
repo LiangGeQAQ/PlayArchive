@@ -175,7 +175,7 @@ function ensureFaceViewer(face,card,angle){
   if(face.__card!==card)return;
   const texture=await paintFace(faceSpec(card),false,900);
   if(face.__card!==card)return;
-  if(!face.__viewer)face.__viewer=new AndroidViewer.Viewer(holder,{animateReset:true,reflection:true});
+  if(!face.__viewer)face.__viewer=new AndroidViewer.Viewer(holder,{animateReset:true});
   await face.__viewer.show(card,texture);
   if(face.__card!==card)return;
   face.__ready=true;
@@ -441,7 +441,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=26';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=27';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
