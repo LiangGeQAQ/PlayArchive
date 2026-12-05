@@ -194,7 +194,7 @@ const pool=()=>state.tab==='shelf'?owned:state.tab==='wish'?wishes:cards;
 const filtered=()=>pool().filter(c=>!state.platforms.size||state.platforms.has(platformOf(c)));
 function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
 function steamCoverOf(c){return c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:'')}
-function steamThumb(c){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im)}return s}
+function steamThumb(c){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im)}if(localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
 function cardFace(c,small){return platformOf(c)==='Steam'?steamThumb(c):faceElement({...faceSpec(c),banner:false},small)}
 function row(c,grid,action,detailArrow=false){
  const selected=c.id===state.selected;
@@ -584,7 +584,7 @@ async function openDetail(c,push=true){
   const half=depth/2;
   let layers='';
   for(let i=0;i<9;i++){const z=half-(depth*i/8);layers+='<div class="steam-layer" style="transform:translateZ('+z.toFixed(2)+'px)"></div>'}
-  pack.innerHTML='<div class="steam-card" style="--half:'+half+'px">'+layers+'<div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'><div class="steam-shine"></div></div><div class="steam-face steam-back"><div class="steam-shine"></div><span class="steam-bigmark"></span><b>STEAM</b></div></div>';
+  pack.innerHTML='<div class="steam-card" style="--half:'+half+'px">'+layers+'<div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'><div class="steam-shine"></div>'+(localStorage.getItem('vault-banner')!=='false'?'<div class="steam-banner"><span class="steam-banner-mark"></span><span>STEAM</span></div>':'')+'</div><div class="steam-face steam-back"><div class="steam-shine"></div><span class="steam-bigmark"></span><b>STEAM</b></div></div>';
   const card=pack.querySelector('.steam-card');
   card.style.width=Math.max(60,cw)+'px';card.style.height=Math.max(60,ch)+'px';
   let drag=null,rotX=0,rotY=0;
@@ -649,7 +649,7 @@ document.onkeydown=e=>{if(e.key==='Escape'&&(closeDetailMenu(true)||closeAppMenu
 el('searchOpen').onclick=openSearch;
 el('fan').onclick=()=>{state.fan=!state.fan;localStorage.setItem('vault-fan',state.fan);render();el('calendar').contentWindow?.refreshCovers?.()};
 const bannerToggle=document.getElementById('bannerToggle');
-if(bannerToggle){const sync=()=>bannerToggle.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));sync();bannerToggle.onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));sync();resetShelfFaces();render();el('calendar').contentWindow?.refreshCovers?.()}}
+if(bannerToggle){const sync=()=>bannerToggle.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));sync();bannerToggle.onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));sync();resetShelfFaces();render();if(state.detail){const dc=cardBy(state.detail);if(dc)openDetail(dc,false)}el('calendar').contentWindow?.refreshCovers?.()}}
 function closeAppMenu(restoreFocus=false){
   if(el('appMenu').hidden)return false;
   el('menuBtn').setAttribute('aria-expanded','false');
