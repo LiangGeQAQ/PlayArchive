@@ -109,7 +109,7 @@ const names={shelf:'陈列架',wish:'心愿单',timeline:'发售时间线'};
 const state={tab:'shelf',gen:0,selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null};
 let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
-const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/'});
+const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false'});
 window.timelineFaceSpec=(release,region)=>faceSpec(makeCard(release,region));
 const norm=s=>s.normalize('NFKC').toLowerCase().trim();
 const cardBy=id=>cards.find(c=>c.id===id);
@@ -123,9 +123,7 @@ function row(c,grid,action,detailArrow=false){
  const entry=detailArrow?document.createElement('div'):b;
  if(detailArrow){entry.className='row shelf-row';entry.append(b)}
  entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
- let img;
- if(!grid){img=document.createElement('img');img.className='thumb-cover';img.alt='';img.loading='lazy';img.src=c.boxImage||('/api/boxart?release='+encodeURIComponent(c.release));img.onerror=()=>{const f=faceElement(faceSpec(c),true);img.replaceWith(f)}}
- else img=faceElement(faceSpec(c),false);
+ const img=faceElement(faceSpec(c),!grid);
  if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);art.append(img);b.append(art)}else b.append(img);
  const copy=document.createElement('span');copy.className='copy';
  const title=document.createElement('b');title.textContent=c.title;
@@ -453,6 +451,8 @@ el('close').onclick=()=>history.back();
 document.onkeydown=e=>{if(e.key==='Escape'&&closeDetailMenu(true)){e.preventDefault();return}if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&(state.search||state.detail)){e.preventDefault();history.back()}};
 el('searchOpen').onclick=openSearch;
 el('fan').onclick=()=>{state.fan=!state.fan;localStorage.setItem('vault-fan',state.fan);render();el('calendar').contentWindow?.refreshCovers?.()};
+const bannerToggle=document.getElementById('bannerToggle');
+if(bannerToggle){const sync=()=>bannerToggle.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));sync();bannerToggle.onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));sync();render();el('calendar').contentWindow?.refreshCovers?.()}}
 for(const [k,g] of Object.entries({shelf:'cards',wish:'heart',timeline:'date'})){
  const b=btn('','<span>'+icon(g)+'</span>'+t(names[k]),()=>{state.tab=k;el('pages').scrollTop=0;render()});
  b.dataset.tab=k;el('nav').append(b)
@@ -462,7 +462,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=45';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=47';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
