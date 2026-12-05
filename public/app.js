@@ -51,7 +51,7 @@ const dataMarket=region=>['HK','TW'].includes(region)?'CHT':region;
 function makeCard(release,region=''){
  const r=catalog.get(release);
  return {id:release+'-'+region,release,region,title:gameTitle(r),english:r.english,code:cardLabel(r,region),
-  aliases:r.terms,generation:r.gen,date:r.dates[dataMarket(region)]||'—'};
+  aliases:r.terms,generation:r.gen,platform:r.platform||undefined,date:r.dates[dataMarket(region)]||'—'};
 }
 const sortKeys={added:'添加时间',price:'价格（按币种）',purchased:'购买时间',name:'名称'};
 let sort=localStorage.getItem('sort-key')||'added',dir=Number(localStorage.getItem('sort-dir'))||1;
@@ -173,11 +173,12 @@ async function cardTexture(card,spec,width){
  const rel=catalog.get(card.release);
  const art=rel?faceArt(rel,card.region):null;
  const hasFan=!!(spec.fan&&(art?.fan||rel?.fan));
- if(!card.cartImage||hasFan)return paintFace(spec,false,width);
- const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=/^https?:/i.test(card.cartImage)?('/api/image-proxy?url='+encodeURIComponent(card.cartImage)):card.cartImage});
+ const customImage=card.cartImage||card.boxImage;
+ if(!customImage||hasFan)return paintFace(spec,false,width);
+ const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=/^https?:/i.test(customImage)?('/api/image-proxy?url='+encodeURIComponent(customImage)):customImage});
  const c=document.createElement('canvas');c.width=width;c.height=Math.round(width*992/672);const x=c.getContext('2d');x.scale(width/672,width*992/672/992);
  x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.restore();
- x.save();x.beginPath();x.rect(48,71,576,804);x.clip();drawCropped(x,im,card.cartCrop,48,71,576,804);x.restore();
+ x.save();x.beginPath();x.rect(48,71,576,804);x.clip();drawCropped(x,im,card.cartCrop||card.boxCrop,48,71,576,804);x.restore();
  const release=catalog.get(card.release);
  await paintOverlay(x,release,card.region,card.code,localStorage.getItem('vault-banner')!=='false');
  return c;
@@ -252,7 +253,7 @@ function ensureFaceViewer(face,card,angle){
  loadViewer().then(async()=>{
   if(face.__card!==card)return;
   let texture;
-  if(card.cartImage){
+  if(card.cartImage||card.boxImage){
    try{texture=await cardTexture(card,faceSpec(card),1344)}
    catch{texture=await paintFace(faceSpec(card),false,1344)}
   }else texture=await paintFace(faceSpec(card),false,1344);
@@ -418,7 +419,7 @@ function searchPage(){
 }
 function render(){
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=122';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=124';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -513,8 +514,8 @@ async function openDetail(c,push=true){
  if(packaging)rows.push(['地区包装',t(packaging)]);
  const record=cardBy(c.id);
  const boxArt=el('detailBoxArt');
- if(boxArt){const src=record?.boxImage||('/api/boxart?release='+encodeURIComponent(c.release));boxArt.onerror=()=>{boxArt.hidden=true};boxArt.onload=()=>{boxArt.hidden=false};boxArt.hidden=true;
- if(record?.boxImage&&record.boxCrop){croppedCanvas(src,record.boxCrop,120,160).then(c=>{boxArt.src=c.toDataURL('image/jpeg',0.85);boxArt.hidden=false}).catch(()=>{boxArt.src=artPreviewUrl(src)})}
+ if(boxArt){const src=record?.cartImage||record?.boxImage||('/api/boxart?release='+encodeURIComponent(c.release));boxArt.onerror=()=>{boxArt.hidden=true};boxArt.onload=()=>{boxArt.hidden=false};boxArt.hidden=true;
+ if((record?.boxImage||record?.cartImage)&&(record.boxCrop||record.cartCrop)){croppedCanvas(src,record.boxCrop||record.cartCrop,120,160).then(c=>{boxArt.src=c.toDataURL('image/jpeg',0.85);boxArt.hidden=false}).catch(()=>{boxArt.src=artPreviewUrl(src)})}
  else boxArt.src=artPreviewUrl(src);
 }
 
@@ -627,7 +628,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=122';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=124';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -767,7 +768,7 @@ function editRecord(c,wish){
   el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
   const [msrpCurrency,msrpAmount]=(existing?.msrp||((existing?.currency||currency||defaultCurrency)+' ')).split(' ');
   el('msrp').value=msrpAmount||'';el('msrpCurrency').value=msrpCurrency;updateMsrpCurrency();
- el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.boxImage||'';el('cartImage').value=existing?.cartImage||'';cropDrafts.boxImage=existing?.boxCrop||null;cropDrafts.cartImage=existing?.cartCrop||null;syncArtPreviews();
+ el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.cartImage||existing?.boxImage||'';cropDrafts.boxImage=existing?.cartCrop||existing?.boxCrop||null;syncArtPreviews();
  el('physicalEdition').value=existing?.physicalEdition||'';
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  linkDrafts=(existing?.links||[]).map(l=>({label:l.label||'',url:l.url||''}));
@@ -812,11 +813,10 @@ function editRecord(c,wish){
   }
   const entry={...existing,id:existing?.id||crypto.randomUUID().toUpperCase(),release,region,wish,
    currency:el('currency').value,printedCode:el('printed').value.trim().toUpperCase()};
-  if(selectedRelease.custom)entry.custom=selectedRelease.custom;
-  entry.boxImage=el('boxImage').value.trim();entry.cartImage=el('cartImage').value.trim();
-  if(!entry.boxImage)delete entry.boxImage;if(!entry.cartImage)delete entry.cartImage;
-  if(entry.cartImage&&cropDrafts.cartImage)entry.cartCrop=cropDrafts.cartImage;else delete entry.cartCrop;
-  if(entry.boxImage&&cropDrafts.boxImage)entry.boxCrop=cropDrafts.boxImage;else delete entry.boxCrop;
+  if(selectedRelease.custom){entry.custom=selectedRelease.custom;if(selectedRelease.platform)entry.platform=selectedRelease.platform}
+  const coverImage=el('boxImage').value.trim();
+  if(coverImage){entry.boxImage=coverImage;entry.cartImage=coverImage}else{delete entry.boxImage;delete entry.cartImage}
+  if(coverImage&&cropDrafts.boxImage){entry.boxCrop=cropDrafts.boxImage;entry.cartCrop=cropDrafts.boxImage}else{delete entry.boxCrop;delete entry.cartCrop}
   if(physicalEdition)entry.physicalEdition=physicalEdition;else delete entry.physicalEdition;
   const pattern=catalog.get(release).gen===1?/^L[A-D]-[A-Z0-9]-[A-Z0-9]{5}-[A-Z0-9]{3,4}$/:/^L[BNP]-[A-Z0-9]{5}-[A-Z0-9]{3,4}-[A-Z0-9]$/;
   if(entry.printedCode&&!pattern.test(entry.printedCode)&&!Array.from(el('codes').options).some(o=>o.value===entry.printedCode)){
@@ -844,10 +844,10 @@ function editRecord(c,wish){
   state.tab=wish?'wish':'shelf';render();el('pages').scrollTop=0;
  };
 }
-for(const [btn,file,input] of [['uploadBox','boxFile','boxImage'],['uploadCart','cartFile','cartImage']]){
+for(const [btn,file,input] of [['uploadBox','boxFile','boxImage']]){
  el(btn).onclick=()=>el(file).click();
  el(file).onchange=async()=>{const f=el(file).files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
-  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];cropDrafts[input]=null;syncArtPreviews();el('saveError').textContent='已上传';openCropEditor(input,input==='cartImage'?'576 / 804':'3 / 4')}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
+  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];cropDrafts[input]=null;syncArtPreviews();el('saveError').textContent='已上传';openCropEditor(input,'3 / 4')}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
 }
 function artPreviewUrl(v){return /^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v}
 function loadArtImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=artPreviewUrl(url)})}
@@ -863,12 +863,11 @@ async function cartPreviewData(url){
  }catch{return artPreviewUrl(url)}
 }
 async function syncArtPreviews(){
- for(const [inputId,mediaId,origId,prevId,kind] of [['boxImage','boxMedia','boxOriginal','boxPreview','box'],['cartImage','cartMedia','cartOriginal','cartPreview','cart']]){
+ for(const [inputId,mediaId,origId,prevId,kind] of [['boxImage','boxMedia','boxOriginal','boxPreview','box']]){
   const v=el(inputId).value.trim(),media=el(mediaId);
   if(!v){media.hidden=true;continue}
   media.hidden=false;el(origId).src=artPreviewUrl(v);
-  if(kind==='cart')el(prevId).src=await cartPreviewData(v);
-  else{try{const c=await croppedCanvas(v,cropDrafts.boxImage,120,160);el(prevId).src=c.toDataURL('image/jpeg',0.85)}catch{el(prevId).src=artPreviewUrl(v)}}
+  try{const c=await croppedCanvas(v,cropDrafts.boxImage,120,160);el(prevId).src=c.toDataURL('image/jpeg',0.85)}catch{el(prevId).src=artPreviewUrl(v)}
  }
 }
 async function openCropEditor(inputId,aspect){
@@ -898,7 +897,7 @@ async function openCropEditor(inputId,aspect){
  dlg.addEventListener('close',()=>dlg.remove());
  requestAnimationFrame(layout);
 }
-el('boxImage').addEventListener('input',()=>{cropDrafts.boxImage=null;syncArtPreviews()});el('cartImage').addEventListener('input',()=>{cropDrafts.cartImage=null;syncArtPreviews()});
+el('boxImage').addEventListener('input',()=>{cropDrafts.boxImage=null;syncArtPreviews()});
 function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
  let page=0;
  const more=el(moreId);more.hidden=true;more.onclick=()=>{page++;load(false)};
@@ -926,7 +925,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
      let use=(await probe(x.url))?x.url:((x.thumb&&await probe(x.thumb))?x.thumb:'');
      if(!use){el('saveError').textContent='这张图无法访问，换一张试试';return}
      el(inputId).value=use;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;more.hidden=true;el('saveError').textContent='已选择图片';
-     openCropEditor(inputId,inputId==='cartImage'?'576 / 804':'3 / 4')};
+     openCropEditor(inputId,'3 / 4')};
     box.append(b);
    }
   }catch(e){if(reset)box.textContent=String(e.message||e)}
@@ -935,11 +934,21 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
 }
 try{const cf=el('coverFilter');const saved=localStorage.getItem('cv-cover-filter');if(saved)cf.value=saved;cf.onchange=()=>localStorage.setItem('cv-cover-filter',cf.value)}catch{}
 bindCoverSearch('coverSearchBox','boxResults','boxImage','box','moreBox');
-bindCoverSearch('coverSearchCart','cartResults','cartImage','cart','moreCart');
+
 el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage','3 / 4')};
-el('cropCart').onclick=()=>{if(!el('cartImage').value.trim()){el('saveError').textContent='先上传或选择卡带图，再裁剪';el('cartFile').click();return}openCropEditor('cartImage','576 / 804')};
+
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
-window.addWishFromCalendar=(payload)=>{
+async function imageCoverData(url){
+ if(!url)return '';
+ const src=/^https?:/i.test(url)?('/api/image-proxy?url='+encodeURIComponent(url)):url;
+ const r=await fetch(src,{credentials:'same-origin'});if(!r.ok)throw Error('cover');
+ const blob=await r.blob();const bmp=await createImageBitmap(blob);
+ const c=document.createElement('canvas');c.width=576;c.height=718;const x=c.getContext('2d');
+ const s=Math.max(c.width/bmp.width,c.height/bmp.height),w=bmp.width*s,h=bmp.height*s;
+ x.drawImage(bmp,(c.width-w)/2,(c.height-h)/2,w,h);
+ return c.toDataURL('image/jpeg',.9).split(',')[1];
+}
+window.addWishFromCalendar=async(payload)=>{
  const title=payload?.title||'';
  const n=String(title).normalize('NFKC').toLowerCase().trim();
  const rel=releases.find(r=>[r.english,r.name,...Object.values(r.titles||{})].filter(Boolean).some(x=>String(x).normalize('NFKC').toLowerCase().trim()===n));
@@ -948,7 +957,8 @@ window.addWishFromCalendar=(payload)=>{
   editRecord(makeCard(rel.id,region),true);return true;
  }
  const gen=Number(payload?.gen)===2?2:1;
- const release=customRelease('custom-'+crypto.randomUUID(),gen,{name:title});
+ let cover='';try{cover=await imageCoverData(payload?.cover||'')}catch{}
+ const release=customRelease('custom-'+crypto.randomUUID(),gen,{name:title,cover:cover||undefined,platform:payload?.platform==='steam'?'Steam':('NS'+gen)});
  catalog.set(release.id,release);
  editRecord(makeCard(release.id),true);
  return true;

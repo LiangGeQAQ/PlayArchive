@@ -6,7 +6,7 @@ export function validCustom(card){
      card.cover.startsWith('/9j/') && /^[A-Za-z0-9+/]+={0,2}$/.test(card.cover) && card.cover.length%4===0));
 }
 export function customRelease(id,gen,custom){
-  return {id:id+'.'+gen,game:id,gen,custom,name:custom.name,english:custom.name,titles:{},terms:[custom.name],
+  return {id:id+'.'+gen,game:id,gen,platform:custom.platform||('NS'+gen),custom,name:custom.name,english:custom.name,titles:{},terms:[custom.name],
     regional:{},dates:{},variants:{},physicalEditions:[],original:'',fan:'',sources:{}};
 }
 export function savedCustomReleases(records){
