@@ -115,7 +115,7 @@
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: json,
-        keepalive: true,
+        keepalive: json.length < 60000,
       });
       if (res.status === 401) showLogin(true);
       return res.ok;
@@ -473,7 +473,7 @@
   setInterval(() => { flushQueue().catch(() => {}); }, 60000);
 
   window.VaultLibrary = {
-    version() { return '0.4.0-web.149'; },
+    version() { return '0.4.0-web.150'; },
     checkUpdate(auto) {
       if (typeof window.updateStatus === 'function') {
         setTimeout(() => window.updateStatus(JSON.stringify({ state: 'current' })), auto ? 600 : 300);

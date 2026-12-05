@@ -434,7 +434,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=149';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=150';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -690,7 +690,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=149';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=150';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -753,6 +753,7 @@ function detailActions(c){
  const saved=cardBy(c.id),actions=el('actions'),menu=el('detailMenu');
  closeDetailMenu();menu.replaceChildren();actions.replaceChildren();
  el('detailTools').hidden=!saved;
+ const db=el('detailBanner');if(db){db.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'))}
  const acquire=el('acquireWish');acquire.hidden=!saved?.wish;acquire.textContent='移到陈列架';
  acquire.onclick=saved?.wish?()=>editRecord(c,false):null;
  if(!saved)actions.append(textButton('加入陈列架（已拥有）',()=>editRecord(c,false)));
@@ -1117,6 +1118,7 @@ function backToPreferences(){
  el('chooseLanguage').focus();
 }
 el('settingsBtn').onclick=openPreferences;
+if(el('detailBanner'))el('detailBanner').onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));el('detailBanner').setAttribute('aria-pressed',String(!on));resetShelfFaces();if(state.detail){const dc=cardBy(state.detail);if(dc)openDetail(dc,false)}el('calendar').contentWindow?.refreshCovers?.()};
 el('brandHome').onclick=()=>{
  const home=state.tab==='shelf'&&!state.search&&!state.detail;
  if(state.detail)closeDetail();
