@@ -99,3 +99,46 @@ if a in s:
     open(p,'w').write(s.replace(a,b))
 PYEOF
 
+
+# 网页端修补 8：卡面裁切去掉右侧红线/底部灰带，纹理关 mipmap 提升清晰度。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+a='r.width=Math.round(576*t.width/672);r.height=Math.round(804*t.height/992);r.getContext("2d").drawImage(t,48*t.width/672,71*t.height/992,r.width,r.height,0,0,r.width,r.height)'
+b='r.width=Math.round(570*t.width/672);r.height=Math.round(781*t.height/992);r.getContext("2d").drawImage(t,51*t.width/672,71*t.height/992,r.width,r.height,0,0,r.width,r.height)'
+s=s.replace(a,b)
+a2='this.texture=new Bs(r),this.texture.colorSpace=ut,this.texture.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())'
+b2='this.texture=new Bs(r),this.texture.colorSpace=ut,this.texture.generateMipmaps=!1,this.texture.minFilter=1006,this.texture.magFilter=1006,this.texture.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())'
+s=s.replace(a2,b2)
+a3='this.texture=new Bs(r);this.texture.colorSpace=ut;this.texture.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())'
+b3='this.texture=new Bs(r);this.texture.colorSpace=ut;this.texture.generateMipmaps=!1;this.texture.minFilter=1006;this.texture.magFilter=1006;this.texture.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())'
+s=s.replace(a3,b3)
+
+open(p,'w').write(s)
+PYEOF
+
+# 网页端修补 9：卡面再内缩去红线，裁掉底部外壳带并拉伸铺满；恢复 mipmap 减少小字锯齿。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+a='r.width=Math.round(570*t.width/672);r.height=Math.round(781*t.height/992);r.getContext("2d").drawImage(t,51*t.width/672,71*t.height/992,r.width,r.height,0,0,r.width,r.height)'
+b='r.width=Math.round(564*t.width/672);r.height=Math.round(804*t.height/992);r.getContext("2d").drawImage(t,56*t.width/672,71*t.height/992,Math.round(564*t.width/672),Math.round(718*t.height/992),0,0,r.width,r.height)'
+s=s.replace(a,b)
+a2='generateMipmaps=!1,this.texture.minFilter=1006,this.texture.magFilter=1006'
+b2='generateMipmaps=!0,this.texture.minFilter=1008,this.texture.magFilter=1006'
+s=s.replace(a2,b2)
+open(p,'w').write(s)
+PYEOF
+
+# 修补 10：贴图左右各盖 2px 深色边，去掉素材边缘红线/漏色。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+a='r.getContext("2d").drawImage(t,56*t.width/672,71*t.height/992,Math.round(564*t.width/672),Math.round(718*t.height/992),0,0,r.width,r.height)'
+b='r.getContext("2d").drawImage(t,56*t.width/672,71*t.height/992,Math.round(564*t.width/672),Math.round(718*t.height/992),0,0,r.width,r.height);{const rc=r.getContext("2d");rc.fillStyle="#0f1110";rc.fillRect(r.width-2,0,2,r.height);rc.fillRect(0,0,2,r.height)}'
+s=s.replace(a,b)
+open(p,'w').write(s)
+PYEOF

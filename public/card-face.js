@@ -92,6 +92,17 @@ export async function paintFace({release,region,code,fan,crop,language,base=''},
   const y=writeCaption(ctx,name(language),64,769,600);
   writeCaption(ctx,language==='en'?name('ja'):release.english.toUpperCase(),23,y-8,500);
  }
+ if(release.gen===1&&!release.custom){
+  const bh=804*.23,top=71;
+  ctx.save();ctx.beginPath();ctx.roundRect(48,top,576,bh,[27,27,0,0]);ctx.clip();
+  const g=ctx.createLinearGradient(0,top,0,top+bh);g.addColorStop(0,'#b8232e');g.addColorStop(1,'#a11c27');ctx.fillStyle=g;ctx.fillRect(48,top,576,bh);
+  const joy=(x,dot)=>{ctx.save();ctx.translate(x,top+bh*.5);ctx.fillStyle='#f4f6f4';ctx.beginPath();ctx.roundRect(-15,-46,42,92,18);ctx.fill();ctx.fillStyle='#2b2b2b';ctx.beginPath();ctx.arc(dot?14:-14,-26,6,0,Math.PI*2);ctx.fill();ctx.restore()};
+  joy(210,false);joy(256,true);
+  ctx.fillStyle='#fff';ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.font='600 20px system-ui,-apple-system,sans-serif';ctx.fillText('NINTENDO',310,top+bh*.36);
+  ctx.font='800 42px system-ui,-apple-system,sans-serif';ctx.fillText('SWITCH',308,top+bh*.65);
+  ctx.restore();
+ }
  ctx.font='500 35px monospace';ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillStyle='#f0f0f0';
  ctx.fillText(code||cardLabel(release,region),336,832,552);
  return canvas;
