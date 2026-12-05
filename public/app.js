@@ -471,7 +471,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=56';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=57';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -628,6 +628,7 @@ function editRecord(c,wish){
    entry.addedAt=readAddedAt();
   }
   if(!persist(existing?records.map(r=>r.id===existing.id?entry:r):[...records,entry]))return;
+  resetShelfFaces();
   dlg.close();el('directory').close();
   state.selected=entry.id;state.gen=0;
   if(state.detail){openDetail(cardBy(entry.id),false);return}
