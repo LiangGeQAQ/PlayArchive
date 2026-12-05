@@ -198,7 +198,10 @@ const pool=()=>state.tab==='shelf'?owned:state.tab==='wish'?wishes:cards;
 const filtered=()=>pool().filter(c=>!state.platforms.size||state.platforms.has(platformOf(c)));
 function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
 function steamCoverOf(c){return c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:'')}
-function steamThumb(c,banner=false){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
+function steamThumb(c,banner=false,threeD=false){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);
+ if(threeD){s.classList.add('steam-3d');const half=12;let layers='';for(let i=0;i<9;i++){layers+='<span class="steam-layer" style="transform:translateZ('+(half-(24*i/8)).toFixed(2)+'px)"></span>'}
+  s.innerHTML='<span class="steam-card">'+layers+'<span class="steam-face steam-front">'+(src?'<img class="steam-cover" src="'+src+'" alt="">':'')+(banner&&localStorage.getItem('vault-banner')!=='false'?'<span class="steam-banner"><span class="steam-banner-mark"></span><span>STEAM</span></span>':'')+'</span><span class="steam-face steam-back"><span class="steam-bigmark"></span></span></span>';return s}
+ if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
 function cardFace(c,small){return platformOf(c)==='Steam'?steamThumb(c,false):faceElement({...faceSpec(c),banner:false},small)}
 function row(c,grid,action,detailArrow=false){
  const selected=c.id===state.selected;
@@ -260,7 +263,7 @@ function ensureFaceViewer(face,card,angle){
  const holder=face.__holder;
  if(platformOf(card)==='Steam'){
   face.__viewer?.close?.();face.__viewer=null;face.classList.add('steam-shelf');
-  holder.replaceChildren(steamThumb(card,true));face.__ready=true;return;
+  holder.replaceChildren(steamThumb(card,true,true));face.__ready=true;return;
  }
  face.classList.remove('steam-shelf');
  loadViewer().then(async()=>{
@@ -435,7 +438,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=163';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=164';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -691,7 +694,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=163';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=164';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
