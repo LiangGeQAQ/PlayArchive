@@ -422,7 +422,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=134';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=135';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -572,15 +572,16 @@ async function openDetail(c,push=true){
   if(!ar&&cover){try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=cover});ratio=im.naturalWidth/im.naturalHeight}catch{}}
   const maxW=pack.clientWidth*.82,maxH=pack.clientHeight*.82;
   let cw=maxW,ch=cw/ratio;if(ch>maxH){ch=maxH;cw=ch*ratio}
-  pack.innerHTML='<div class="steam-float"><div class="steam-card"><div class="steam-depth"></div><div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'></div><div class="steam-face steam-back"><span class="steam-bigmark"></span><b>STEAM</b></div></div></div>';
+  pack.innerHTML='<div class="steam-card"><div class="steam-side steam-left"></div><div class="steam-side steam-right"></div><div class="steam-side steam-top"></div><div class="steam-side steam-bottom"></div><div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'></div><div class="steam-face steam-back"><span class="steam-bigmark"></span><b>STEAM</b></div></div>';
   const card=pack.querySelector('.steam-card');
   card.style.width=Math.max(60,cw)+'px';card.style.height=Math.max(60,ch)+'px';
   let drag=null;
   card.addEventListener('pointerdown',e=>{e.preventDefault();drag={x:e.clientX,y:e.clientY};card.style.transition='none';card.style.cursor='grabbing';card.setPointerCapture(e.pointerId)});
   card.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;card.style.transform='rotateY('+(dx*.45)+'deg) rotateX('+(-dy*.35)+'deg)'});
-  const reset=()=>{drag=null;card.style.transition='transform .28s ease';card.style.cursor='grab';card.style.transform=''};
-  card.addEventListener('pointerup',reset);card.addEventListener('pointercancel',reset);
-  el('hint').textContent='Steam 游戏 · 拖动或自动旋转';
+  card.addEventListener('pointerup',()=>{drag=null;card.style.cursor='grab'});
+  card.addEventListener('pointercancel',()=>{drag=null;card.style.cursor='grab'});
+  card.addEventListener('dblclick',()=>{card.style.transition='transform .3s ease';card.style.transform='';setTimeout(()=>{card.style.transition=''},320)});
+  el('hint').textContent='Steam 游戏 · 拖动旋转，双击回正';
   return;
  }
  el('steamPack').hidden=true;el('flat').hidden=false;
@@ -664,7 +665,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=134';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=135';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
