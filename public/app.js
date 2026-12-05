@@ -493,7 +493,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=71';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=72';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -662,7 +662,7 @@ function editRecord(c,wish){
 for(const [btn,file,input] of [['uploadBox','boxFile','boxImage'],['uploadCart','cartFile','cartImage']]){
  el(btn).onclick=()=>el(file).click();
  el(file).onchange=async()=>{const f=el(file).files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
-  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];syncArtPreviews();el('saveError').textContent='已上传'}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
+  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];cropDrafts[input]=null;syncArtPreviews();el('saveError').textContent='已上传'}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
 }
 function artPreviewUrl(v){return /^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v}
 function loadArtImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=artPreviewUrl(url)})}
@@ -709,7 +709,7 @@ async function openCropEditor(inputId,aspect){
  dlg.addEventListener('close',()=>dlg.remove());
  requestAnimationFrame(layout);
 }
-el('boxImage').addEventListener('input',syncArtPreviews);el('cartImage').addEventListener('input',syncArtPreviews);
+el('boxImage').addEventListener('input',()=>{cropDrafts.boxImage=null;syncArtPreviews()});el('cartImage').addEventListener('input',()=>{cropDrafts.cartImage=null;syncArtPreviews()});
 function bindCoverSearch(btnId,resultsId,inputId,kind){
  let page=0;
  const load=async(reset)=>{
@@ -730,7 +730,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind){
     const img=new Image();img.src=x.thumb||x.url;img.alt='';img.loading='lazy';img.dataset.url=x.url;
     img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};
     img.onload=()=>{if(img.naturalWidth<400||img.naturalHeight<400)b.remove()};
-    b.append(img);b.onclick=()=>{el(inputId).value=x.url;syncArtPreviews();box.hidden=true;el('saveError').textContent='已选择图片'};
+    b.append(img);b.onclick=()=>{el(inputId).value=x.url;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;el('saveError').textContent='已选择图片'};
     box.append(b);
    }
    const more=document.createElement('button');more.type='button';more.className='choice-trigger cover-more';more.textContent='换一批';
