@@ -20,7 +20,8 @@ function coverDetailFilter() {
  if(!document.getElementById(id)){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('width','0');svg.setAttribute('height','0');
-  svg.style.position='absolute';svg.style.pointerEvents='none';svg.setAttribute('aria-hidden','true');
+  svg.style.position='absolute';svg.style.pointerEvents='none';svg.style.width='0';svg.style.height='0';svg.style.overflow='hidden';
+  svg.setAttribute('aria-hidden','true');
   svg.innerHTML='<defs><filter id="vault-cover-detail" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" kernelMatrix="0 -0.10 0 -0.10 1.40 -0.10 0 -0.10 0" preserveAlpha="true"/></filter></defs>';
   document.body.append(svg);
  }
