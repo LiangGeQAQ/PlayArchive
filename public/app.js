@@ -175,7 +175,20 @@ async function croppedCanvas(url,crop,w,h){
  const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=/^https?:/i.test(url)?('/api/image-proxy?url='+encodeURIComponent(url)):url});
  const c=document.createElement('canvas');c.width=w;c.height=h;drawCropped(c.getContext('2d'),im,crop,0,0,w,h);return c;
 }
+async function steamTexture(card,width){
+ const src=steamCoverOf(card);const c=document.createElement('canvas');c.width=width;c.height=Math.round(width*992/672);const x=c.getContext('2d');x.scale(c.width/672,c.height/992);
+ x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.fillStyle='#101b26';x.fillRect(48,71,576,804);
+ if(src){try{const im=await loadArtImage(src);drawCropped(x,im,card.cartCrop||card.boxCrop,48,71,576,804)}catch{}}
+ x.restore();
+ if(localStorage.getItem('vault-banner')!=='false'){
+  x.save();x.beginPath();x.roundRect(48,71,576,201,[27,27,0,0]);x.clip();x.fillStyle='#1b6ec2';x.fillRect(48,71,576,201);
+  try{const logo=await loadArtImage('/icons/platform-steam.svg');const s=Math.min(72/logo.naturalHeight,120/logo.naturalWidth);x.drawImage(logo,336-logo.naturalWidth*s/2,71+(201-logo.naturalHeight*s)/2,logo.naturalWidth*s,logo.naturalHeight*s)}catch{}
+  x.fillStyle='#fff';x.font='700 42px system-ui,sans-serif';x.textAlign='left';x.textBaseline='middle';x.fillText('STEAM',390,172);x.restore();
+ }
+ return c;
+}
 async function cardTexture(card,spec,width){
+ if(platformOf(card)==='Steam')return steamTexture(card,width);
  const rel=catalog.get(card.release);
  const art=rel?faceArt(rel,card.region):null;
  const hasFan=!!(spec.fan&&(art?.fan||rel?.fan));
@@ -267,15 +280,10 @@ function ensureFaceViewer(face,card,angle){
  if(face.__card===card)return;
  face.__card=card;face.__ready=false;face.__angle=angle;
  const holder=face.__holder;
- if(platformOf(card)==='Steam'){
-  face.__viewer?.close?.();face.__viewer=null;face.classList.add('steam-shelf');
-  holder.replaceChildren(steamThumb(card,true,true));face.__ready=true;return;
- }
- face.classList.remove('steam-shelf');
  loadViewer().then(async()=>{
   if(face.__card!==card)return;
   let texture;
-  if(card.cartImage||card.boxImage){
+  if(platformOf(card)==='Steam'||card.cartImage||card.boxImage){
    try{texture=await cardTexture(card,faceSpec(card),1344)}
    catch{texture=await paintFace(faceSpec(card),false,1344)}
   }else texture=await paintFace(faceSpec(card),false,1344);
@@ -300,9 +308,9 @@ function ensureFaceViewer(face,card,angle){
   await face.__viewer.show(card,texture);
   if(face.__card!==card)return;
   face.__ready=true;
-  face.__viewer.yaw.rotation.y=face.__angle*Math.PI/180;
+  face.__viewer.yaw.rotation.y=(face.__angle+(platformOf(card)==='Steam'?-14:0))*Math.PI/180;
   face.__viewer.render();
- }).catch(()=>{});
+ }).catch((err)=>{console.error('vault viewer',err);window.__viewerError=String(err&&err.message||err)});
 }
 const stack=el('stack'),faces=new Map(),facePool=[];
 function resetShelfFaces(){for(const f of faces.values())f.__viewer?.close?.();for(const f of facePool)f.__viewer?.close?.();faces.clear();facePool.length=0;stack.replaceChildren()}
@@ -444,7 +452,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=170';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=172';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -595,7 +603,7 @@ async function openDetail(c,push=true){
  el('gameAlbum').hidden=!!c.wish;
  if(c.wish)closeAlbum(el('gameAlbum'));else showAlbum(el('gameAlbum'),currentRelease.game,t);
  detailActions(c);
- if(isSteam){
+ if(false){
   viewer?.close();el('model').classList.remove('model-ready');el('flat').hidden=true;
   const pack=el('steamPack');pack.hidden=false;
   const cover=record?.cartImage||record?.boxImage||(record?.custom?.cover?'data:image/jpeg;base64,'+record.custom.cover:'');
@@ -643,6 +651,7 @@ async function openDetail(c,push=true){
   if(version!==v)return;
   viewer??=new AndroidViewer.Viewer(stage, {animateReset:true});window.__vaultViewer=viewer;
   await viewer.show(c,texture);
+  if(platformOf(c)==='Steam'){viewer.yaw.rotation.y=-.25;viewer.render()}
   // The viewer schedules its first draw with requestAnimationFrame. Swap layers in
   // the same paint cycle, after that draw and only for the still-open cartridge.
   requestAnimationFrame(()=>{
@@ -697,7 +706,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=170';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=172';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();

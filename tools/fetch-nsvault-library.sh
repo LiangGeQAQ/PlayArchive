@@ -134,3 +134,7 @@ print('viewer.js 修补完成并校验通过')
 PYEOF
 
 echo "完成：$APP_DIR/public/library（$(du -sh "$APP_DIR/public/library" | cut -f1)）"
+
+# Steam 卡包：把工具仓库里的 GLB 放进素材目录，并让 viewer 识别 platform=Steam
+cp "$ROOT/tools/steam.glb" "$APP_DIR/public/library/models/steam.glb"
+python3 "$ROOT/tools/patch-steam-viewer.py" "$VIEWER"
