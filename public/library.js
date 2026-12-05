@@ -41,6 +41,8 @@ export function exportBackup(records) {
     else if(entry.region)base.region=entry.region;
     if(entry.printedCode)base.printedCode=entry.printedCode;
     if(entry.physicalEdition?.trim())base.physicalEdition=entry.physicalEdition.trim();
+    if(entry.links?.length)base.links=entry.links;
+    if(entry.tags?.length)base.tags=entry.tags;
     if(entry.wish){
       const target=amount(entry.target,entry.currency||'CNY');
       wishes.push({...base,currency:target.currency,targetCents:entry.target?target.cents:null});
@@ -75,6 +77,24 @@ export function importBackup(doc,catalog){
     if(value.custom)record.custom=value.custom;
     check(value.physicalEdition==null||typeof value.physicalEdition==='string');
     if(value.physicalEdition?.trim())record.physicalEdition=value.physicalEdition.trim();
+    if(value.links!=null){
+      check(Array.isArray(value.links)&&value.links.length<=50);
+      const links=value.links.map(l=>{
+        check(l&&typeof l==='object'&&!Array.isArray(l)&&typeof l.url==='string'
+          &&/^https?:\/\//i.test(l.url)&&l.url.length<=1000
+          &&typeof l.label==='string'&&l.label.length<=100);
+        return {label:l.label.trim(),url:l.url};
+      });
+      if(links.length)record.links=links;
+    }
+    if(value.tags!=null){
+      check(Array.isArray(value.tags)&&value.tags.length<=50);
+      const tags=[...new Set(value.tags.map(s=>{
+        check(typeof s==='string'&&s.trim().length<=50);
+        return s.trim();
+      }).filter(Boolean))];
+      if(tags.length)record.tags=tags;
+    }
     if(wish){
       if(value.printedCode){check(typeof value.printedCode==='string');record.printedCode=value.printedCode}
       check(!wishVersions.has(wishKey(record)));wishVersions.add(wishKey(record));
