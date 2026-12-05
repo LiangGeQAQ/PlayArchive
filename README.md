@@ -15,6 +15,7 @@
 - 概览：拥有数量、合计花费（只累计人民币记录，外币会单独标注）、心愿数量
 - 备份：一键导出 / 导入 JSON，服务器端每天自动留一份快照（保留 14 天）
 - 网页端是 NSVault 的 Web 移植：卡带陈列架、3D 旋转、同人封面、发售时间线、多语言与深浅色主题
+- 游戏相册跨设备同步：原图/视频存在 NAS，手机本地留缓存，离线也能看；恢复网络后自动补传
 - 鸿蒙客户端：ArkTS WebView 壳，首次启动填服务器地址，之后自动进入
 
 ## 快速开始
@@ -114,6 +115,7 @@ HarmonyOS 默认拦截 `http://`。工程已带 `entry/src/main/resources/base/p
 data/
 ├── db.json          # 旧版收藏数据（保留兼容 /api/items）
 ├── vault.json       # 网页端（NSVault）收藏与心愿单
+├── albums/          # 游戏相册原图/视频（按内容哈希去重）
 ├── backups/         # 每天第一笔写入时备份一份，保留 14 天
 ├── uploads/         # 上传的封面
 └── secret.key       # 会话签名密钥（不要外传）
@@ -143,6 +145,10 @@ data/
 | GET | `/api/export` | 导出 JSON |
 | POST | `/api/import` | 覆盖导入（旧版格式） |
 | GET/PUT | `/api/vault` | 网页端（NSVault）整库读取 / 覆盖保存 |
+| GET | `/api/albums?game=` | 相册列表（`game` 为游戏 id 的 SHA-256） |
+| POST | `/api/albums/upload?game=&hash=&name=&mime=&date=` | 上传原图/视频（原始二进制 body） |
+| GET/DELETE | `/api/albums/:game/:hash` | 读取（支持 Range）/ 删除 |
+| POST/GET | `/api/albums/thumb?hash=`、`/api/albums/thumbs/:hash` | 缩略图上传/读取 |
 
 `sort` 可选：`updated`（默认）、`created`、`title`、`purchase`、`priceDesc`、`priceAsc`。
 

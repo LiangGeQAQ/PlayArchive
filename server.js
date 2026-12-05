@@ -13,6 +13,8 @@ const PORT = Number(process.env.CV_PORT || 8787);
 const HOST = process.env.CV_HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const UPLOAD_DIR = path.join(store.DATA_DIR, 'uploads');
+const ALBUM_DIR = path.join(store.DATA_DIR, 'albums');
+const ALBUM_LIMIT = 2 * 1024 * 1024 * 1024;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -129,6 +131,72 @@ const IMAGE_KINDS = [
   { ext: '.webp', test: (b) => b.slice(0, 4).toString('ascii') === 'RIFF' && b.slice(8, 12).toString('ascii') === 'WEBP' },
 ];
 
+function receiveToFile(req, dest, limit) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const tmp = dest + '.part-' + process.pid + '-' + Date.now();
+    const out = fs.createWriteStream(tmp);
+    let size = 0;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      out.destroy();
+      fsp.unlink(tmp).catch(() => {});
+      reject(err);
+    };
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        req.destroy();
+        fail(Object.assign(new Error('文件过大'), { status: 413 }));
+      }
+    });
+    req.on('error', fail);
+    out.on('error', fail);
+    out.on('finish', async () => {
+      if (settled) return;
+      settled = true;
+      try {
+        await fsp.rename(tmp, dest);
+        resolve(size);
+      } catch (err) { reject(err); }
+    });
+    req.pipe(out);
+  });
+}
+
+async function serveAlbumFile(req, res, file, mime) {
+  const stat = await fsp.stat(file);
+  const type = mime || MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const headers = {
+    'Content-Type': type,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=86400',
+    ...securityHeaders(),
+  };
+  const range = req.headers.range;
+  if (range) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (m) {
+      let start = m[1] === '' ? null : Number(m[1]);
+      let end = m[2] === '' ? null : Number(m[2]);
+      if (start === null && end !== null) { start = Math.max(0, stat.size - end); end = stat.size - 1; }
+      if (start === null) start = 0;
+      if (end === null || end >= stat.size) end = stat.size - 1;
+      if (start > end || start >= stat.size) {
+        res.writeHead(416, { 'Content-Range': `bytes */${stat.size}`, ...securityHeaders() });
+        return res.end();
+      }
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(file, { start, end }).pipe(res);
+    }
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+  if (req.method === 'HEAD') return res.end();
+  fs.createReadStream(file).pipe(res);
+}
+
 async function handleUpload(req, res) {
   const boundary = boundaryOf(req.headers['content-type']);
   if (!boundary) return sendJSON(res, 400, { error: '缺少 multipart boundary' });
@@ -200,6 +268,85 @@ async function handleApi(req, res, url) {
     await fsp.writeFile(tmp, JSON.stringify(parsed), 'utf8');
     await fsp.rename(tmp, file);
     return sendJSON(res, 200, { ok: true, count: parsed.length });
+  }
+
+  if (pathname === '/api/albums' && method === 'GET') {
+    const game = searchParams.get('game') || '';
+    if (!/^[a-f0-9]{64}$/.test(game)) return sendJSON(res, 400, { error: 'game 参数不合法' });
+    const dir = path.join(ALBUM_DIR, game);
+    const items = [];
+    try {
+      for (const name of await fsp.readdir(dir)) {
+        if (!name.endsWith('.json')) continue;
+        try {
+          const meta = JSON.parse(await fsp.readFile(path.join(dir, name), 'utf8'));
+          if (!meta.Hash || !/^[a-f0-9]{64}$/.test(meta.Hash)) continue;
+          if (await fsp.stat(path.join(dir, meta.Hash)).then((s) => s.isFile()).catch(() => false)) {
+            const thumb = path.join(ALBUM_DIR, 'thumbs', meta.Hash);
+            if (await fsp.stat(thumb).then((s) => s.isFile()).catch(() => false)) meta.Thumb = `/api/albums/thumbs/${meta.Hash}`;
+            items.push(meta);
+          }
+        } catch { /* 跳过损坏条目 */ }
+      }
+    } catch { /* 还没有相册 */ }
+    return sendJSON(res, 200, { items });
+  }
+
+  if (pathname === '/api/albums/upload' && method === 'POST') {
+    const game = searchParams.get('game') || '';
+    const hash = searchParams.get('hash') || '';
+    if (!/^[a-f0-9]{64}$/.test(game) || !/^[a-f0-9]{64}$/.test(hash)) return sendJSON(res, 400, { error: 'game/hash 不合法' });
+    const dir = path.join(ALBUM_DIR, game);
+    await fsp.mkdir(dir, { recursive: true });
+    const dest = path.join(dir, hash);
+    const size = await receiveToFile(req, dest, ALBUM_LIMIT);
+    const meta = {
+      Hash: hash,
+      Game: game,
+      Name: String(searchParams.get('name') || '').slice(0, 200) || 'media',
+      Size: size,
+      Mime: String(searchParams.get('mime') || 'application/octet-stream').slice(0, 100),
+      Date: Number(searchParams.get('date')) || Date.now(),
+    };
+    await fsp.writeFile(path.join(dir, hash + '.json'), JSON.stringify(meta));
+    return sendJSON(res, 200, { ok: true, item: meta });
+  }
+
+  if (pathname === '/api/albums/thumb' && method === 'POST') {
+    const hash = searchParams.get('hash') || '';
+    if (!/^[a-f0-9]{64}$/.test(hash)) return sendJSON(res, 400, { error: 'hash 不合法' });
+    const body = await readBody(req, 2 * 1024 * 1024);
+    const dir = path.join(ALBUM_DIR, 'thumbs');
+    await fsp.mkdir(dir, { recursive: true });
+    await fsp.writeFile(path.join(dir, hash), body);
+    return sendJSON(res, 200, { ok: true });
+  }
+
+  if (pathname.startsWith('/api/albums/thumbs/') && method === 'GET') {
+    const hash = pathname.slice('/api/albums/thumbs/'.length);
+    if (!/^[a-f0-9]{64}$/.test(hash)) return sendJSON(res, 400, { error: 'hash 不合法' });
+    try {
+      return await serveAlbumFile(req, res, path.join(ALBUM_DIR, 'thumbs', hash), 'image/jpeg');
+    } catch { return sendJSON(res, 404, { error: '缩略图不存在' }); }
+  }
+
+  const albumMatch = /^\/api\/albums\/([a-f0-9]{64})\/([a-f0-9]{64})$/.exec(pathname);
+  if (albumMatch) {
+    const [, game, hash] = albumMatch;
+    const dir = path.join(ALBUM_DIR, game);
+    if (method === 'GET' || method === 'HEAD') {
+      try {
+        let mime = 'application/octet-stream';
+        try { mime = JSON.parse(await fsp.readFile(path.join(dir, hash + '.json'), 'utf8')).Mime || mime; } catch { /* ignore */ }
+        return await serveAlbumFile(req, res, path.join(dir, hash), mime);
+      } catch { return sendJSON(res, 404, { error: '文件不存在' }); }
+    }
+    if (method === 'DELETE') {
+      await fsp.unlink(path.join(dir, hash)).catch(() => {});
+      await fsp.unlink(path.join(dir, hash + '.json')).catch(() => {});
+      await fsp.unlink(path.join(ALBUM_DIR, 'thumbs', hash)).catch(() => {});
+      return sendJSON(res, 200, { ok: true });
+    }
   }
 
   if (pathname === '/api/items' && method === 'GET') {
@@ -288,7 +435,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // 大文件上传超时放宽
-server.requestTimeout = 60 * 1000;
+server.requestTimeout = 10 * 60 * 1000;
 server.headersTimeout = 30 * 1000;
 
 server.listen(PORT, HOST, () => {

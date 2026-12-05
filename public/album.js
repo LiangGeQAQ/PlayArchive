@@ -161,7 +161,7 @@ export function showAlbum(host,game,t,onPreviewChange = () => {}) {
       if(!visible)return;
       const cover=node('button');cover.type='button';cover.className='post-cover';
       cover.setAttribute('aria-label',item.video?t('播放视频')+' · '+item.name:item.name);
-      const img=node('img');img.alt='';if(item.thumb){const u=URL.createObjectURL(item.thumb);img.src=u;disposeFile=()=>URL.revokeObjectURL(u)}
+      const img=node('img');img.alt='';if(item.thumb){const remote=typeof item.thumb==='string';const u=remote?item.thumb:URL.createObjectURL(item.thumb);img.src=u;if(!remote)disposeFile=()=>URL.revokeObjectURL(u)}
       cover.append(img);frame.append(cover);
       const current=()=>active && version===seq;
       async function original(){
@@ -212,7 +212,7 @@ export function showAlbum(host,game,t,onPreviewChange = () => {}) {
     let posterURL;
     if(item.video){
       media.preload='auto';
-      if(item.thumb){posterURL=URL.createObjectURL(item.thumb);media.poster=posterURL}
+      if(item.thumb){posterURL=typeof item.thumb==='string'?item.thumb:URL.createObjectURL(item.thumb);media.poster=posterURL}
       media.addEventListener('loadedmetadata',()=>{
         if(position>0)media.currentTime=Math.min(position,media.duration||position);
         if(play)media.play().catch(()=>{});
@@ -261,7 +261,7 @@ export function showAlbum(host,game,t,onPreviewChange = () => {}) {
     dialog.onclose=()=>{
       if(confirmation.open)confirmation.close();
       onPreviewChange(false);
-      media.removeAttribute('poster');if(posterURL)URL.revokeObjectURL(posterURL);
+      media.removeAttribute('poster');if(posterURL&&posterURL.startsWith('blob:'))URL.revokeObjectURL(posterURL);
       media.removeAttribute('src');if(item.video)media.load();URL.revokeObjectURL(url);result?.dispose?.();dialog.remove();preview=null;
     };
     preview=dialog;dialog.append(toolbar,stage,confirmation);document.body.append(dialog);dialog.showModal();onPreviewChange(true);close.focus({preventScroll:true});
@@ -272,7 +272,7 @@ export function showAlbum(host,game,t,onPreviewChange = () => {}) {
     if(hasSync()){
       await migrateAlbums();
       const reply=await albumCall({Op:'list',Game:await gameKey(game)});
-      items=await Promise.all((reply.Items||[]).map(async native=>({native,id:native.Hash,name:native.Name,date:native.Date,video:native.Mime.startsWith('video/'),thumb:await getOriginal('thumb:'+native.Hash)})));
+      items=await Promise.all((reply.Items||[]).map(async native=>({native,id:native.Hash,name:native.Name,date:native.Date,video:native.Mime.startsWith('video/'),thumb:(await getOriginal('thumb:'+native.Hash))||native.Thumb})));
     }else items=await transaction(['items'],'readonly',tx=>tx.objectStore('items').index('game').getAll(game));
     if(!active||seq!==revision)return;
     items.sort((a,b)=>b.date-a.date || (a.id<b.id?-1:a.id>b.id?1:0));
@@ -298,7 +298,7 @@ export function showAlbum(host,game,t,onPreviewChange = () => {}) {
         const thumb=await thumbnail(file,video).catch(()=>null),id=crypto.randomUUID();
         if(hasSync()){
           const stored=await importFile(game,file,file.name,file.lastModified||Date.now());
-          if(thumb)await cacheThumb(stored.Hash,thumb);continue;
+          if(thumb){await cacheThumb(stored.Hash,thumb);window.VaultSync?.thumb?.(stored.Hash,thumb)}continue;
         }
         await transaction(['items','originals'],'readwrite',tx=>{
           tx.objectStore('originals').put(file,id);

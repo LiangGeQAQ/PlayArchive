@@ -8,7 +8,7 @@ const messages={
   code:'请检查配对码。',refused:'配对码已过期或设备已取消配对。'
 };
 export function deviceSync({host,t,read,apply,blocked,titleFor}){
-  if(!hasSync()){host.hidden=true;return}
+  if(!hasSync()||window.VaultSync?.pairing===false){host.hidden=true;return}
   const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
   const button=(key,action)=>{const b=node('button',t(key));b.type='button';b.onclick=action;return b};
   const heading=node('h3',t('设备同步')),group=node('div'),auto=node('input');

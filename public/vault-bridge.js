@@ -149,6 +149,237 @@
     if (document.visibilityState === 'hidden') flush(true);
   });
 
+  /* ---------------- 相册跨设备同步 ---------------- */
+  const SYNC_DB = 'nsvault-sync';
+  const CHUNK = 256 * 1024;
+  const CACHE_LIMIT = 200 * 1024 * 1024;
+  let syncDbPromise = null;
+
+  function syncDb() {
+    if (!syncDbPromise) {
+      syncDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(SYNC_DB, 1);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'Hash' });
+          if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs');
+          if (!db.objectStoreNames.contains('thumbs')) db.createObjectStore('thumbs');
+          if (!db.objectStoreNames.contains('staging')) {
+            const store = db.createObjectStore('staging', { keyPath: 'key' });
+            store.createIndex('token', 'token');
+          }
+          if (!db.objectStoreNames.contains('queue')) db.createObjectStore('queue', { keyPath: 'id', autoIncrement: true });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+    return syncDbPromise;
+  }
+
+  async function idb(store, mode, work) {
+    const db = await syncDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(store, mode);
+      let result;
+      try { result = work(tx.objectStore(store)); } catch (err) { reject(err); return; }
+      tx.oncomplete = () => resolve(result && result.__request ? result.__request.result : result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+  const requestOf = (request) => ({ __request: request });
+
+  const hex = (buf) => Array.from(new Uint8Array(buf), (v) => v.toString(16).padStart(2, '0')).join('');
+  async function sha256(blob) {
+    return hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+  }
+  function base64Blob(data, type) {
+    const bin = atob(data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type });
+  }
+  const blobBase64 = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+  async function enqueue(op) {
+    await idb('queue', 'readwrite', (store) => store.add(op));
+  }
+
+  async function flushQueue() {
+    if (!navigator.onLine) return;
+    let entries;
+    try {
+      entries = await idb('queue', 'readonly', (store) => requestOf(store.getAll()));
+    } catch { return; }
+    for (const entry of entries) {
+      try {
+        if (entry.type === 'upload') {
+          const blob = await idb('blobs', 'readonly', (store) => requestOf(store.get(entry.hash)));
+          if (!blob) { await idb('queue', 'readwrite', (store) => store.delete(entry.id)); continue; }
+          const url = '/api/albums/upload?game=' + encodeURIComponent(entry.game) +
+            '&hash=' + encodeURIComponent(entry.hash) +
+            '&name=' + encodeURIComponent(entry.name || 'media') +
+            '&mime=' + encodeURIComponent(entry.mime || 'application/octet-stream') +
+            '&date=' + encodeURIComponent(entry.date || Date.now());
+          const res = await fetch(url, { method: 'POST', credentials: 'same-origin', body: blob });
+          if (!res.ok) throw new Error('upload ' + res.status);
+          await idb('items', 'readwrite', (store) => {
+            const req = store.get(entry.hash);
+            req.onsuccess = () => { const item = req.result; if (item) { item.Pending = false; store.put(item); } };
+          });
+          await idb('queue', 'readwrite', (store) => store.delete(entry.id));
+        } else if (entry.type === 'delete') {
+          const res = await fetch('/api/albums/' + entry.game + '/' + entry.hash, { method: 'DELETE', credentials: 'same-origin' });
+          if (!res.ok && res.status !== 404) throw new Error('delete ' + res.status);
+          await idb('queue', 'readwrite', (store) => store.delete(entry.id));
+        } else if (entry.type === 'thumb') {
+          const blob = await idb('thumbs', 'readonly', (store) => requestOf(store.get(entry.hash)));
+          if (blob) {
+            const res = await fetch('/api/albums/thumb?hash=' + entry.hash, { method: 'POST', credentials: 'same-origin', body: blob });
+            if (!res.ok) throw new Error('thumb ' + res.status);
+          }
+          await idb('queue', 'readwrite', (store) => store.delete(entry.id));
+        }
+      } catch { /* 保留队列，下次重试 */ }
+    }
+  }
+
+  async function markDeleted(hash) {
+    await idb('items', 'readwrite', (store) => {
+      const req = store.get(hash);
+      req.onsuccess = () => { const item = req.result; if (item) { item.Deleted = true; store.put(item); } else { store.put({ Hash: hash, Deleted: true }); } };
+    });
+  }
+
+  async function albumHandle(media) {
+    const op = media && media.Op;
+    if (op === 'stage') {
+      const blob = base64Blob(media.Data || '', 'application/octet-stream');
+      const entry = { key: media.Token + ':' + String(media.Offset).padStart(12, '0'), token: media.Token, offset: media.Offset, blob };
+      await idb('staging', 'readwrite', (store) => store.put(entry));
+      return { Offset: media.Offset + blob.size };
+    }
+    if (op === 'finish') {
+      const chunks = await idb('staging', 'readonly', (store) => requestOf(store.index('token').getAll(media.Token)));
+      chunks.sort((a, b) => a.offset - b.offset);
+      const blob = new Blob(chunks.map((c) => c.blob), { type: media.Item?.Mime || 'application/octet-stream' });
+      const hash = await sha256(blob);
+      const item = {
+        Hash: hash,
+        Game: media.Item?.Game || '',
+        Name: media.Item?.Name || 'media',
+        Size: blob.size,
+        Mime: media.Item?.Mime || 'application/octet-stream',
+        Date: media.Item?.Date || Date.now(),
+        Pending: true,
+      };
+      await idb('blobs', 'readwrite', (store) => store.put(blob, hash));
+      await idb('items', 'readwrite', (store) => store.put(item));
+      for (const chunk of chunks) await idb('staging', 'readwrite', (store) => store.delete(chunk.key));
+      await enqueue({ type: 'upload', hash, game: item.Game, name: item.Name, mime: item.Mime, date: item.Date });
+      flushQueue();
+      return { Item: item };
+    }
+    if (op === 'cancel') {
+      const chunks = await idb('staging', 'readonly', (store) => requestOf(store.index('token').getAll(media.Token)));
+      for (const chunk of chunks) await idb('staging', 'readwrite', (store) => store.delete(chunk.key));
+      return {};
+    }
+    if (op === 'read') {
+      const item = media.Item || {};
+      const hash = item.Hash;
+      const offset = media.Offset || 0;
+      const local = await idb('blobs', 'readonly', (store) => requestOf(store.get(hash)));
+      if (local) {
+        const end = Math.min(local.size, offset + CHUNK);
+        const data = await blobBase64(local.slice(offset, end));
+        return { Data: data, Offset: end };
+      }
+      const res = await fetch('/api/albums/' + item.Game + '/' + hash, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Range: 'bytes=' + offset + '-' + Math.min((item.Size || Infinity) - 1, offset + CHUNK - 1) },
+      });
+      if (!res.ok) throw new Error('read ' + res.status);
+      const buf = await res.arrayBuffer();
+      if (item.Size && item.Size <= CACHE_LIMIT) {
+        fetch('/api/albums/' + item.Game + '/' + hash, { credentials: 'same-origin' })
+          .then((r) => r.ok ? r.blob() : null)
+          .then((b) => b && b.size <= CACHE_LIMIT ? idb('blobs', 'readwrite', (store) => store.put(b, hash)) : null)
+          .catch(() => {});
+      }
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(new Blob([buf]));
+      });
+      return { Data: data, Offset: offset + buf.byteLength };
+    }
+    if (op === 'list') {
+      if (navigator.onLine) flushQueue();
+      const game = media.Game;
+      const local = (await idb('items', 'readonly', (store) => requestOf(store.getAll()))).filter((i) => i.Game === game && !i.Deleted);
+      const byHash = new Map(local.map((i) => [i.Hash, i]));
+      if (navigator.onLine) {
+        try {
+          const res = await fetch('/api/albums?game=' + encodeURIComponent(game), { credentials: 'same-origin', cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            for (const remote of data.items || []) {
+              const item = Object.assign({}, remote, { Pending: false });
+              byHash.set(item.Hash, item);
+              await idb('items', 'readwrite', (store) => store.put(item));
+            }
+          }
+        } catch { /* 离线时用本地缓存 */ }
+      }
+      const items = [...byHash.values()].filter((i) => !i.Deleted).map((i) => ({
+        Hash: i.Hash, Game: i.Game, Name: i.Name, Size: i.Size, Mime: i.Mime, Date: i.Date, Thumb: i.Thumb,
+      }));
+      items.sort((a, b) => b.Date - a.Date || (a.Hash < b.Hash ? -1 : 1));
+      return { Items: items };
+    }
+    if (op === 'remove') {
+      const item = media.Item || {};
+      await markDeleted(item.Hash);
+      await idb('blobs', 'readwrite', (store) => store.delete(item.Hash));
+      await idb('thumbs', 'readwrite', (store) => store.delete(item.Hash));
+      await enqueue({ type: 'delete', hash: item.Hash, game: item.Game });
+      flushQueue();
+      return {};
+    }
+    throw new Error('unsupported album op');
+  }
+
+  window.VaultSync = {
+    pairing: false,
+    thumb(hash, blob) {
+      if (!hash || !blob) return;
+      idb('thumbs', 'readwrite', (store) => store.put(blob, hash))
+        .then(() => enqueue({ type: 'thumb', hash }))
+        .then(() => flushQueue())
+        .catch(() => {});
+    },
+    request(raw) {
+      let command;
+      try { command = JSON.parse(raw); } catch { return; }
+      const finish = (payload) => window.vaultSyncReply && window.vaultSyncReply(JSON.stringify(payload));
+      if (!command || command.Op !== 'album') { finish({ error: 'unsupported' }); return; }
+      albumHandle(command.Media || {})
+        .then((media) => finish({ Media: media }))
+        .catch((err) => finish({ error: String(err && err.message || err) }));
+    },
+  };
+  window.addEventListener('online', () => flushQueue());
+  setInterval(() => { flushQueue().catch(() => {}); }, 60000);
+
   window.VaultLibrary = {
     version() { return '0.4.0-web'; },
     checkUpdate(auto) {
