@@ -370,6 +370,25 @@ async function handleApi(req, res, url) {
     }
   }
 
+  if (pathname === '/api/image-proxy' && method === 'GET') {
+    const raw = searchParams.get('url') || '';
+    let target;
+    try { target = new URL(raw); } catch { return sendJSON(res, 400, { error: 'url 不合法' }); }
+    if (!/^https?:$/.test(target.protocol) || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(target.hostname)) {
+      return sendJSON(res, 400, { error: '不允许的图片地址' });
+    }
+    try {
+      const upstream = await fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(12000) });
+      if (!upstream.ok) return sendJSON(res, 502, { error: '图片源返回 ' + upstream.status });
+      const type = upstream.headers.get('content-type') || '';
+      if (!/^image\//i.test(type)) return sendJSON(res, 415, { error: '不是图片' });
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.length > 15 * 1024 * 1024) return sendJSON(res, 413, { error: '图片过大' });
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=86400', ...securityHeaders() });
+      return res.end(buf);
+    } catch { return sendJSON(res, 502, { error: '图片源不可达' }); }
+  }
+
   if (pathname === '/api/cover-search' && method === 'GET') {
     try {
       const results = await searchCovers(searchParams.get('q'), searchParams.get('kind') === 'cart' ? 'cart' : 'box');
