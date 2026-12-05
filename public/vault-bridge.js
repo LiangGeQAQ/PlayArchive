@@ -344,6 +344,19 @@
         Hash: i.Hash, Game: i.Game, Name: i.Name, Size: i.Size, Mime: i.Mime, Date: i.Date, Thumb: i.Thumb,
       }));
       items.sort((a, b) => b.Date - a.Date || (a.Hash < b.Hash ? -1 : 1));
+      // 在线时预取相册媒体（≤50MB），保证之后离线也能打开。
+      if (navigator.onLine) {
+        for (const item of items) {
+          if (!item.Size || item.Size > 50 * 1024 * 1024) continue;
+          idb('blobs', 'readonly', (store) => requestOf(store.get(item.Hash))).then((cached) => {
+            if (cached) return;
+            fetch('/api/albums/' + item.Game + '/' + item.Hash, { credentials: 'same-origin' })
+              .then((r) => (r.ok ? r.blob() : null))
+              .then((blob) => { if (blob && blob.size <= 50 * 1024 * 1024) return idb('blobs', 'readwrite', (store) => store.put(blob, item.Hash)); })
+              .catch(() => {});
+          }).catch(() => {});
+        }
+      }
       return { Items: items };
     }
     if (op === 'remove') {
