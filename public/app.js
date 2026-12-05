@@ -434,7 +434,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=142';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=143';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -580,16 +580,14 @@ async function openDetail(c,push=true){
   viewer?.close();el('model').classList.remove('model-ready');el('flat').hidden=true;
   const pack=el('steamPack');pack.hidden=false;
   const cover=record?.cartImage||record?.boxImage||(record?.custom?.cover?'data:image/jpeg;base64,'+record.custom.cover:'');
-  const ar=Number(record?.coverAspect)||0;
-  let ratio=ar||2/3;
-  if(!ar&&cover){try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=cover});ratio=im.naturalWidth/im.naturalHeight}catch{}}
+  const ratio=336/496;
   const maxW=pack.clientWidth*.82,maxH=pack.clientHeight*.82;
   let cw=maxW,ch=cw/ratio;if(ch>maxH){ch=maxH;cw=ch*ratio}
   const depth=Math.max(10,Math.min(22,Math.round(Math.min(cw,ch)*.045)));
   const half=depth/2;
   let layers='';
   for(let i=0;i<9;i++){const z=half-(depth*i/8);layers+='<div class="steam-layer" style="transform:translateZ('+z.toFixed(2)+'px)"></div>'}
-  pack.innerHTML='<div class="steam-card" style="--half:'+half+'px">'+layers+'<div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'><div class="steam-shine"></div>'+(localStorage.getItem('vault-banner')!=='false'?'<div class="steam-banner"><span class="steam-banner-mark"></span><span>STEAM</span></div>':'')+'</div><div class="steam-face steam-back"><div class="steam-shine"></div><span class="steam-bigmark"></span><b>STEAM</b></div></div>';
+  pack.innerHTML='<div class="steam-card" style="--half:'+half+'px">'+layers+'<div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'><div class="steam-shine"></div>'+(localStorage.getItem('vault-banner')!=='false'?'<div class="steam-banner"><span class="steam-banner-mark"></span><span>STEAM</span></div>':'')+'<div class="steam-code">STEAM</div></div><div class="steam-face steam-back"><div class="steam-shine"></div><span class="steam-bigmark"></span><b>STEAM</b></div></div>';
   const card=pack.querySelector('.steam-card');
   card.style.width=Math.max(60,cw)+'px';card.style.height=Math.max(60,ch)+'px';
   let drag=null,rotX=0,rotY=0;
@@ -683,7 +681,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=142';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=143';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
