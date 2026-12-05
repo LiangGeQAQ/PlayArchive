@@ -164,6 +164,13 @@ dialog.choice-sheet{width:min(440px,94vw);max-width:100%;max-height:85dvh;border
 #detailMenu button {display:block;width:100%;min-height:44px;padding:0 14px;text-align:start;border-radius:8px}
 #detailMenu button:last-child {color:var(--error)}
 #detailMenu button:active {background:var(--raised)}
+#menuWrap {position:relative}
+#appMenu {position:absolute;inset-inline-end:0;top:100%;min-width:150px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px #0002;z-index:7}
+#appMenu button {display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:0 14px;text-align:start;border-radius:8px}
+#appMenu button:active {background:var(--raised)}
+#appMenu button[aria-pressed=true]::after {content:"✓";color:var(--active);font-weight:700}
+#sortBtn {display:flex;align-items:center;gap:5px}
+#sortBtn svg {width:15px;height:15px}
 #actions:empty {display:none}
 html:root #removeForm {width:min(340px,calc(100vw - 40px));padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
 #removeForm h3 {margin:0;font-size:1.15rem}
