@@ -1,6 +1,6 @@
 import {compareCopies} from './collection-sort.js';
 import {generationFilter} from './generation-filter.js';
-import {enterCustomCard,savedCustomReleases} from './custom-card.js';
+import {enterCustomCard,savedCustomReleases,customRelease} from './custom-card.js';
 import {showAlbum, closeAlbum, dismissAlbumLayer} from './album.js';
 import {ranked,searchEntry,searchRecordEntry} from './catalog-search.js';
 import {styleSelect,choose as showChoices,dismissChoices} from './choices.js';
@@ -418,7 +418,7 @@ function searchPage(){
 }
 function render(){
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=121';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=122';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -627,7 +627,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=121';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=122';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -939,12 +939,19 @@ bindCoverSearch('coverSearchCart','cartResults','cartImage','cart','moreCart');
 el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage','3 / 4')};
 el('cropCart').onclick=()=>{if(!el('cartImage').value.trim()){el('saveError').textContent='先上传或选择卡带图，再裁剪';el('cartFile').click();return}openCropEditor('cartImage','576 / 804')};
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
-window.addWishByTitle=(title)=>{
- const n=String(title||'').normalize('NFKC').toLowerCase().trim();
+window.addWishFromCalendar=(payload)=>{
+ const title=payload?.title||'';
+ const n=String(title).normalize('NFKC').toLowerCase().trim();
  const rel=releases.find(r=>[r.english,r.name,...Object.values(r.titles||{})].filter(Boolean).some(x=>String(x).normalize('NFKC').toLowerCase().trim()===n));
- if(!rel)return false;
- const region=rel.dates?.USA?'USA':Object.keys(rel.dates||{})[0]||'JPN';
- editRecord(makeCard(rel.id,region),true);return true;
+ if(rel){
+  const region=rel.dates?.USA?'USA':Object.keys(rel.dates||{})[0]||'JPN';
+  editRecord(makeCard(rel.id,region),true);return true;
+ }
+ const gen=Number(payload?.gen)===2?2:1;
+ const release=customRelease('custom-'+crypto.randomUUID(),gen,{name:title});
+ catalog.set(release.id,release);
+ editRecord(makeCard(release.id),true);
+ return true;
 };
 el('calendar').title=t('发售时间线');
 document.querySelectorAll('[data-close]').forEach(b=>{

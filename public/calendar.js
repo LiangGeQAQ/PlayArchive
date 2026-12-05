@@ -128,8 +128,8 @@ function drawDay() {
       wish.onclick = (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        const ok = window.parent && typeof window.parent.addWishByTitle === 'function' && window.parent.addWishByTitle(e.title);
-        wish.textContent = ok ? '已打开填写' : '未在资料库';
+        const ok = window.parent && typeof window.parent.addWishFromCalendar === 'function' && window.parent.addWishFromCalendar({title:e.title,gen:e.gen});
+        wish.textContent = ok ? '已打开填写' : '无法添加';
         if (ok) setTimeout(() => { wish.textContent = '+ 心愿单'; }, 1600);
       };
       item.append(wish);
