@@ -124,7 +124,10 @@ async function croppedCanvas(url,crop,w,h){
  const c=document.createElement('canvas');c.width=w;c.height=h;drawCropped(c.getContext('2d'),im,crop,0,0,w,h);return c;
 }
 async function cardTexture(card,spec,width){
- if(!card.cartImage)return paintFace(spec,false,width);
+ const rel=catalog.get(card.release);
+ const art=rel?faceArt(rel,card.region):null;
+ const hasFan=!!(spec.fan&&(art?.fan||rel?.fan));
+ if(!card.cartImage||hasFan)return paintFace(spec,false,width);
  const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=/^https?:/i.test(card.cartImage)?('/api/image-proxy?url='+encodeURIComponent(card.cartImage)):card.cartImage});
  const c=document.createElement('canvas');c.width=width;c.height=Math.round(width*992/672);const x=c.getContext('2d');x.scale(width/672,width*992/672/992);
  x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.restore();
@@ -513,7 +516,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=97';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=98';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
