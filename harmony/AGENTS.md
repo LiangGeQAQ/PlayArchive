@@ -69,7 +69,7 @@ notes, createdAt, updatedAt
 
 1. `hidden` 属性会被 `display:flex/grid` 覆盖 —— 网页端已用 `[hidden]{display:none!important}` 兜住。
 2. 改了 `public/` 的 CSS/JS 后，Service Worker 可能继续发旧缓存。调试先 DevTools → Application → 清 SW 和 Cache Storage，或把 `public/sw.js` 的 `CACHE` 版本号 +1。
-3. ArkWeb 里 `<input type="file">` 在部分版本唤不起系统相册 → 添加封面优先用图片 URL；要做原生选择器就得实现 `onShowFileSelector` + `photoAccessHelper`。
+3. ArkWeb 里 `<input type="file">` 在部分版本唤不起系统相册 → 已在 `pages/Index.ets` 用 `onShowFileSelector` + `photoAccessHelper` 原生接管（图片走系统图库，其他走文件管理器，见 `common/WebFilePicker.ets`）；网页端表单再遇到唤不起选图就查这条链路。
 4. Web 组件只在 `src` 变化或调用 `loadUrl` 时重新加载；不要用 `controller.refresh()` 代替首次加载（未 attach 会抛错）。
 5. `preferences.getSync` 返回 `ValueType`，取字符串要 `as string`；写入后必须 `flush()`。
 6. 明文 HTTP 报 `ERR_CLEARTEXT_NOT_PERMITTED`：先查 `network_config.json` 是否存在且被识别，再确认 `module.json5` 有 INTERNET 权限。
