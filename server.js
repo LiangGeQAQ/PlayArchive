@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 
 const store = require('./lib/store');
 const auth = require('./lib/auth');
@@ -16,6 +17,86 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const UPLOAD_DIR = path.join(store.DATA_DIR, 'uploads');
 const ALBUM_DIR = path.join(store.DATA_DIR, 'albums');
 let artSources = null;
+
+
+const STEAM_CACHE = path.join(store.DATA_DIR, 'steam-calendar.json');
+function steamFetch(url) {
+  const proxy = process.env.CV_PROXY || 'http://127.0.0.1:7890';
+  try {
+    return execFileSync('/usr/bin/curl', ['-sL', '-m', '30', '-x', proxy, url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8');
+  } catch {
+    try { return execFileSync('/usr/bin/curl', ['-sL', '-m', '30', url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8'); } catch { return ''; }
+  }
+}
+function parseSteamSearch(raw) {
+  const events = [];
+  try {
+    const payload = JSON.parse(raw);
+    const html = String(payload.results_html || '');
+    const re = /<a href="(https:\/\/store\.steampowered\.com\/app\/(\d+)[^"]*)"[^>]*data-ds-appid="(\d+)"[^>]*>([\s\S]*?)<\/a>/g;
+    let m;
+    while ((m = re.exec(html))) {
+      const body = m[4];
+      const title = (body.match(/class="title">([^<]+)/) || [])[1];
+      const rel = (body.match(/class="search_released[^"]*"[^>]*>\s*([^<]+)/) || [])[1];
+      const img = (body.match(/<img[^>]+src="([^"]+)"/) || [])[1];
+      if (!title || !rel) continue;
+      if (/\b(demo|soundtrack|artbook|season pass|founder|upgrade|dlc|expansion pass)\b/i.test(title)) continue;
+      const text = rel.replace(/&nbsp;/g, ' ').trim();
+      const dt = new Date(text);
+      if (Number.isNaN(dt.getTime())) continue;
+      const year = dt.getUTCFullYear();
+      const now = new Date().getUTCFullYear();
+      if (year < now - 2 || year > now + 6) continue;
+      events.push({
+        platform: 'steam', id: 'steam' + m[3], appid: m[3], title: title.trim(),
+        date: dt.toISOString().slice(0, 10),
+        cover: img ? img.replace(/^http:/, 'https:') : '',
+        url: 'https://store.steampowered.com/app/' + m[3] + '/',
+      });
+    }
+  } catch {}
+  return events;
+}
+function loadSteamEvents() {
+  try {
+    const cached = JSON.parse(fs.readFileSync(STEAM_CACHE, 'utf8'));
+    if (Date.now() - Number(cached.at || 0) < 12 * 60 * 60 * 1000 && Array.isArray(cached.events)) return cached.events;
+  } catch {}
+  const base = '&infinite=1&cc=us&l=english';
+  const urls = [
+    'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_DESC&snr=1_7_7_230_7&filter=released' + base,
+    'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_DESC&snr=1_7_7_230_7&filter=comingsoon' + base,
+  ];
+  const seen = new Set();
+  const events = [];
+  for (const url of urls) {
+    for (const e of parseSteamSearch(steamFetch(url))) {
+      if (seen.has(e.appid)) continue;
+      seen.add(e.appid);
+      events.push(e);
+    }
+  }
+  try { fs.writeFileSync(STEAM_CACHE, JSON.stringify({ at: Date.now(), events }, null, 2)); } catch {}
+  return events;
+}
+function nsCalendarEvents() {
+  const releases = JSON.parse(fs.readFileSync(path.join(__dirname, 'public/library/releases.json'), 'utf8'));
+  const out = [];
+  for (const r of releases) {
+    const date = r.first;
+    if (!date) continue;
+    let cover = '';
+    for (const reg of Object.values(r.regional || {})) { if (reg && reg.original) { cover = '/library/' + reg.original; break; } }
+    if (!cover && r.original) cover = '/library/' + r.original;
+    const title = r.english || r.name;
+    out.push({
+      platform: 'ns', id: 'ns' + r.id, gen: r.gen, title, date, cover,
+      url: 'https://www.nintendo.com/us/search/?q=' + encodeURIComponent(title),
+    });
+  }
+  return out;
+}
 
 const EXPENSE_FILE = path.join(store.DATA_DIR, 'expenses.json');
 function readExpenses() {
@@ -426,6 +507,16 @@ async function handleApi(req, res, url) {
     }
   }
 
+
+  if (pathname === '/api/calendar' && method === 'GET') {
+    try {
+      const events = [...nsCalendarEvents(), ...loadSteamEvents()];
+      events.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+      return sendJSON(res, 200, { events });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message || '日历数据加载失败' });
+    }
+  }
 
   if (pathname === '/api/expenses') {
     try {
