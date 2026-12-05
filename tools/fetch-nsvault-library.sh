@@ -26,6 +26,41 @@ for item in releases.json shell1.webp shell2.webp viewer.js art thumbs fan-art t
 done
 echo "完成：$APP_DIR/public/library（$(du -sh "$APP_DIR/public/library" | cut -f1)）"
 
+# 网页端修补 5：reflection 选项，仅陈列架开启倒影，详情页保持无倒影。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+s=s.replace('constructor(e,{animateReset:t=!1}={}){this.animateReset=t,','constructor(e,{animateReset:t=!1,reflection:r=!1}={}){this.animateReset=t,this.reflection=r,',1)
+a='this.yaw.add(i);let mn=Infinity;i.traverse(o=>{if(o.isMesh){let p=o.geometry.attributes.position;for(let k=0;k<p.count;k++){let y=p.getY(k);if(y<mn)mn=y}}});let rf=i.clone(!0);rf.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=!0;o.material.opacity=.16;o.material.depthWrite=!1}});rf.scale.y=-1;rf.position.y=2*mn;this.yaw.add(rf);this.render()'
+b='this.yaw.add(i);if(this.reflection){let mn=Infinity;i.traverse(o=>{if(o.isMesh){let p=o.geometry.attributes.position;for(let k=0;k<p.count;k++){let y=p.getY(k);if(y<mn)mn=y}}});let rf=i.clone(!0);rf.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=!0;o.material.opacity=.16;o.material.depthWrite=!1}});rf.scale.y=-1;rf.position.y=2*mn;this.yaw.add(rf)}this.render()'
+s=s.replace(a,b)
+open(p,'w').write(s)
+PYEOF
+
+
+# 网页端修补 4：给 3D 卡带生成几何镜像倒影（clone + scale.y=-1 + 半透明材质）。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+a='let st=i.getObjectByName("Sticker"),a=st.material.clone();st.material=a;a.map=this.texture,a.needsUpdate=!0,this.yaw.add(i),this.render()'
+b='let st=i.getObjectByName("Sticker"),a=st.material.clone();st.material=a;a.map=this.texture,a.needsUpdate=!0,this.yaw.add(i);let mn=Infinity;i.traverse(o=>{if(o.isMesh){let p=o.geometry.attributes.position;for(let k=0;k<p.count;k++){let y=p.getY(k);if(y<mn)mn=y}}});let rf=i.clone(!0);rf.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=!0;o.material.opacity=.16;o.material.depthWrite=!1}});rf.scale.y=-1;rf.position.y=2*mn;this.yaw.add(rf);this.render()'
+if a in s: open(p,'w').write(s.replace(a,b))
+PYEOF
+
+
+# 网页端修补 3：WebGL 渲染器开启 preserveDrawingBuffer，便于把画面复制到 2D 倒影 canvas。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+a='new Xa({alpha:!0,antialias:!0})'
+b='new Xa({alpha:!0,antialias:!0,preserveDrawingBuffer:!0})'
+if a in s: open(p,'w').write(s.replace(a,b))
+PYEOF
+
+
 # 网页端修补 2：gb() 缓存的是同一个 THREE 场景，多张卡同时渲染会互相 reparent。
 # 每次 show 返回 clone，并克隆 Sticker 材质，避免共用纹理。
 python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
