@@ -123,7 +123,7 @@ function row(c,grid,action,detailArrow=false){
  const entry=detailArrow?document.createElement('div'):b;
  if(detailArrow){entry.className='row shelf-row';entry.append(b)}
  entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
- const img=faceElement(faceSpec(c),!grid);
+ const img=faceElement({...faceSpec(c),banner:false},!grid);
  if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);art.append(img);b.append(art)}else b.append(img);
  const copy=document.createElement('span');copy.className='copy';
  const title=document.createElement('b');title.textContent=c.title;
@@ -463,7 +463,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=50';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=51';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -631,24 +631,28 @@ for(const [btn,file,input] of [['uploadBox','boxFile','boxImage'],['uploadCart',
  el(file).onchange=async()=>{const f=el(file).files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
   try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];el('saveError').textContent='已上传'}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
 }
-el('coverSearch').onclick=async()=>{
- const q=(el('saveGame').textContent||'').trim();const box=el('coverResults');
- if(!q){el('saveError').textContent='先选择游戏再搜索';return}
- box.hidden=false;box.textContent='正在搜索…';
- try{
-  const r=await fetch('/api/cover-search?q='+encodeURIComponent(q),{credentials:'same-origin'});
-  const d=await r.json();if(!r.ok)throw Error(d.error||'搜索失败');
-  box.replaceChildren();
-  if(!d.results.length){box.textContent='没有搜到候选图';return}
-  for(const x of d.results){
-   const b=document.createElement('button');b.type='button';b.className='cover-result';
-   const img=new Image();img.src=x.thumb||x.url;img.alt='';img.loading='lazy';
-   img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};
-   b.append(img);b.onclick=()=>{el('boxImage').value=x.url;box.hidden=true;el('saveError').textContent='已选择盒子图'};
-   box.append(b);
-  }
- }catch(e){box.textContent=String(e.message||e)}
-};
+function bindCoverSearch(btnId,resultsId,inputId,kind){
+ el(btnId).onclick=async()=>{
+  const q=(el('saveGame').textContent||'').trim();const box=el(resultsId);
+  if(!q){el('saveError').textContent='先选择游戏再搜索';return}
+  box.hidden=false;box.textContent='正在搜索…';
+  try{
+   const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind,{credentials:'same-origin'});
+   const d=await r.json();if(!r.ok)throw Error(d.error||'搜索失败');
+   box.replaceChildren();
+   if(!d.results.length){box.textContent='没有搜到候选图';return}
+   for(const x of d.results){
+    const b=document.createElement('button');b.type='button';b.className='cover-result';
+    const img=new Image();img.src=x.thumb||x.url;img.alt='';img.loading='lazy';
+    img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};
+    b.append(img);b.onclick=()=>{el(inputId).value=x.url;box.hidden=true;el('saveError').textContent='已选择图片'};
+    box.append(b);
+   }
+  }catch(e){box.textContent=String(e.message||e)}
+ };
+}
+bindCoverSearch('coverSearchBox','boxResults','boxImage','box');
+bindCoverSearch('coverSearchCart','cartResults','cartImage','cart');
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
 el('calendar').title=t('发售时间线');
 document.querySelectorAll('[data-close]').forEach(b=>{

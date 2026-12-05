@@ -372,7 +372,7 @@ async function handleApi(req, res, url) {
 
   if (pathname === '/api/cover-search' && method === 'GET') {
     try {
-      const results = await searchCovers(searchParams.get('q'));
+      const results = await searchCovers(searchParams.get('q'), searchParams.get('kind') === 'cart' ? 'cart' : 'box');
       return sendJSON(res, 200, { results });
     } catch (err) {
       return sendJSON(res, err.status || 502, { error: err.message || '图源不可用' });
