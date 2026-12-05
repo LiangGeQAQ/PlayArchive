@@ -113,7 +113,7 @@ const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,c
 async function cardTexture(card,spec,width){
  if(!card.cartImage)return paintFace(spec,false,width);
  const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=/^https?:/i.test(card.cartImage)?('/api/image-proxy?url='+encodeURIComponent(card.cartImage)):card.cartImage});
- const c=document.createElement('canvas');c.width=672;c.height=992;const x=c.getContext('2d');
+ const c=document.createElement('canvas');c.width=width;c.height=Math.round(width*992/672);const x=c.getContext('2d');x.scale(width/672,width*992/672/992);
  const sc=Math.max(576/im.width,804/im.height),dw=im.width*sc,dh=im.height*sc;
  x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.drawImage(im,336-dw/2,71+(804-dh)/2,dw,dh);x.restore();
  const release=catalog.get(card.release);
@@ -475,7 +475,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=58';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=59';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
