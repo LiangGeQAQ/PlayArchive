@@ -72,13 +72,18 @@ export async function paintFace({release,region,code,fan,crop,language,base=''},
  const ctx=canvas.getContext('2d');
  ctx.imageSmoothingQuality='high';
  ctx.scale(canvas.width/672,canvas.height/992);
+ const bh=(release.gen===1&&!release.custom)?804*.23:0;
  if(shell)ctx.drawImage(shell,0,0,672,992);
  if(!small && image && image.naturalWidth<=720)ctx.filter=coverDetailFilter();
- if(image && art.whole)ctx.drawImage(image,0,0,672,992);
+ if(image && art.whole){
+  if(bh){ctx.save();ctx.beginPath();ctx.roundRect(48,71,576,804,27);ctx.clip();ctx.beginPath();ctx.rect(48,71+bh,576,718-bh);ctx.clip();const dy=71+bh,dh=718-bh,sc=Math.max(576/image.width,dh/image.height),dw=image.width*sc,dh2=image.height*sc;ctx.drawImage(image,336-dw/2,dy+(dh-dh2)/2,dw,dh2);ctx.restore()}
+  else ctx.drawImage(image,0,0,672,992);
+ }
  if(image && !art.whole){
   ctx.save();ctx.beginPath();ctx.roundRect(48,71,576,804,27);ctx.clip();
   ctx.beginPath();ctx.rect(48,71,576,718);ctx.clip();
-  if(crop&&!parody&&art.bounds){
+  if(bh){const dy=71+bh,dh=718-bh,sc=Math.max(576/image.width,dh/image.height),dw=image.width*sc,dh2=image.height*sc;ctx.beginPath();ctx.rect(48,dy,576,dh);ctx.clip();ctx.drawImage(image,336-dw/2,dy+(dh-dh2)/2,dw,dh2)}
+  else if(crop&&!parody&&art.bounds){
    const [a,b]=art.bounds;
    const h=image.height*(b-a),scale=Math.max(576/image.width,718/h);
    ctx.drawImage(image,0,image.height*a,image.width,h,336-image.width*scale/2,430-h*scale/2,image.width*scale,h*scale);
@@ -93,7 +98,7 @@ export async function paintFace({release,region,code,fan,crop,language,base=''},
   writeCaption(ctx,language==='en'?name('ja'):release.english.toUpperCase(),23,y-8,500);
  }
  if(release.gen===1&&!release.custom){
-  const bh=804*.23,top=71;
+  const top=71;
   ctx.save();ctx.beginPath();ctx.roundRect(48,top,576,bh,[27,27,0,0]);ctx.clip();
   ctx.fillStyle='#e60012';ctx.fillRect(48,top,576,bh);
   let banner=null;try{banner=await load('/banner-switch.png?v=38')}catch(e){}

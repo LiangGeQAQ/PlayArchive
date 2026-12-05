@@ -123,7 +123,9 @@ function row(c,grid,action,detailArrow=false){
  const entry=detailArrow?document.createElement('div'):b;
  if(detailArrow){entry.className='row shelf-row';entry.append(b)}
  entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
- const img=faceElement(faceSpec(c),!grid);
+ let img;
+ if(!grid){img=document.createElement('img');img.className='thumb-cover';img.alt='';img.loading='lazy';img.src=c.boxImage||('/api/boxart?release='+encodeURIComponent(c.release));img.onerror=()=>{const f=faceElement(faceSpec(c),true);img.replaceWith(f)}}
+ else img=faceElement(faceSpec(c),false);
  if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);art.append(img);b.append(art)}else b.append(img);
  const copy=document.createElement('span');copy.className='copy';
  const title=document.createElement('b');title.textContent=c.title;
@@ -171,7 +173,7 @@ function ensureFaceViewer(face,card,angle){
  if(face.__card===card)return;
  face.__card=card;face.__ready=false;face.__angle=angle;
  const holder=face.__holder;
- if(face.__box){face.__box.classList.remove('loaded','failed');face.__box.src=card.boxImage||('/api/boxart?release='+encodeURIComponent(card.release))}
+
  loadViewer().then(async()=>{
   if(face.__card!==card)return;
   let texture;
@@ -225,9 +227,6 @@ function paintStack(position){
    else{
     face=document.createElement('span');face.className='face';
     const holder=document.createElement('span');holder.className='face3d';face.append(holder);
-    const box=document.createElement('img');box.className='boxart';box.alt='';box.loading='lazy';
-    box.addEventListener('load',()=>box.classList.add('loaded'));box.addEventListener('error',()=>box.classList.add('failed'));
-    face.append(box);face.__box=box;
     face.__holder=holder;stack.append(face);
    }
    face.dataset.index=i;
@@ -275,12 +274,11 @@ bindCardGloss(rail,e=>faces.get(hitShelfCard(e.clientX,e.clientY))?.querySelecto
 bindCardGloss(el('other'),e=>e.target.closest('.gridcard vault-face'),{touch:true});
 // 桌面端鼠标靠近时的轻微 3D 倾斜，和光栅动效叠加。
 let tiltFace=null;
-function resetTilt(){if(tiltFace){const f=tiltFace;f.style.setProperty('--tilt-x','0deg');f.style.setProperty('--tilt-y','0deg');f.style.setProperty('--depth-y','0px');f.classList.remove('previewing');setTimeout(()=>f.classList.remove('tilting'),150);tiltFace=null}}
+function resetTilt(){if(tiltFace){const f=tiltFace;f.style.setProperty('--tilt-x','0deg');f.style.setProperty('--tilt-y','0deg');f.style.setProperty('--depth-y','0px');setTimeout(()=>f.classList.remove('tilting'),150);tiltFace=null}}
 rail.addEventListener('pointermove',e=>{
  if(e.pointerType!=='mouse'||e.buttons||reducedMotion.matches){if(e.pointerType!=='mouse')resetTilt();return}
  const face=faces.get(hitShelfCard(e.clientX,e.clientY));
  if(!face){resetTilt();return}
- face.classList.add('previewing');
  if(tiltFace&&tiltFace!==face)resetTilt();
  const b=face.getBoundingClientRect();if(!b.width||!b.height)return;
  const nx=Math.max(-1,Math.min(1,(e.clientX-b.left)/b.width*2-1));
@@ -464,7 +462,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=41';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=42';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
