@@ -175,7 +175,22 @@ function ensureFaceViewer(face,card,angle){
   if(face.__card!==card)return;
   const texture=await paintFace(faceSpec(card),false,900);
   if(face.__card!==card)return;
-  if(!face.__viewer)face.__viewer=new AndroidViewer.Viewer(holder,{animateReset:true});
+  if(!face.__viewer){
+   face.__viewer=new AndroidViewer.Viewer(holder,{animateReset:true});
+   const mirror=document.createElement('canvas');mirror.className='mirror2d';face.append(mirror);
+   const original=face.__viewer.render.bind(face.__viewer);
+   face.__viewer.render=()=>{
+    original();
+    requestAnimationFrame(()=>{
+     const src=holder.querySelector('canvas');
+     if(!src||!mirror.isConnected)return;
+     if(mirror.width!==src.width||mirror.height!==src.height){mirror.width=src.width;mirror.height=src.height}
+     const ctx=mirror.getContext('2d');
+     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,mirror.width,mirror.height);
+     ctx.translate(0,mirror.height);ctx.scale(1,-1);ctx.drawImage(src,0,0);
+    });
+   };
+  }
   await face.__viewer.show(card,texture);
   if(face.__card!==card)return;
   face.__ready=true;
@@ -441,7 +456,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=27';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=28';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
