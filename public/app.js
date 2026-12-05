@@ -478,7 +478,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=63';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=64';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -648,10 +648,25 @@ for(const [btn,file,input] of [['uploadBox','boxFile','boxImage'],['uploadCart',
   try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];syncArtPreviews();el('saveError').textContent='已上传'}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
 }
 function artPreviewUrl(v){return /^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v}
-function syncArtPreviews(){
- for(const [inputId,imgId] of [['boxImage','boxPreview'],['cartImage','cartPreview']]){
-  const v=el(inputId).value.trim(),img=el(imgId);
-  if(v){img.src=artPreviewUrl(v);img.hidden=false}else{img.removeAttribute('src');img.hidden=true}
+function loadArtImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=url})}
+async function cartPreviewData(url){
+ try{
+  const im=await loadArtImage(artPreviewUrl(url));
+  const c=document.createElement('canvas');c.width=672;c.height=992;const x=c.getContext('2d');
+  const sc=Math.max(576/im.width,804/im.height),dw=im.width*sc,dh=im.height*sc;
+  x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.drawImage(im,336-dw/2,71+(804-dh)/2,dw,dh);x.restore();
+  const rel=catalog.get(el('edition').value);
+  await paintOverlay(x,rel,el('market').value,el('printed').value||'',localStorage.getItem('vault-banner')!=='false');
+  return c.toDataURL('image/jpeg',0.85);
+ }catch{return artPreviewUrl(url)}
+}
+async function syncArtPreviews(){
+ for(const [inputId,mediaId,origId,prevId,kind] of [['boxImage','boxMedia','boxOriginal','boxPreview','box'],['cartImage','cartMedia','cartOriginal','cartPreview','cart']]){
+  const v=el(inputId).value.trim(),media=el(mediaId);
+  if(!v){media.hidden=true;continue}
+  media.hidden=false;
+  el(origId).src=artPreviewUrl(v);
+  el(prevId).src=kind==='cart'?await cartPreviewData(v):artPreviewUrl(v);
  }
 }
 el('boxImage').addEventListener('input',syncArtPreviews);el('cartImage').addEventListener('input',syncArtPreviews);
