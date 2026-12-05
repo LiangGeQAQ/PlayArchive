@@ -4,7 +4,7 @@ import {enterCustomCard,savedCustomReleases} from './custom-card.js';
 import {showAlbum, closeAlbum, dismissAlbumLayer} from './album.js';
 import {ranked,searchEntry,searchRecordEntry} from './catalog-search.js';
 import {styleSelect,choose as showChoices,dismissChoices} from './choices.js';
-import {cardLabel,faceArt,paintFace,faceElement} from './card-face.js';
+import {cardLabel,faceArt,paintFace,faceElement,paintOverlay} from './card-face.js';
 import {bindCardGloss} from './card-gloss.js';
 import { editAddedTime, displayAddedTime, currencies, money, exportBackup, importBackup, mergeBackup, physicalEditionKey } from './library.js';
 import {language, defaultCurrency, t, gameTitle, localize} from './locale.js';
@@ -478,7 +478,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=61';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=62';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
