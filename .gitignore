@@ -1,7 +1,12 @@
 data/
 node_modules/
 npm-debug.log*
+*.log
 .DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
 # HarmonyOS 构建产物
 harmony/**/build/
 harmony/.hvigor/

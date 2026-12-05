@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const dns = require('node:dns').promises;
 const { execFileSync, execFile } = require('node:child_process');
 
 const store = require('./lib/store');
@@ -121,6 +122,16 @@ function readExpenses() {
   } catch { return []; }
 }
 function writeExpenses(list) {
+  try {
+    const old = fs.readFileSync(EXPENSE_FILE, 'utf8');
+    if (old.trim()) {
+      const backupDir = path.join(store.DATA_DIR, 'backups');
+      fs.mkdirSync(backupDir, { recursive: true });
+      fs.writeFileSync(path.join(backupDir, 'expenses-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json'), old);
+      const files = fs.readdirSync(backupDir).filter((f) => f.startsWith('expenses-')).sort();
+      while (files.length > 14) fs.unlinkSync(path.join(backupDir, files.shift()));
+    }
+  } catch { /* 首次写入没有旧文件 */ }
   const tmp = EXPENSE_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
   fs.renameSync(tmp, EXPENSE_FILE);
@@ -220,6 +231,51 @@ function securityHeaders(extra = {}) {
   };
 }
 
+const zlib = require('zlib');
+const TEXT_EXTS = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.txt'];
+const gzipCache = new Map();
+function gzipFile(filePath, key) {
+  let entry = gzipCache.get(key);
+  if (!entry) {
+    entry = new Promise((resolve, reject) => {
+      fsp.readFile(filePath).then((buf) => zlib.gzip(buf, { level: 6 }, (err, out) => (err ? reject(err) : resolve(out)))).catch(reject);
+    });
+    gzipCache.set(key, entry);
+    entry.catch(() => gzipCache.delete(key));
+    if (gzipCache.size > 32) gzipCache.delete(gzipCache.keys().next().value);
+  }
+  return entry;
+}
+
+function isPrivateIp(ip) {
+  const v = String(ip || '').toLowerCase().trim();
+  if (v.includes(':')) {
+    if (v === '::' || v === '::1') return true;
+    if (/^f[cd][0-9a-f]{2}:/.test(v)) return true;
+    if (/^fe[89ab][0-9a-f]:/.test(v)) return true;
+    const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(v);
+    return mapped ? isPrivateIp(mapped[1]) : false;
+  }
+  const p = v.split('.').map(Number);
+  if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  if (p[0] === 0 || p[0] === 10 || p[0] === 127) return true;
+  if (p[0] === 169 && p[1] === 254) return true;
+  if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
+  if (p[0] === 192 && p[1] === 168) return true;
+  if (p[0] === 192 && p[1] === 0 && p[2] === 2) return true;
+  if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return true;
+  if (p[0] >= 224) return true;
+  return false;
+}
+
+async function assertPublicHost(hostname) {
+  const host = String(hostname || '').replace(/^\[|\]$/g, '');
+  if (/^(localhost|.*\.local(?:host)?\.?|.*\.internal)$/i.test(host)) return false;
+  let records;
+  try { records = await dns.lookup(host, { all: true, verbatim: true }); } catch { return false; }
+  return records.length > 0 && records.every((r) => !isPrivateIp(r.address));
+}
+
 async function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
   if (rel === '/') rel = '/index.html';
@@ -230,10 +286,34 @@ async function serveStatic(req, res, pathname) {
     if (stat.isDirectory()) return sendJSON(res, 404, { error: '未找到' });
     const ext = path.extname(filePath).toLowerCase();
     const isShell = ['.html', '.webmanifest', '.js', '.css'].includes(ext) || filePath.endsWith('/sw.js');
+    const etag = `"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': isShell ? 'no-cache' : 'public, max-age=3600', ...securityHeaders() });
+      return res.end();
+    }
+    const contentType = MIME[ext] || 'application/octet-stream';
+    if (TEXT_EXTS.includes(ext) && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+      try {
+        const gz = await gzipFile(filePath, `${filePath}:${stat.mtimeMs}:${stat.size}`);
+        res.writeHead(200, {
+          'Content-Type': contentType,
+          'Content-Length': gz.length,
+          'Content-Encoding': 'gzip',
+          'Vary': 'Accept-Encoding',
+          'Cache-Control': isShell ? 'no-cache' : 'public, max-age=3600',
+          ETag: etag,
+          ...securityHeaders(),
+        });
+        if (req.method === 'HEAD') return res.end();
+        return res.end(gz);
+      } catch { /* 压缩失败退回原文 */ }
+    }
     res.writeHead(200, {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Content-Type': contentType,
       'Content-Length': stat.size,
       'Cache-Control': isShell ? 'no-cache' : 'public, max-age=3600',
+      ETag: etag,
+      Vary: 'Accept-Encoding',
       ...securityHeaders(),
     });
     if (req.method === 'HEAD') return res.end();
@@ -244,6 +324,7 @@ async function serveStatic(req, res, pathname) {
 }
 
 async function serveUpload(req, res, name) {
+  if (!auth.sessionFromReq(req)) return sendJSON(res, 401, { error: '请先登录' });
   const safe = path.basename(name);
   if (safe !== name) return sendJSON(res, 403, { error: '禁止访问' });
   const filePath = path.join(UPLOAD_DIR, safe);
@@ -510,7 +591,10 @@ async function handleApi(req, res, url) {
     if (method === 'GET' || method === 'HEAD') {
       try {
         let mime = 'application/octet-stream';
-        try { mime = JSON.parse(await fsp.readFile(path.join(dir, hash + '.json'), 'utf8')).Mime || mime; } catch { /* ignore */ }
+        try {
+          const stored = String(JSON.parse(await fsp.readFile(path.join(dir, hash + '.json'), 'utf8')).Mime || '');
+          if (/^image\/(jpeg|png|gif|webp|avif)$|^video\/(mp4|webm|quicktime)$/.test(stored)) mime = stored;
+        } catch { /* ignore */ }
         return await serveAlbumFile(req, res, path.join(dir, hash), mime);
       } catch { return sendJSON(res, 404, { error: '文件不存在' }); }
     }
@@ -526,11 +610,11 @@ async function handleApi(req, res, url) {
     const raw = searchParams.get('url') || '';
     let target;
     try { target = new URL(raw); } catch { return sendJSON(res, 400, { error: 'url 不合法' }); }
-    if (!/^https?:$/.test(target.protocol) || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(target.hostname)) {
-      return sendJSON(res, 400, { error: '不允许的图片地址' });
-    }
+    if (!/^https?:$/.test(target.protocol)) return sendJSON(res, 400, { error: '不允许的图片地址' });
+    if (!(await assertPublicHost(target.hostname))) return sendJSON(res, 400, { error: '不允许的图片地址' });
     try {
-      const upstream = await fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36', 'Accept': 'image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8', 'Referer': target.origin + '/' } });
+      const upstream = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36', 'Accept': 'image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8', 'Referer': target.origin + '/' } });
+      if (upstream.status >= 300 && upstream.status < 400) return sendJSON(res, 502, { error: '图片源重定向被拒绝' });
       if (!upstream.ok) return sendJSON(res, 502, { error: '图片源返回 ' + upstream.status });
       const type = (upstream.headers.get('content-type') || '').toLowerCase();
       const buf = Buffer.from(await upstream.arrayBuffer());

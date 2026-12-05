@@ -12,7 +12,7 @@ export function compareCopies(a, b, field, direction, collator) {
       if (a.paid && b.paid) {
         const [leftCurrency, leftPrice] = a.paid.split(' ');
         const [rightCurrency, rightPrice] = b.paid.split(' ');
-        if (leftCurrency !== rightCurrency) return leftCurrency < rightCurrency ? -1 : 1;
+        if (leftCurrency !== rightCurrency) return direction * (leftCurrency < rightCurrency ? -1 : 1);
         order = Number(leftPrice) - Number(rightPrice);
       }
       break;

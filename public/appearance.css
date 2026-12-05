@@ -203,3 +203,9 @@ html:root #removeForm #removeYes {background:#a42939;color:white}
 /* 陈列架悬停倾斜：给整个卡带（含外壳/倒影）加一点缓动，避免突变 */
 .face.tilting{transition:transform 90ms linear}
 @media (prefers-reduced-motion:reduce){.face.tilting{transition:none}}
+
+/* 触控与暗色修补：.section>* 的 min-width:0 会压窄弹窗 × 按钮，恢复 44px 触控 */
+.sheet .section>.icon{min-width:44px}
+html.dark .platform-list label{background:#304a3b;border-color:#415248;color:#e6efe7}
+html.dark .platform-filter.on{background:#304a3b;border-color:#415248}
+.brand{min-height:44px}
