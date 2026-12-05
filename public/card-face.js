@@ -95,7 +95,7 @@ export async function paintFace({release,region,code,fan,crop,language,base=''},
  if(release.gen===1&&!release.custom){
   const bh=804*.23,top=71;
   ctx.save();ctx.beginPath();ctx.roundRect(48,top,576,bh,[27,27,0,0]);ctx.clip();
-  ctx.fillStyle='#ff000a';ctx.fillRect(48,top,576,bh);
+  ctx.fillStyle='#e60012';ctx.fillRect(48,top,576,bh);
   let banner=null;try{banner=await load('/banner-switch.png?v=38')}catch(e){}
   if(banner){const maxH=bh*.72,s=Math.min(1,maxH/banner.naturalHeight),iw=banner.naturalWidth*s,ih=banner.naturalHeight*s;ctx.drawImage(banner,336-iw/2,top+(bh-ih)/2,iw,ih)}
   else{ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 40px system-ui,sans-serif';ctx.fillText('NINTENDO SWITCH',336,top+bh*.58)}
