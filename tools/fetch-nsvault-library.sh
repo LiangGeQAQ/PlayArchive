@@ -153,3 +153,13 @@ b='r.width=Math.round(560*t.width/672);r.height=Math.round(804*t.height/992);r.g
 s=s.replace(a,b)
 open(p,'w').write(s)
 PYEOF
+
+# 修补 12：卡面按整块标签填充，去掉边缘内缩/遮罩。
+python3 - "$APP_DIR/public/library/viewer.js" <<'PYEOF'
+import sys
+p=sys.argv[1]
+s=open(p).read()
+import re
+s=re.sub(r'r\.width=Math\.round\(\d+\*t\.width/672\);r\.height=Math\.round\(\d+\*t\.height/992\);r\.getContext\("2d"\)\.drawImage\(t,\d+\*t\.width/672,\d+\*t\.height/992,Math\.round\(\d+\*t\.width/672\),Math\.round\(\d+\*t\.height/992\),0,0,r\.width,r\.height\)(;\{const rc=r\.getContext\("2d"\);rc\.fillStyle="#0f1110";rc\.fillRect\(r\.width-2,0,2,r\.height\);rc\.fillRect\(0,0,2,r\.height\)\})?','r.width=Math.round(576*t.width/672);r.height=Math.round(804*t.height/992);r.getContext("2d").drawImage(t,48*t.width/672,71*t.height/992,r.width,r.height,0,0,r.width,r.height)',s)
+open(p,'w').write(s)
+PYEOF

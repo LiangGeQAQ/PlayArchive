@@ -76,13 +76,13 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
  if(shell)ctx.drawImage(shell,0,0,672,992);
  if(!small && image && image.naturalWidth<=720)ctx.filter=coverDetailFilter();
  if(image && art.whole){
-  if(bh){ctx.save();ctx.beginPath();ctx.roundRect(48,71,576,804,27);ctx.clip();ctx.beginPath();ctx.rect(48,71+bh,576,718-bh);ctx.clip();const dy=71+bh,dh=804-bh,sc=Math.max(576/image.width,dh/image.height),dw=image.width*sc,dh2=image.height*sc;ctx.drawImage(image,336-dw/2,dy+(dh-dh2)/2,dw,dh2);ctx.restore()}
+  if(bh){ctx.save();ctx.beginPath();ctx.roundRect(48,71,576,804,27);ctx.clip();ctx.beginPath();ctx.rect(48,71+bh,576,718-bh);ctx.clip();const dy=71,dh=804,sc=Math.max(576/image.width,dh/image.height),dw=image.width*sc,dh2=image.height*sc;ctx.drawImage(image,336-dw/2,dy+(dh-dh2)/2,dw,dh2);ctx.restore()}
   else ctx.drawImage(image,0,0,672,992);
  }
  if(image && !art.whole){
   ctx.save();ctx.beginPath();ctx.roundRect(48,71,576,804,27);ctx.clip();
   ctx.beginPath();ctx.rect(48,71,576,718);ctx.clip();
-  if(bh){const dy=71+bh,dh=804-bh,sc=Math.max(576/image.width,dh/image.height),dw=image.width*sc,dh2=image.height*sc;ctx.beginPath();ctx.rect(48,dy,576,dh);ctx.clip();ctx.drawImage(image,336-dw/2,dy+(dh-dh2)/2,dw,dh2)}
+  if(bh){const dy=71,dh=804,sc=Math.max(576/image.width,dh/image.height),dw=image.width*sc,dh2=image.height*sc;ctx.beginPath();ctx.rect(48,dy,576,dh);ctx.clip();ctx.drawImage(image,336-dw/2,dy+(dh-dh2)/2,dw,dh2)}
   else if(crop&&!parody&&art.bounds){
    const [a,b]=art.bounds;
    const h=image.height*(b-a),scale=Math.max(576/image.width,718/h);

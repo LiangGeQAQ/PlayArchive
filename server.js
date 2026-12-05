@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const store = require('./lib/store');
 const auth = require('./lib/auth');
 const { parseMultipart, boundaryOf } = require('./lib/multipart');
+const { searchCovers } = require('./lib/coverSearch');
 
 const PORT = Number(process.env.CV_PORT || 8787);
 const HOST = process.env.CV_HOST || '0.0.0.0';
@@ -366,6 +367,15 @@ async function handleApi(req, res, url) {
       await fsp.unlink(path.join(dir, hash + '.json')).catch(() => {});
       await fsp.unlink(path.join(ALBUM_DIR, 'thumbs', hash)).catch(() => {});
       return sendJSON(res, 200, { ok: true });
+    }
+  }
+
+  if (pathname === '/api/cover-search' && method === 'GET') {
+    try {
+      const results = await searchCovers(searchParams.get('q'));
+      return sendJSON(res, 200, { results });
+    } catch (err) {
+      return sendJSON(res, err.status || 502, { error: err.message || '图源不可用' });
     }
   }
 
