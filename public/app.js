@@ -282,7 +282,8 @@ rail.addEventListener('scroll',()=>{
 },{passive:true});
 function measureRail(){
  const w=rail.clientWidth,h=rail.clientHeight;if(!w||!h)return;
- faceWidth=Math.min(w*.44,h*.64,430);
+ const tall=h>w*1.3;
+ faceWidth=Math.min(w*(tall?.62:.44),h*(tall?.55:.64),430);
  visibleRadius=Math.max(2,1+(w/2/faceWidth+.4-.93)/.34);
  step=Math.max(1,Math.round(faceWidth*.82));
  stack.style.setProperty('--face',faceWidth+'px');rail.style.setProperty('--step',step+'px');
@@ -532,7 +533,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=103';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=104';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
