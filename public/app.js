@@ -112,6 +112,7 @@ let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
 const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false'});
 const cropDrafts={boxImage:null,cartImage:null};
+let linkDrafts=[],tagDrafts=[];
 const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
 function drawCropped(ctx,img,crop,x,y,w,h){
  const zoom=crop?.zoom||1,ox=crop?.ox||0,oy=crop?.oy||0;
@@ -151,7 +152,9 @@ function row(c,grid,action,detailArrow=false){
  if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);art.append(img);b.append(art)}else b.append(img);
  const copy=document.createElement('span');copy.className='copy';
  const title=document.createElement('b');title.textContent=c.title;
- const line=document.createElement('small');line.textContent=['NS'+c.generation,market(c),c.physicalEdition].filter(Boolean).join(' · ');
+ const lineParts=['NS'+c.generation,market(c),c.physicalEdition];
+ if(c.paid&&!c.wish){const [unit,n]=c.paid.split(' ');lineParts.push(Number.isFinite(Number(n))?unit+' '+Number(n).toLocaleString(language):c.paid)}
+ const line=document.createElement('small');line.textContent=lineParts.filter(Boolean).join(' · ');
  copy.append(title,line);b.append(copy);
  if(detailArrow){
   const detail=btn('end row-detail',icon('arrow'),()=>openDetail(c));
@@ -173,12 +176,14 @@ function scrollToCard(index, animate) {
 function choose(c){
  if(state.search||state.tab!=='shelf'){state.selected=c.id;openDetail(c);return}
  const index=shelfCards.indexOf(c);
- if(index<0)return;
- if(index!==shown)play('shelf-step');
- updateCaption(index);
- scrollToCard(index,false);
- paintStack(index);
- if(!wide)el('pages').scrollTo({top:0,behavior:'auto'});
+ if(index>=0){
+  if(index!==shown)play('shelf-step');
+  updateCaption(index);
+  scrollToCard(index,false);
+  paintStack(index);
+  if(!wide)el('pages').scrollTo({top:0,behavior:'auto'});
+ }
+ openDetail(c);
 }
 function updateCaption(index){
  const card=shelfCards[index];if(!card)return;
@@ -371,8 +376,9 @@ function render(){
  el('count').textContent=t('记录数')+' · '+pool().length;
  if(state.tab==='shelf'){
   const amounts=new Map();
-  for(const c of filtered()){if(c.paid){const [unit,n]=c.paid.split(' ');amounts.set(unit,(amounts.get(unit)||0)+Math.round(Number(n)*100))}}
-  el('count').textContent=[String(filtered().length),...Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language))].join(' · ');
+  for(const c of owned){if(c.paid){const [unit,n]=c.paid.split(' ');amounts.set(unit,(amounts.get(unit)||0)+Math.round(Number(n)*100))}}
+  const total=Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language)).join(' / ');
+  el('count').textContent=[t('已拥有')+' '+owned.length,...(total?[t('合计花费')+' '+total]:[]),...(wishes.length?[t('心愿单')+' '+wishes.length]:[])].join(' · ');
  }
  const isShelf=!state.search&&state.tab==='shelf';
  el('columns').hidden=!isShelf;el('other').hidden=isShelf;
@@ -424,6 +430,16 @@ async function openDetail(c,push=true){
  el('fields').replaceChildren(...rows.map(([key,value])=>{
   const pair=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
   dt.textContent=t(key);dd.textContent=value||'—';pair.append(dt,dd);return pair;
+ }));
+ const tags=[...new Set((c.tags||[]).filter(Boolean))];
+ el('detailTags').hidden=!tags.length;
+ el('detailTags').replaceChildren(...tags.map(tag=>{const s=document.createElement('span');s.textContent=tag;return s}));
+ const links=(c.links||[]).filter(l=>l&&l.url);
+ el('detailLinks').hidden=!links.length;
+ el('detailLinks').replaceChildren(...links.map(l=>{
+  const b=textButton(l.label||l.url,()=>VaultLibrary.openSource(l.url),'detail-link');
+  b.setAttribute('aria-label',t('打开链接')+' · '+(l.label||l.url));
+  return b;
  }));
  if((!record || c.wish)&&!currentRelease.custom){
   const sheets=['1FNyvbbU64Pb9lheg28gC_5fMalIYJ0aD763T7M1QqF0','1LEIJUOanvkKq9kv1fSOnD40GdE1Jt5LzSYsg8yAPmb8'];
@@ -513,7 +529,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=97';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=98';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -604,6 +620,36 @@ function updateCurrency(){
  el('amount').step=['JPY','KRW'].includes(el('currency').value)?'1':'0.01';
 }
 el('currency').onchange=updateCurrency;
+function drawLinks(){
+ const list=el('linkList');list.replaceChildren();
+ linkDrafts.forEach((l,i)=>{
+  const row=document.createElement('div');row.className='link-row';
+  const label=document.createElement('input');label.placeholder=t('名称（选填）');label.value=l.label;label.setAttribute('aria-label',t('链接名称'));
+  const url=document.createElement('input');url.placeholder='https://…';url.value=l.url;url.inputMode='url';url.setAttribute('aria-label',t('链接地址'));
+  label.oninput=()=>l.label=label.value;url.oninput=()=>l.url=url.value;
+  const del=document.createElement('button');del.type='button';del.className='action-chip';del.textContent='×';del.setAttribute('aria-label',t('移除链接'));
+  del.onclick=()=>{linkDrafts.splice(i,1);drawLinks()};
+  row.append(label,url,del);list.append(row);
+ });
+}
+function drawTags(){
+ const box=el('tagChips');box.replaceChildren();
+ tagDrafts.forEach((tag,i)=>{
+  const b=document.createElement('button');b.type='button';b.className='tag-chip';b.textContent=tag;
+  b.setAttribute('aria-label',t('移除标签')+' '+tag);
+  b.onclick=()=>{tagDrafts.splice(i,1);drawTags()};
+  box.append(b);
+ });
+}
+function addTag(){
+ const value=el('tagInput').value.trim();
+ if(!value)return;
+ if(!tagDrafts.includes(value)){tagDrafts.push(value);drawTags()}
+ el('tagInput').value='';
+}
+el('addLink').onclick=()=>{linkDrafts.push({label:'',url:''});drawLinks();el('linkList').lastElementChild?.querySelector('input')?.focus()};
+el('addTag').onclick=addTag;
+el('tagInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTag()}});
 function editRecord(c,wish){
  const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
  const readAddedAt=editAddedTime(el('addedAt'),!existing||converting?Date.now():existing.addedAt);
@@ -617,6 +663,9 @@ function editRecord(c,wish){
  el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.boxImage||'';el('cartImage').value=existing?.cartImage||'';cropDrafts.boxImage=existing?.boxCrop||null;cropDrafts.cartImage=existing?.cartCrop||null;syncArtPreviews();
  el('physicalEdition').value=existing?.physicalEdition||'';
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
+ linkDrafts=(existing?.links||[]).map(l=>({label:l.label||'',url:l.url||''}));
+ tagDrafts=[...(existing?.tags||[])];
+ drawLinks();drawTags();
  el('edition').replaceChildren(...editions.map(r=>new Option('NS'+r.gen,r.id)));el('edition').value=c.release;
  function pickRegion(){
   const edition=catalog.get(el('edition').value);
@@ -667,10 +716,18 @@ function editRecord(c,wish){
    el('saveError').textContent=t('请按卡面格式填写完整编号。');return;
   }
   try{entry[field]=money(el('amount').value,entry.currency)}catch(error){el('saveError').textContent=t(error.message);return}
-  if(!wish){
-   for(const key of ['acquired','source','note'])entry[key]=el(key).value.trim();
-   entry.addedAt=readAddedAt();
-  }
+   if(!wish){
+    for(const key of ['acquired','source','note'])entry[key]=el(key).value.trim();
+    entry.addedAt=readAddedAt();
+   }
+   const links=linkDrafts.map(l=>({label:l.label.trim(),url:l.url.trim()})).filter(l=>l.url);
+   for(const l of links){
+    if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(l.url))l.url='https://'+l.url;
+    try{new URL(l.url)}catch{el('saveError').textContent=t('链接格式不正确：')+l.url;return}
+   }
+   if(links.length)entry.links=links;else delete entry.links;
+   const tags=[...new Set(tagDrafts.map(s=>s.trim()).filter(Boolean))];
+   if(tags.length)entry.tags=tags;else delete entry.tags;
   if(!persist(existing?records.map(r=>r.id===existing.id?entry:r):[...records,entry]))return;
   resetShelfFaces();
   dlg.close();el('directory').close();
