@@ -513,7 +513,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=89';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=90';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -708,7 +708,7 @@ async function syncArtPreviews(){
 }
 async function openCropEditor(inputId,aspect){
  const url=el(inputId).value.trim();if(!url)return;
- const im=await loadArtImage(url);
+ let im;try{im=await loadArtImage(url)}catch{el('saveError').textContent='图片加载失败，换一张或检查链接';return}
  const crop={zoom:1,ox:0,oy:0,...(cropDrafts[inputId]||{})};
  const dlg=document.createElement('dialog');dlg.className='sheet crop-dialog';
  dlg.innerHTML='<div class="section"><h2>调整图片</h2><button type="button" class="icon" data-close>×</button></div><div class="crop-stage"><img alt=""><div class="crop-grid"></div><div class="crop-banner" hidden></div></div><label class="crop-zoom">缩放<input type="range" min="25" max="300" value="100"></label><div class="actions"><button type="button" class="action-chip" data-cancel>取消</button><button type="button" class="action-chip" data-ok>确定</button></div>';
