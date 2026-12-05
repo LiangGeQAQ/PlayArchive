@@ -465,7 +465,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=54';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=55';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -566,7 +566,7 @@ function editRecord(c,wish){
  el('saveTitle').textContent=t(existing?(converting?'转入收藏':'编辑'):(wish?'加入心愿单':'记录收藏'));
  el('saveGame').textContent=c.title;el('amountLabel').textContent=t(wish?'目标价':'入手价');
  el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
- el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.boxImage||'';el('cartImage').value=existing?.cartImage||'';
+ el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.boxImage||'';el('cartImage').value=existing?.cartImage||'';syncArtPreviews();
  el('physicalEdition').value=existing?.physicalEdition||'';
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  el('edition').replaceChildren(...editions.map(r=>new Option('NS'+r.gen,r.id)));el('edition').value=c.release;
@@ -631,8 +631,16 @@ function editRecord(c,wish){
 for(const [btn,file,input] of [['uploadBox','boxFile','boxImage'],['uploadCart','cartFile','cartImage']]){
  el(btn).onclick=()=>el(file).click();
  el(file).onchange=async()=>{const f=el(file).files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
-  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];el('saveError').textContent='已上传'}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
+  try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];syncArtPreviews();el('saveError').textContent='已上传'}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
 }
+function artPreviewUrl(v){return /^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v}
+function syncArtPreviews(){
+ for(const [inputId,imgId] of [['boxImage','boxPreview'],['cartImage','cartPreview']]){
+  const v=el(inputId).value.trim(),img=el(imgId);
+  if(v){img.src=artPreviewUrl(v);img.hidden=false}else{img.removeAttribute('src');img.hidden=true}
+ }
+}
+el('boxImage').addEventListener('input',syncArtPreviews);el('cartImage').addEventListener('input',syncArtPreviews);
 function bindCoverSearch(btnId,resultsId,inputId,kind){
  el(btnId).onclick=async()=>{
   const q=(el('saveGame').textContent||'').trim();const box=el(resultsId);
@@ -647,7 +655,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind){
     const b=document.createElement('button');b.type='button';b.className='cover-result';
     const img=new Image();img.src=x.thumb||x.url;img.alt='';img.loading='lazy';
     img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};
-    b.append(img);b.onclick=()=>{el(inputId).value=x.url;box.hidden=true;el('saveError').textContent='已选择图片'};
+    b.append(img);b.onclick=()=>{el(inputId).value=x.url;syncArtPreviews();box.hidden=true;el('saveError').textContent='已选择图片'};
     box.append(b);
    }
   }catch(e){box.textContent=String(e.message||e)}
