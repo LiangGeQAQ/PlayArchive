@@ -419,7 +419,7 @@ function searchPage(){
 }
 function render(){
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=128';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=129';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -628,7 +628,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=128';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=129';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -690,9 +690,9 @@ function detailActions(c){
  const saved=cardBy(c.id),actions=el('actions'),menu=el('detailMenu');
  closeDetailMenu();menu.replaceChildren();actions.replaceChildren();
  el('detailTools').hidden=!saved;
- const acquire=el('acquireWish');acquire.hidden=!saved?.wish;acquire.textContent=t('转入收藏');
+ const acquire=el('acquireWish');acquire.hidden=!saved?.wish;acquire.textContent='移到陈列架';
  acquire.onclick=saved?.wish?()=>editRecord(c,false):null;
- if(!saved)actions.append(textButton(t('添加到收藏'),()=>editRecord(c,false)));
+ if(!saved)actions.append(textButton('加入陈列架（已拥有）',()=>editRecord(c,false)));
  if(!saved)actions.append(textButton(t('加入心愿单'),()=>editRecord(c,true)));
  if(!saved)return;
  menu.append(textButton(t('编辑'),()=>{
@@ -763,7 +763,7 @@ function editRecord(c,wish){
  const editions=selectedRelease.custom?[selectedRelease]:games.get(selectedRelease.game).editions;
  const dlg=el('saveForm'),field=wish?'target':'paid';
  const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
- el('saveTitle').textContent=t(existing?(converting?'转入收藏':'编辑'):(wish?'加入心愿单':'记录收藏'));
+ el('saveTitle').textContent=existing?(converting?'移到陈列架':'编辑'):(wish?'加入心愿单':'记录到陈列架');
  el('saveGame').textContent=c.title;el('amountLabel').textContent=t(wish?'目标价':'入手价');
   el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
   const [msrpCurrency,msrpAmount]=(existing?.msrp||((existing?.currency||currency||defaultCurrency)+' ')).split(' ');
