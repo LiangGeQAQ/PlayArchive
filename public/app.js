@@ -193,13 +193,16 @@ const market=c=>t(regions[c.region]||'地区未记录');
 const pool=()=>state.tab==='shelf'?owned:state.tab==='wish'?wishes:cards;
 const filtered=()=>pool().filter(c=>!state.platforms.size||state.platforms.has(platformOf(c)));
 function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
+function steamCoverOf(c){return c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:'')}
+function steamThumb(c){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im)}return s}
+function cardFace(c,small){return platformOf(c)==='Steam'?steamThumb(c):faceElement({...faceSpec(c),banner:false},small)}
 function row(c,grid,action,detailArrow=false){
  const selected=c.id===state.selected;
  const b=btn(detailArrow?'row-select':grid?'gridcard':'row','',()=>action(c));
  const entry=detailArrow?document.createElement('div'):b;
  if(detailArrow){entry.className='row shelf-row';entry.append(b)}
  entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
- const img=faceElement({...faceSpec(c),banner:false},!grid);
+ const img=cardFace(c,!grid);
  if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);art.append(img);b.append(art)}else b.append(img);
  const copy=document.createElement('span');copy.className='copy';
  const title=document.createElement('b');title.textContent=c.title;
@@ -251,7 +254,11 @@ function ensureFaceViewer(face,card,angle){
  if(face.__card===card)return;
  face.__card=card;face.__ready=false;face.__angle=angle;
  const holder=face.__holder;
-
+ if(platformOf(card)==='Steam'){
+  face.__viewer?.close?.();face.__viewer=null;face.classList.add('steam-shelf');
+  holder.replaceChildren(steamThumb(card));face.__ready=true;return;
+ }
+ face.classList.remove('steam-shelf');
  loadViewer().then(async()=>{
   if(face.__card!==card)return;
   let texture;
@@ -261,6 +268,7 @@ function ensureFaceViewer(face,card,angle){
   }else texture=await paintFace(faceSpec(card),false,1344);
   if(face.__card!==card)return;
   if(!face.__viewer){
+   holder.replaceChildren();
    face.__viewer=new AndroidViewer.Viewer(holder,{animateReset:true});
    const mirror=document.createElement('canvas');mirror.className='mirror2d';face.append(mirror);
    const original=face.__viewer.render.bind(face.__viewer);
@@ -422,7 +430,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=137';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=138';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -670,7 +678,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=137';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=138';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
