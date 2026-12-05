@@ -32,7 +32,8 @@ import sys
 p=sys.argv[1]
 s=open(p).read()
 a='if(n.pointerType!=="mouse"&&!n.buttons)return;'
+b='if(n.pointerType==="mouse"&&!n.buttons)return;'
 if a in s:
-    open(p,'w').write(s.replace(a,''))
+    open(p,'w').write(s.replace(a,b))
 PYEOF
 
