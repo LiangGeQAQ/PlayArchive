@@ -109,6 +109,8 @@ syncLibrary();
 const names={shelf:'陈列架',wish:'心愿单',timeline:'发售时间线'};
 const state={tab:'shelf',gen:0,platforms:new Set((()=>{try{return JSON.parse(localStorage.getItem('vault-platforms')||'[]')}catch{return []}})()),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null};
 const platformOf=c=>c.platform||('NS'+c.generation);
+const PLATFORM_ICONS={NS1:'/icons/platform-ns1.png',NS2:'/icons/platform-ns2.png',PS5:'/icons/platform-playstation.svg',PS:'/icons/platform-playstation.svg',PLAYSTATION:'/icons/platform-playstation.svg',STEAM:'/icons/platform-steam.svg',EPIC:'/icons/platform-epicgames.svg',EPICGAMES:'/icons/platform-epicgames.svg',WEGAME:'/icons/platform-wegame.svg',TENCENT:'/icons/platform-wegame.svg',MIHOYO:'/icons/platform-mihoyo.svg'};
+const platformIcon=p=>PLATFORM_ICONS[String(p).toUpperCase()]||'';
 const savePlatforms=()=>localStorage.setItem('vault-platforms',JSON.stringify([...state.platforms]));
 let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
@@ -413,7 +415,7 @@ function openPlatformPicker(){
  const dlg=document.createElement('dialog');dlg.className='sheet platform-dialog';
  dlg.innerHTML='<div class="section"><h2>平台类型</h2><button type="button" class="icon" data-close>×</button></div><div class="platform-list"></div><div class="actions"><button type="button" class="action-chip" data-clear>清除</button><button type="button" class="action-chip" data-ok>确定</button></div>';
  const box=dlg.querySelector('.platform-list');
- for(const p of list){const l=document.createElement('label');const cb=document.createElement('input');cb.type='checkbox';cb.value=p;cb.checked=state.platforms.has(p);l.append(cb,document.createTextNode(p));box.append(l)}
+ for(const p of list){const l=document.createElement('label');const cb=document.createElement('input');cb.type='checkbox';cb.value=p;cb.checked=state.platforms.has(p);l.append(cb);const src=platformIcon(p);if(src){const ic=document.createElement('span');ic.className='platform-icon';ic.style.setProperty('--src','url('+src+')');l.append(ic)}l.append(document.createTextNode(p));box.append(l)}
  document.body.append(dlg);dlg.showModal();
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();
  dlg.querySelector('[data-clear]').onclick=()=>{for(const cb of box.querySelectorAll('input'))cb.checked=false};
@@ -548,7 +550,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=105';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=107';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
