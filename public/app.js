@@ -419,8 +419,9 @@ function searchPage(){
  el('query').setAttribute('aria-label',t('搜索卡带'));el('query').placeholder=t('搜索游戏、别名或卡号');el('query').value=state.query;el('query').oninput=e=>{state.query=e.target.value;showSearchResults()};el('exitSearch').onclick=()=>history.back();showSearchResults()
 }
 function render(){
+ if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=129';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=130';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -430,7 +431,7 @@ function render(){
  el('columns').hidden=!isShelf;el('other').hidden=isShelf;
  if(state.search){searchPage();return}
  if(cal)return
- if(state.tab==='wish'){el('other').innerHTML='<div class="wish-rows"></div>';pageRows(el('other').firstChild,wishes,c=>row(c,false,choose,true));if(!wishes.length){el('other').innerHTML='<div class="empty-state"><p>'+t('点击＋添加卡带')+'</p><button type="button" class="action-chip" id="emptyAdd">+ '+t('添加卡带')+'</button></div>';el('emptyAdd').onclick=()=>el('add').click()}return}
+ if(state.tab==='wish'){el('other').classList.add('wish-open');el('other').innerHTML='<div class="cardgrid wish-grid"></div>';pageRows(el('other').firstChild,wishes,c=>row(c,true,choose));if(!wishes.length){el('other').innerHTML='<div class="empty-state"><p>'+t('点击＋添加卡带')+'</p><button type="button" class="action-chip" id="emptyAdd">+ '+t('添加卡带')+'</button></div>';el('emptyAdd').onclick=()=>el('add').click()}return}
  if(state.tab==='expenses'){renderExpenses();return}
  const items=filtered(),c=items.find(c=>c.id===state.selected)||items[0];
  if(!owned.length){el('columns').hidden=true;el('other').hidden=false;el('other').textContent=t('点击＋添加卡带');return}
@@ -505,12 +506,13 @@ async function openDetail(c,push=true){
  if(push)history.pushState({screen:'detail'},'','#card-'+c.id);
  el('app').inert=true;el('detail').hidden=false;el('detail').scrollTop=0;el('fields').parentElement.scrollTop=0;el('close').focus();
  el('detailTitle').textContent=c.title;el('english').textContent=c.english===c.title?'':c.english;
- el('detailGen').textContent='Nintendo Switch'+(c.generation===2?' 2':'')+' · '+market(c);
+ const isSteam=(c.platform||'').toLowerCase()==='steam';
+ el('detailGen').textContent=isSteam?'Steam · PC':'Nintendo Switch'+(c.generation===2?' 2':'')+' · '+market(c);
  const variants=catalog.get(c.release).variants,marketVariants=variants[dataMarket(c.region)]||[];
  const possibilities=new Set((marketVariants.length?marketVariants:Object.values(variants).flat()).map(item=>item.format));
  const format=catalog.get(c.release).custom?'original':marketVariants.find(v=>v.code===c.code)?.format||(possibilities.size===1?[...possibilities][0]:'varies');
  const kind={original:'实体游戏卡',switch2:'实体游戏卡',enhanced:'实体游戏卡（含二代升级内容）',gameKey:'游戏钥匙卡',varies:'卡带类型因发行版而异'};
- const rows=[['卡面编号',c.code],['卡带类型',t(kind[format])],['发售日期',c.date]];
+ let rows=isSteam?[['平台','Steam'],['发售日期',c.date]]:[['卡面编号',c.code],['卡带类型',t(kind[format])],['发售日期',c.date]];
  const currentRelease=catalog.get(c.release),packaging=currentRelease.regional[dataMarket(c.region)]?.package;
  if(packaging)rows.push(['地区包装',t(packaging)]);
  const record=cardBy(c.id);
@@ -560,6 +562,16 @@ async function openDetail(c,push=true){
  el('gameAlbum').hidden=!!c.wish;
  if(c.wish)closeAlbum(el('gameAlbum'));else showAlbum(el('gameAlbum'),currentRelease.game,t);
  detailActions(c);
+ if(isSteam){
+  viewer?.close();el('model').classList.remove('model-ready');el('flat').hidden=true;
+  const pack=el('steamPack');pack.hidden=false;
+  const cover=record?.cartImage||record?.boxImage||(record?.custom?.cover?'data:image/jpeg;base64,'+record.custom.cover:'');
+  pack.innerHTML='<div class="steam-pack"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'><div class="steam-fade"></div><div class="steam-shine"></div><div class="steam-meta"><span class="steam-mark"></span><span class="steam-name"></span></div></div>';
+  pack.querySelector('.steam-name').textContent=c.title;
+  el('hint').textContent='Steam 游戏 · 官方商店';
+  return;
+ }
+ el('steamPack').hidden=true;el('flat').hidden=false;
  const stage=el('model'), poster=el('flat'), spec=faceSpec(c);
  viewer?.close();
  stage.classList.remove('model-ready');
@@ -640,7 +652,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=129';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=130';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
