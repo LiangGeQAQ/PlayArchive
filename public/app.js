@@ -122,7 +122,7 @@ let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
 const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false'});
 const cropDrafts={boxImage:null,cartImage:null};
-let coverAspectDraft=null,editingSteam=false;
+let coverAspectDraft=null,editingSteam=false,editingPlatform='NS';
 let linkDrafts=[],tagDrafts=[];
 let ratesCache=null;
 try{ratesCache=JSON.parse(localStorage.getItem('vault-rates'))}catch{ratesCache=null}
@@ -435,7 +435,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=152';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=153';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -590,8 +590,8 @@ async function openDetail(c,push=true){
   viewer?.close();el('model').classList.remove('model-ready');el('flat').hidden=true;
   const pack=el('steamPack');pack.hidden=false;
   const cover=record?.cartImage||record?.boxImage||(record?.custom?.cover?'data:image/jpeg;base64,'+record.custom.cover:'');
-  const ratio=336/496;
-  const maxW=pack.clientWidth*.70,maxH=pack.clientHeight*.70;
+  const ratio=3/4;
+  const maxW=pack.clientWidth*.85,maxH=pack.clientHeight*.70;
   let cw=maxW,ch=cw/ratio;if(ch>maxH){ch=maxH;cw=ch*ratio}
   const depth=Math.max(18,Math.min(32,Math.round(Math.min(cw,ch)*.06)));
   const half=depth/2;
@@ -691,7 +691,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=152';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=153';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -821,7 +821,7 @@ function editRecord(c,wish){
  const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
  const readAddedAt=editAddedTime(el('addedAt'),!existing||converting?Date.now():existing.addedAt);
  const selectedRelease=catalog.get(c.release);
- editingSteam=(c.platform||selectedRelease.platform)==='Steam';coverAspectDraft=existing?.coverAspect||null;
+ editingSteam=(c.platform||selectedRelease.platform)==='Steam';editingPlatform=c.platform||selectedRelease.platform||'NS';coverAspectDraft=existing?.coverAspect||null;
  const editions=selectedRelease.custom?[selectedRelease]:games.get(selectedRelease.game).editions;
  const dlg=el('saveForm'),field=wish?'target':'paid';
  const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
@@ -989,7 +989,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
   box.hidden=false;if(reset)box.textContent='正在搜索…';
   try{
    const filter=el('coverFilter').value||'loose';
-   const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind+'&page='+page+'&filter='+filter+'&release='+encodeURIComponent(el('edition').value||''),{credentials:'same-origin'});
+   const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind+'&page='+page+'&filter='+filter+'&release='+encodeURIComponent(el('edition').value||'')+'&platform='+(editingPlatform==='Steam'?'steam':editingPlatform==='Epic'?'epic':'ns'),{credentials:'same-origin'});
    const d=await r.json();if(!r.ok)throw Error(d.error||'搜索失败');
    if(reset)box.replaceChildren();
    more.hidden=!d.results.length;

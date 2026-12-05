@@ -557,7 +557,7 @@ async function handleApi(req, res, url) {
         const hit = rels.find((r) => r.id === relId);
         if (hit) alt = hit.english || '';
       } catch {}
-      const results = await searchCovers(q, searchParams.get('kind') === 'cart' ? 'cart' : 'box', Math.max(0, Number(searchParams.get('page')) || 0), ['strict','loose','off'].includes(searchParams.get('filter')) ? searchParams.get('filter') : 'loose', alt);
+      const results = await searchCovers(q, searchParams.get('kind') === 'cart' ? 'cart' : 'box', Math.max(0, Number(searchParams.get('page')) || 0), ['strict','loose','off'].includes(searchParams.get('filter')) ? searchParams.get('filter') : 'loose', alt, String(searchParams.get('platform')||'ns').toLowerCase());
       return sendJSON(res, 200, { results });
     } catch (err) {
       return sendJSON(res, err.status || 502, { error: err.message || '图源不可用' });
