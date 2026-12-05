@@ -43,6 +43,7 @@ export function exportBackup(records) {
     if(entry.physicalEdition?.trim())base.physicalEdition=entry.physicalEdition.trim();
     if(entry.links?.length)base.links=entry.links;
     if(entry.tags?.length)base.tags=entry.tags;
+    if(entry.msrp)base.msrpPrice=amount(entry.msrp);
     if(entry.wish){
       const target=amount(entry.target,entry.currency||'CNY');
       wishes.push({...base,currency:target.currency,targetCents:entry.target?target.cents:null});
@@ -94,6 +95,10 @@ export function importBackup(doc,catalog){
         return s.trim();
       }).filter(Boolean))];
       if(tags.length)record.tags=tags;
+    }
+    if(value.msrpPrice!=null){
+      check(value.msrpPrice&&typeof value.msrpPrice==='object');
+      record.msrp=readMoney(value.msrpPrice.cents,value.msrpPrice.currency);
     }
     if(wish){
       if(value.printedCode){check(typeof value.printedCode==='string');record.printedCode=value.printedCode}
