@@ -80,6 +80,7 @@ notes, createdAt, updatedAt
 - `POST /api/upload`（multipart，字段 `file`）→ `{ urls: string[] }`
 - `GET /api/export`、`POST /api/import`（整库覆盖）
 - `GET /api/health` → `{ ok, auth, time }`；`GET /api/session` → `{ authRequired, signedIn }`
+- `POST /api/password` `{ password }` → 修改密码（需已登录；存 `data/password.hash` scrypt 哈希，优先于 `CV_PASSWORD`，设完即生效）
 
 错误统一 `{ error: "中文说明" }`，401 表示需要登录，429 表示登录尝试过多。
 

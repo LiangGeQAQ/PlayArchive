@@ -26,7 +26,8 @@ const glyphs = {
   date:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18m-14 4h2m4 0h2"/>',
   wallet:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14h2"/>',
   sort:'<path d="M7 20V7M4 10l3-3 3 3M17 4v13M14 14l3 3 3-3"/>',
-  view:'<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>'
+  view:'<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
 };
 function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+glyphs[k]+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
@@ -1435,6 +1436,24 @@ function notice(text,accept){
 window.backupNotice=msg=>notice(t(msg));
 el('exportBtn').onclick=()=>{try{VaultLibrary.exportFile(JSON.stringify(exportBackup(records),null,2))}catch(e){backupNotice(e.message)}};
 el('importBtn').onclick=()=>VaultLibrary.importFile();
+const passwordBtn=el('passwordBtn');
+if(passwordBtn){
+ passwordBtn.hidden=!VaultLibrary.online();
+ passwordBtn.onclick=()=>{el('passwordError').textContent='';el('newPassword').value='';el('newPassword2').value='';el('passwordDialog').showModal();el('newPassword').focus()};
+ el('savePassword').onclick=async()=>{
+  const p=el('newPassword').value;
+  if(!p){el('passwordError').textContent=t('请输入新密码');return}
+  if(p!==el('newPassword2').value){el('passwordError').textContent=t('两次输入不一致');return}
+  el('savePassword').disabled=true;
+  try{
+   const r=await fetch('/api/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p}),credentials:'same-origin'});
+   const d=await r.json().catch(()=>({}));
+   if(!r.ok)throw Error(d.error||t('保存失败，请稍后重试'));
+   el('passwordDialog').close();notice(t('密码已更新'));
+  }catch(e){el('passwordError').textContent=String(e.message||e)}
+  finally{el('savePassword').disabled=false}
+ };
+}
 window.receiveBackup=text=>{
  try{
   const merged=mergeBackup(records,importBackup(JSON.parse(text),catalog));
@@ -1449,7 +1468,7 @@ window.vaultBack=()=>{
  if(dismissChoices())return true;
  if(el('notice').open){el('notice').close();return true}
  if(el('options').open&&!el('languagePage').hidden){backToPreferences();return true}
- for(const id of ['updatePrompt','removeForm','fanPreview','saveForm','directory','ordering','options'])if(el(id).open){el(id).close();return true}
+  for(const id of ['updatePrompt','removeForm','fanPreview','saveForm','directory','ordering','options','passwordDialog'])if(el(id).open){el(id).close();return true}
  if(state.detail||state.search){history.back();return true}
  if(state.tab==='timeline'&&el('calendar').contentWindow.calendarBack?.())return true;
  if(state.tab!=='shelf'){state.tab='shelf';render();return true}return false;

@@ -477,7 +477,7 @@
   setInterval(() => { flushQueue().catch(() => {}); }, 60000);
 
   window.VaultLibrary = {
-    version() { return '0.4.0-web.271'; },
+    version() { return '0.4.0-web.272'; },
     checkUpdate(auto) {
       if (typeof window.updateStatus === 'function') {
         setTimeout(() => window.updateStatus(JSON.stringify({ state: 'current' })), auto ? 600 : 300);
