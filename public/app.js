@@ -237,7 +237,7 @@ function makeSteamCard(c,depth=24,banner=localStorage.getItem('vault-banner')!==
 }
 function steamThumb(c,banner=false,threeD=false){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);if(src)s.style.setProperty('--cover','url("'+src.replace(/"/g,'%22')+'")');
  if(threeD){s.classList.add('steam-3d');s.append(makeSteamCard(c,24,banner));if(src){const r=document.createElement('img');r.className='steam-reflection';r.src=src;r.alt='';s.append(r)}return s}
- if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im);const gl=document.createElement('span');gl.className='steam-gloss';s.append(gl)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
+ if(src){const im=document.createElement('img');im.src=src;im.alt='';const mark=()=>{try{s.classList.toggle('wide-cover',im.naturalWidth>0&&im.naturalWidth/im.naturalHeight<1)}catch{}};im.onload=mark;if(im.complete)mark();s.append(im);const gl=document.createElement('span');gl.className='steam-gloss';s.append(gl)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
 function cardFace(c,small){return platformOf(c)==='Steam'?steamThumb(c,false):faceElement({...faceSpec(c),banner:false},small)}
 function isReleased(c){
  const n=new Date(),today=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
@@ -500,7 +500,7 @@ function wishPrice(c){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=263';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=264';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -864,7 +864,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=263';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=264';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1071,6 +1071,7 @@ function editRecord(c,wish){
  dlg.showModal();dlg.scrollTop=0;
  dlg.querySelector('form').onsubmit=e=>{
   e.preventDefault();
+  try{
   const release=el('edition').value,region=el('market').value;
   let physicalEdition=el('physicalEdition').value.trim();if(!physicalEdition&&editingSteam)physicalEdition='数字版';
   if(wish&&records.some(r=>r.id!==existing?.id&&r.wish&&r.release===release&&(r.region||'')===region&&physicalEditionKey(r.physicalEdition)===physicalEditionKey(physicalEdition))){
@@ -1109,6 +1110,7 @@ function editRecord(c,wish){
   state.selected=entry.id;state.gen=0;
   if(state.detail){openDetail(cardBy(entry.id),false);return}
   state.tab=wish?'wish':'shelf';render();el('pages').scrollTop=0;
+  }catch(err){el('saveError').textContent=String(err&&err.message||err);console.error('save',err)}
  };
 }
 for(const [btn,file,input] of [['uploadBox','boxFile','boxImage']]){
