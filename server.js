@@ -649,6 +649,24 @@ async function handleApi(req, res, url) {
   }
 
 
+  if (pathname === '/api/steam-appdetails' && method === 'GET') {
+    const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
+    if (!appid) return sendJSON(res, 400, { error: '缺少 appid' });
+    try {
+      const raw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + appid + '&l=english&cc=us');
+      const j = JSON.parse(raw);
+      const data = j && j[appid] && j[appid].data;
+      const txt = String(data && data.release_date && data.release_date.date || '');
+      const months = { Jan:'01', Feb:'02', Mar:'03', Apr:'04', May:'05', Jun:'06', Jul:'07', Aug:'08', Sep:'09', Oct:'10', Nov:'11', Dec:'12' };
+      let m = /^(\d{1,2}) ([A-Za-z]{3}),? (\d{4})$/.exec(txt);
+      let releaseDate = m ? m[3] + '-' + (months[m[2]] || '01') + '-' + String(m[1]).padStart(2, '0') : '';
+      if (!releaseDate) { m = /^([A-Za-z]{3}) (\d{1,2}), (\d{4})$/.exec(txt); if (m) releaseDate = m[3] + '-' + (months[m[1]] || '01') + '-' + String(m[2]).padStart(2, '0'); }
+      return sendJSON(res, 200, { releaseDate, comingSoon: !!(data && data.release_date && data.release_date.coming_soon) });
+    } catch (err) {
+      return sendJSON(res, 502, { error: 'Steam 详情获取失败' });
+    }
+  }
+
   if (pathname === '/api/steam-search' && method === 'GET') {
     const q = String(searchParams.get('q') || '').trim().slice(0, 100);
     if (!q) return sendJSON(res, 200, { results: [] });

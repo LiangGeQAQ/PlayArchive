@@ -239,9 +239,10 @@ function steamThumb(c,banner=false,threeD=false){const s=document.createElement(
  if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
 function cardFace(c,small){return platformOf(c)==='Steam'?steamThumb(c,false):faceElement({...faceSpec(c),banner:false},small)}
 function isReleased(c){
- const rel=catalog.get(c.release),ds=Object.values(rel?.dates||{}).filter(Boolean).map(String);
- if(!ds.length)return false;
  const n=new Date(),today=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
+ const override=String(c.releaseDate||catalog.get(c.release)?.releaseDate||'').slice(0,10);
+ if(override)return override<=today;
+ const rel=catalog.get(c.release),ds=Object.values(rel?.dates||{}).filter(Boolean).map(String);
  return ds.some(d=>d.slice(0,10)<=today);
 }
 function cardFlag(c){
@@ -479,7 +480,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=242';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=244';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -633,7 +634,7 @@ async function openSteamDirectory(){
  document.body.append(dlg);dlg.showModal();
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.addEventListener('close',()=>dlg.remove());
  const input=dlg.querySelector('#steamQuery'),box=dlg.querySelector('#steamResults');let timer;let seq=0;
- const run=async()=>{const q=input.value.trim();if(!q){box.innerHTML='<p class="note">输入游戏名搜索 Steam 官方商店</p>';return}box.textContent='搜索中…';const my=++seq;try{const r=await fetch('/api/steam-search?q='+encodeURIComponent(q),{credentials:'same-origin'});const d=await r.json();if(my!==seq)return;if(!r.ok)throw Error(d.error||'搜索失败');box.replaceChildren();if(!d.results.length){box.textContent='没有找到';return}for(const x of d.results){const b=document.createElement('button');b.type='button';b.className='steam-result';const im=document.createElement('img');im.src=x.cover;im.alt='';im.loading='lazy';const t=document.createElement('span');t.textContent=x.name;b.append(im,t);b.onclick=async()=>{b.disabled=true;let cover='';try{cover=await imageCoverData(x.cover)}catch{}const release=customRelease('custom-'+crypto.randomUUID(),1,{name:x.name,cover:cover||undefined,platform:'Steam'});catalog.set(release.id,release);dlg.close();el('directory').close();editRecord(makeCard(release.id),state.tab==='wish')};box.append(b)}}catch(e){if(my===seq)box.textContent=String(e.message||e)}};
+ const run=async()=>{const q=input.value.trim();if(!q){box.innerHTML='<p class="note">输入游戏名搜索 Steam 官方商店</p>';return}box.textContent='搜索中…';const my=++seq;try{const r=await fetch('/api/steam-search?q='+encodeURIComponent(q),{credentials:'same-origin'});const d=await r.json();if(my!==seq)return;if(!r.ok)throw Error(d.error||'搜索失败');box.replaceChildren();if(!d.results.length){box.textContent='没有找到';return}for(const x of d.results){const b=document.createElement('button');b.type='button';b.className='steam-result';const im=document.createElement('img');im.src=x.cover;im.alt='';im.loading='lazy';const t=document.createElement('span');t.textContent=x.name;b.append(im,t);b.onclick=async()=>{b.disabled=true;let cover='';try{cover=await imageCoverData(x.cover)}catch{}let rdate='';try{const rr=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(x.id),{credentials:'same-origin'});const dd=await rr.json();if(rr.ok)rdate=dd.releaseDate||''}catch{}const release=customRelease('custom-'+crypto.randomUUID(),1,{name:x.name,cover:cover||undefined,platform:'Steam'});if(rdate)release.releaseDate=rdate;catalog.set(release.id,release);dlg.close();el('directory').close();editRecord(makeCard(release.id),state.tab==='wish')};box.append(b)}}catch(e){if(my===seq)box.textContent=String(e.message||e)}};
  input.oninput=()=>{clearTimeout(timer);timer=setTimeout(run,350)};input.focus();
 }
 function openPlatformPicker(){
@@ -841,7 +842,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=242';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=244';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -939,7 +940,7 @@ function detailActions(c){
 }
 el('currency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
 el('msrpCurrency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
-if(el('releaseAuto'))el('releaseAuto').onclick=()=>{const rel=catalog.get(el('edition')?.value);const region=el('market')?.value;let d='';if(rel&&rel.dates){d=rel.dates[dataMarket(region)]||Object.values(rel.dates).find(Boolean)||''}if(d){el('releaseDate').value=String(d).slice(0,10);el('saveError').textContent=''}else{notice('没有查到这款游戏的发售日期，请手动填写。')}};
+if(el('releaseAuto'))el('releaseAuto').onclick=()=>{const rel=catalog.get(el('edition')?.value);const region=el('market')?.value;let d='';if(rel){d=rel.releaseDate||((rel.dates&&(rel.dates[dataMarket(region)]||Object.values(rel.dates).find(Boolean)))||'')}if(d){el('releaseDate').value=String(d).slice(0,10);el('saveError').textContent=''}else{notice('没有查到这款游戏的发售日期，请手动填写。')}};
 const syncEdition=styleSelect(el('edition'),t('卡带世代'));
 const syncMarket=styleSelect(el('market'),()=>editingSteam?'账号地区':'卡带地区');
 const syncCurrency=styleSelect(el('currency'),t('币种'));
@@ -1000,7 +1001,7 @@ function editRecord(c,wish){
   el('msrp').value=msrpAmount||'';el('msrpCurrency').value=msrpCurrency;updateMsrpCurrency();
  el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.cartImage||existing?.boxImage||(existing?.custom?.cover?'data:image/jpeg;base64,'+existing.custom.cover:'')||(selectedRelease?.custom?.cover?'data:image/jpeg;base64,'+selectedRelease.custom.cover:'');cropDrafts.boxImage=existing?.cartCrop||existing?.boxCrop||null;syncArtPreviews();
  el('physicalEdition').value=existing?.physicalEdition||'';
- const rd0=existing?.releaseDate||(c.date&&c.date!=='—'?c.date:'');el('releaseDate').value=String(rd0).slice(0,10);
+ const rd0=existing?.releaseDate||selectedRelease?.releaseDate||(c.date&&c.date!=='—'?c.date:'');el('releaseDate').value=String(rd0).slice(0,10);
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  linkDrafts=(existing?.links||[]).map(l=>({label:l.label||'',url:l.url||''}));
  tagDrafts=[...(existing?.tags||[])];
