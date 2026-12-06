@@ -31,6 +31,7 @@ const glyphs = {
 function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+glyphs[k]+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
 const regions={HK:'港版',TW:'台版',ASI:'亚洲版',AUS:'澳版',CHN:'国行版',CHT:'港台版',EUR:'欧版',JPN:'日版',KOR:'韩版',USA:'美版'};
+const accountRegions={CHN:'国区',HK:'港区',TW:'台区',JPN:'日区',KOR:'韩区',USA:'美区',EUR:'欧区',ARG:'阿根廷区',TR:'土耳其区',RUS:'俄区'};
 const releases=await fetch('library/releases.json').then(r=>r.json());
 window.timelineCatalog=releases;
 const catalog=new Map(releases.map(r=>[r.id,r]));
@@ -220,7 +221,7 @@ async function cardTexture(card,spec,width){
 window.timelineFaceSpec=(release,region)=>faceSpec(makeCard(release,region));
 const norm=s=>s.normalize('NFKC').toLowerCase().trim();
 const cardBy=id=>cards.find(c=>c.id===id);
-const market=c=>t(regions[c.region]||'地区未记录');
+const market=c=>{const steam=platformOf(c)==='Steam';const map=steam?accountRegions:regions;return t(map[c.region]||(steam?'未设置':'地区未记录'))};
 const pool=()=>state.tab==='shelf'?owned:state.tab==='wish'?wishes:cards;
 const filtered=()=>pool().filter(c=>!state.platforms.size||state.platforms.has(platformOf(c)));
 function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
@@ -466,7 +467,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=232';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=233';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -632,7 +633,7 @@ async function openDetail(c,push=true,keepView=false){
  const possibilities=new Set((marketVariants.length?marketVariants:Object.values(variants).flat()).map(item=>item.format));
  const format=catalog.get(c.release).custom?'original':marketVariants.find(v=>v.code===c.code)?.format||(possibilities.size===1?[...possibilities][0]:'varies');
  const kind={original:'实体游戏卡',switch2:'实体游戏卡',enhanced:'实体游戏卡（含二代升级内容）',gameKey:'游戏钥匙卡',varies:'卡带类型因发行版而异'};
- let rows=isSteam?[['平台','Steam'],['发售日期',c.date]]:[['卡面编号',c.code],['卡带类型',t(kind[format])],['发售日期',c.date]];
+ let rows=isSteam?[['平台','Steam'],['账号地区',market(c)],['发售日期',c.date]]:[['卡面编号',c.code],['卡带类型',t(kind[format])],['发售日期',c.date]];
  const currentRelease=catalog.get(c.release),packaging=currentRelease.regional[dataMarket(c.region)]?.package;
  if(packaging)rows.push(['地区包装',t(packaging)]);
  const record=cardBy(c.id);
@@ -812,7 +813,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=232';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=233';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -911,7 +912,7 @@ function detailActions(c){
 el('currency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
 el('msrpCurrency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
 const syncEdition=styleSelect(el('edition'),t('卡带世代'));
-const syncMarket=styleSelect(el('market'),t('卡带地区'));
+const syncMarket=styleSelect(el('market'),()=>editingSteam?'账号地区':'卡带地区');
 const syncCurrency=styleSelect(el('currency'),t('币种'));
 const syncMsrpCurrency=styleSelect(el('msrpCurrency'),t('官方价币种'));
 el('pickCode').onclick=()=>showChoices(t('卡带编号'),Array.from(el('codes').options,o=>({value:o.value,label:o.value})),el('printed').value,
@@ -960,7 +961,7 @@ function editRecord(c,wish){
  const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
  const readAddedAt=editAddedTime(el('addedAt'),!existing||converting?Date.now():existing.addedAt);
  const selectedRelease=catalog.get(c.release);
- editingSteam=(c.platform||selectedRelease.platform)==='Steam';editingPlatform=c.platform||selectedRelease.platform||'NS';coverAspectDraft=existing?.coverAspect||null;
+ editingSteam=(c.platform||selectedRelease.platform)==='Steam';if(el('marketLabelText'))el('marketLabelText').textContent=t(editingSteam?'账号地区':'卡带地区');editingPlatform=c.platform||selectedRelease.platform||'NS';coverAspectDraft=existing?.coverAspect||null;
  const editions=selectedRelease.custom?[selectedRelease]:games.get(selectedRelease.game).editions;
  const dlg=el('saveForm'),field=wish?'target':'paid';
  const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
@@ -994,7 +995,8 @@ function editRecord(c,wish){
   };
  }
  function pickEdition(region){
-  el('market').replaceChildren(new Option(t('地区未记录'),''),...Object.keys(regions).map(m=>new Option(t(regions[m]),m)));
+  const rmap=editingSteam?accountRegions:regions;
+  el('market').replaceChildren(new Option(t(editingSteam?'未设置':'地区未记录'),''),...Object.keys(rmap).map(m=>new Option(t(rmap[m]),m)));
   el('market').value=region;pickRegion();
   const presets=catalog.get(el('edition').value).physicalEditions||[];
   el('pickPhysical').hidden=!presets.length;
