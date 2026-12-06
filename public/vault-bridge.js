@@ -109,13 +109,13 @@
       const text = await res.text();
       return { text };
     },
-    async save(json) {
+    async save(json, keepalive = false) {
       const res = await fetch('/api/vault', {
         method: 'PUT',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: json,
-        keepalive: json.length < 60000,
+        keepalive: !!keepalive && json.length < 60000,
       });
       if (res.status === 401) showLogin(true);
       return res.ok;
@@ -213,14 +213,14 @@
   function scheduleSave(json) {
     pending = json;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(flush, 450);
+    saveTimer = setTimeout(() => flush(false), 120);
   }
 
   function flush(keepalive) {
     if (pending == null) return;
     const json = pending;
     pending = null;
-    api.save(json).catch(() => {});
+    api.save(json, keepalive).catch(() => {});
   }
 
   window.addEventListener('pagehide', () => flush(true));
@@ -473,7 +473,7 @@
   setInterval(() => { flushQueue().catch(() => {}); }, 60000);
 
   window.VaultLibrary = {
-    version() { return '0.4.0-web.266'; },
+    version() { return '0.4.0-web.267'; },
     checkUpdate(auto) {
       if (typeof window.updateStatus === 'function') {
         setTimeout(() => window.updateStatus(JSON.stringify({ state: 'current' })), auto ? 600 : 300);

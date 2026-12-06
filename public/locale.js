@@ -3,7 +3,7 @@ const system=navigator.language;
 const preferred=/^zh/i.test(system)?(/TW|HK|Hant|MO/i.test(system)?'zh-Hant':'zh-Hans'):system.split('-')[0];
 export const language=localStorage.getItem('vault-language')||document.documentElement.dataset.defaultLanguage||(supported.includes(preferred)?preferred:'en');
 export const defaultCurrency={'zh-Hans':'CNY','zh-Hant':'HKD',en:'USD',ja:'JPY',ko:'KRW'}[language];
-const translations=(await fetch(document.documentElement.dataset.localeFile||'locales.json?v=266').then(r=>r.json()))[language]||{};
+const translations=(await fetch(document.documentElement.dataset.localeFile||'locales.json?v=267').then(r=>r.json()))[language]||{};
 const labels={
  '实体版本':['實體版本','Physical edition','パッケージ版','패키지 에디션'],
  '选填，可自行填写':['選填，可自行填寫','Optional custom edition','任意の版名を入力','에디션 직접 입력 (선택)'],
