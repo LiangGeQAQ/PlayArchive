@@ -1,9 +1,13 @@
 // The portable record contains the display image so offline restores need no external files.
 export const isCustomID = id => /^custom-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 export function validCustom(card){
-  return typeof card?.name==='string' && !!card.name.trim() &&
-    (card.cover==null || (typeof card.cover==='string' && card.cover.length<=900000 &&
-     card.cover.startsWith('/9j/') && /^[A-Za-z0-9+/]+={0,2}$/.test(card.cover) && card.cover.length%4===0));
+  if (!(typeof card?.name === 'string' && card.name.trim())) return false;
+  const cover = card.cover;
+  if (cover == null) return true;
+  if (typeof cover !== 'string' || cover.length > 900000) return false;
+  if (/^data:image\//i.test(cover)) return true;
+  if (/^https?:\/\//i.test(cover)) return true;
+  return cover.startsWith('/9j/') && /^[A-Za-z0-9+/]+={0,2}$/.test(cover) && cover.length % 4 === 0;
 }
 export function customRelease(id,gen,custom){
   return {id:id+'.'+gen,game:id,gen,platform:custom.platform||('NS'+gen),custom,name:custom.name,english:custom.name,titles:{},terms:[custom.name],
