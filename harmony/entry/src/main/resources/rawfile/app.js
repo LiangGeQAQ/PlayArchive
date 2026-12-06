@@ -205,14 +205,15 @@ async function steamInnerTexture(card,width){
  if(src){try{const im=await loadArtImage(src);const m=16;drawCropped(x,im,card.cartCrop||card.boxCrop,m,m,672-2*m,992-2*m)}catch{}}
  return c;
 }
-async function cardTexture(card,spec,width){
- if(platformOf(card)==='Steam'){try{card.__steamInner=await steamInnerTexture(card,width)}catch{}return steamTexture(card,width);}
- const rel=catalog.get(card.release);
- const art=rel?faceArt(rel,card.region):null;
- const hasFan=!!(spec.fan&&(art?.fan||rel?.fan));
- const customImage=card.cartImage||card.boxImage;
- if(!customImage||hasFan)return paintFace(spec,false,width);
- const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=/^https?:/i.test(customImage)?('/api/image-proxy?url='+encodeURIComponent(customImage)):customImage});
+ const offlineCover=u=>{try{return window.VaultOfflineCover?window.VaultOfflineCover.resolve(u):u}catch{return u}};
+ async function cardTexture(card,spec,width){
+  if(platformOf(card)==='Steam'){try{card.__steamInner=await steamInnerTexture(card,width)}catch{}return steamTexture(card,width);}
+  const rel=catalog.get(card.release);
+  const art=rel?faceArt(rel,card.region):null;
+  const hasFan=!!(spec.fan&&(art?.fan||rel?.fan));
+  const customImage=card.cartImage||card.boxImage;
+  if(!customImage||hasFan)return paintFace(spec,false,width);
+  const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=offlineCover(/^https?:/i.test(customImage)?('/api/image-proxy?url='+encodeURIComponent(customImage)):customImage)});
  const c=document.createElement('canvas');c.width=width;c.height=Math.round(width*992/672);const x=c.getContext('2d');x.scale(width/672,width*992/672/992);
  x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.restore();
  x.save();x.beginPath();x.rect(48,71,576,804);x.clip();drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784);x.restore();
@@ -230,7 +231,7 @@ let wishTags=new Set();
 const priceCache=new Map();
 const filtered=()=>pool().filter(c=>!state.platforms.size||state.platforms.has(platformOf(c)));
 function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
-function steamCoverOf(c){return c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:'')}
+ function steamCoverOf(c){return offlineCover(c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:''))}
 function makeSteamCard(c,depth=24,banner=localStorage.getItem('vault-banner')!=='false'){
  const cover=steamCoverOf(c),half=depth/2;let layers='';
  for(let i=0;i<9;i++){const z=half-(depth*i/8);layers+='<div class="steam-layer" style="transform:translateZ('+z.toFixed(2)+'px)"></div>'}
@@ -1145,8 +1146,9 @@ function editRecord(c,wish){
     try{new URL(l.url)}catch{el('saveError').textContent=t('链接格式不正确：')+l.url;return}
    }
    if(links.length)entry.links=links;else delete entry.links;
-   const tags=[...new Set(tagDrafts.map(s=>s.trim()).filter(Boolean))];
-   if(tags.length)entry.tags=tags;else delete entry.tags;
+    const tags=[...new Set(tagDrafts.map(s=>s.trim()).filter(Boolean))];
+    if(tags.length)entry.tags=tags;else delete entry.tags;
+    entry.updatedAt=Date.now();
   if(!persist(existing?records.map(r=>r.id===existing.id?entry:r):[...records,entry]))return;
   resetShelfFaces();
   dlg.close();el('directory').close();
@@ -1161,7 +1163,7 @@ for(const [btn,file,input] of [['uploadBox','boxFile','boxImage']]){
  el(file).onchange=async()=>{const f=el(file).files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
   try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];cropDrafts[input]=null;syncArtPreviews();el('saveError').textContent='已上传';openCropEditor(input,editingSteam?'auto':'3 / 4',editingSteam)}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
 }
-function artPreviewUrl(v){return /^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v}
+ function artPreviewUrl(v){return offlineCover(/^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v)}
 function loadArtImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=artPreviewUrl(url)})}
 async function cartPreviewData(url){
  try{

@@ -3,8 +3,10 @@ export struct SettingsDialog {
   controller?: CustomDialogController;
   currentUrl: string = '';
   firstRun: boolean = false;
+  allowOffline: boolean = false;
   onSave: (url: string) => void = () => {};
   onSkip: () => void = () => {};
+  onOffline: () => void = () => {};
   @State input: string = '';
   @State error: string = '';
 
@@ -111,6 +113,20 @@ export struct SettingsDialog {
           })
       }
       .width('100%')
+
+      if (!this.firstRun && this.allowOffline) {
+        Button('离线使用')
+          .width('100%')
+          .height(44)
+          .backgroundColor('#E7EEE9')
+          .fontColor('#172925')
+          .onClick(() => {
+            this.onOffline();
+            if (this.controller !== undefined) {
+              this.controller.close();
+            }
+          })
+      }
     }
     .padding(22)
     .width('88%')
