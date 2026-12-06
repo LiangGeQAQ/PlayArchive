@@ -673,11 +673,27 @@ async function handleApi(req, res, url) {
     try {
       const raw = steamFetch('https://store.steampowered.com/api/storesearch/?term=' + encodeURIComponent(q) + '&l=english&cc=us');
       const data = JSON.parse(raw);
-      const results = (Array.isArray(data.items) ? data.items : []).slice(0, 24).map((x) => ({
+      let results = (Array.isArray(data.items) ? data.items : []).slice(0, 24).map((x) => ({
         id: String(x.id), name: String(x.name || '').replace(/™|®/g, '').trim(),
         cover: String(x.tiny_image || '').replace(/^http:/, 'https:'),
         url: 'https://store.steampowered.com/app/' + x.id + '/',
       })).filter((x) => x.id && x.name);
+      if (!results.length) {
+        const html = steamFetch('https://store.steampowered.com/search/results/?query&start=0&count=24&term=' + encodeURIComponent(q) + '&l=schinese&cc=cn');
+        const seen = new Set();
+        const re = /<a href="(https:\/\/store\.steampowered\.com\/app\/(\d+)[^"]*)"[^>]*data-ds-appid="(\d+)"[^>]*>([\s\S]*?)<\/a>/g;
+        let m;
+        while ((m = re.exec(html)) && results.length < 24) {
+          const appid = m[3];
+          if (seen.has(appid)) continue;
+          const body = m[4];
+          const title = (body.match(/<span class="title">([^<]+)/) || [])[1];
+          if (!title) continue;
+          seen.add(appid);
+          const img = (body.match(/<img[^>]+src="([^"]+)"/) || [])[1] || ('https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' + appid + '/capsule_231x87.jpg');
+          results.push({ id: appid, name: title.replace(/™|®/g, '').trim(), cover: String(img).replace(/^http:/, 'https:'), url: 'https://store.steampowered.com/app/' + appid + '/' });
+        }
+      }
       return sendJSON(res, 200, { results });
     } catch (err) {
       return sendJSON(res, 502, { error: 'Steam 搜索失败' });
