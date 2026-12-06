@@ -710,6 +710,32 @@ async function handleApi(req, res, url) {
         const list = readExpenses(); list.push(item); writeExpenses(list);
         return sendJSON(res, 201, { expense: item });
       }
+      if (method === 'PUT' || method === 'PATCH') {
+        const id = searchParams.get('id') || '';
+        const body = JSON.parse((await readBody(req, 256 * 1024)).toString('utf8') || '{}');
+        const list = readExpenses();
+        const idx = list.findIndex((x) => x.id === id);
+        if (idx < 0) return sendJSON(res, 404, { error: '记录不存在' });
+        const cur = list[idx];
+        const title = String(body.title ?? cur.title ?? '').trim().slice(0, 120);
+        const amount = Math.max(0, Math.round(Number(body.amount ?? cur.amount ?? 0) * 100) / 100);
+        if (!title) return sendJSON(res, 400, { error: '名称不能为空' });
+        if (!Number.isFinite(amount) || amount <= 0) return sendJSON(res, 400, { error: '金额需大于 0' });
+        const next = {
+          ...cur,
+          date: /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? body.date : cur.date,
+          kind: ['购买', '充值', '其他'].includes(body.kind) ? body.kind : cur.kind,
+          platform: String(body.platform ?? cur.platform ?? '').trim().slice(0, 40),
+          title,
+          amount,
+          currency: String(body.currency ?? cur.currency ?? 'CNY').trim().slice(0, 8).toUpperCase() || 'CNY',
+          note: String(body.note ?? cur.note ?? '').trim().slice(0, 300),
+          noteImage: body.noteImage === undefined ? cur.noteImage : (/^\/uploads\/[A-Za-z0-9._-]+$/.test(String(body.noteImage)) ? body.noteImage : ''),
+          updatedAt: new Date().toISOString(),
+        };
+        list[idx] = next; writeExpenses(list);
+        return sendJSON(res, 200, { expense: next });
+      }
       if (method === 'DELETE') {
         const id = searchParams.get('id') || '';
         const list = readExpenses();
