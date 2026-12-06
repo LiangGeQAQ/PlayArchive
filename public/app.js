@@ -466,7 +466,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=227';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=230';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -497,6 +497,7 @@ function render(){
 
 }
 function moneyText(n){return '¥'+Number(n||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2})}
+let expenseMonth='';
 async function renderExpenses(){
  el('other').innerHTML='<div class="expenses" id="expenseRoot">加载中…</div>';
  try{
@@ -507,15 +508,24 @@ async function renderExpenses(){
    el('emptyExpenseAdd').onclick=()=>openExpenseEditor();
    el('count').textContent='消费记录 · 0';return;
   }
-  const cny=d.expenses.filter(x=>x.currency==='CNY').reduce((n,x)=>n+Number(x.amount||0),0);
-  root.innerHTML='<div class="expense-head"><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div><div id="expenseList" class="expense-list"></div>';
-  el('addExpense').onclick=()=>openExpenseEditor();el('count').textContent='消费记录 · '+d.expenses.length;
+  const months=[...new Set(d.expenses.map(x=>String(x.date||'').slice(0,7)).filter(Boolean))].sort().reverse();
+  const shown=expenseMonth?d.expenses.filter(x=>String(x.date||'').slice(0,7)===expenseMonth):d.expenses;
+  const cny=shown.filter(x=>x.currency==='CNY').reduce((n,x)=>n+Number(x.amount||0),0);
+  root.innerHTML='<div class="expense-toolbar"><button type="button" class="action-chip icon-only" id="expPrev" aria-label="上个月">‹</button><input type="month" id="expMonthPick" value="'+(expenseMonth||'')+'" aria-label="按月份筛选"><button type="button" class="action-chip icon-only" id="expNext" aria-label="下个月">›</button><button type="button" class="action-chip'+(expenseMonth?'':' on')+'" id="expAll">全部</button><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div><div id="expenseList" class="expense-list"></div>';
+  const shift=dir=>{const base=expenseMonth||months[0]||new Date().toISOString().slice(0,7);const [y,m]=base.split('-').map(Number);const dt=new Date(y,m-1+dir,1);expenseMonth=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');renderExpenses()};
+  el('expPrev').onclick=()=>shift(-1);el('expNext').onclick=()=>shift(1);
+  el('expMonthPick').onchange=e=>{expenseMonth=e.target.value||'';renderExpenses()};
+  el('expAll').onclick=()=>{expenseMonth='';renderExpenses()};
+  el('addExpense').onclick=()=>openExpenseEditor();
+  el('count').textContent='消费记录 · '+shown.length+(expenseMonth?'（'+expenseMonth+'）':'');
   const list=el('expenseList');
-  for(const x of d.expenses){
+  if(!shown.length){const p=document.createElement('p');p.className='note expense-empty';p.textContent='该时间段暂无记录';list.append(p);return}
+  for(const x of shown){
    const row=document.createElement('div');row.className='expense-row';
    const date=document.createElement('span');date.className='expense-date';date.textContent=x.date||'';
    const main=document.createElement('span');main.className='expense-main';const b=document.createElement('b');b.textContent=x.title;const sm=document.createElement('small');sm.textContent=[x.kind,x.platform,x.note].filter(Boolean).join(' · ');main.append(b,sm);
-   const thumb=(Array.isArray(x.noteImages)&&x.noteImages[0])||x.noteImage;if(thumb){const im=document.createElement('img');im.className='expense-thumb';im.src=thumb;im.alt='';main.append(im)}
+   const imgs=(Array.isArray(x.noteImages)&&x.noteImages.length?x.noteImages:[x.noteImage]).filter(Boolean);
+   if(imgs.length){const wrap=document.createElement('span');wrap.className='expense-thumbs';for(const u of imgs.slice(0,3)){const im=document.createElement('img');im.src=u;im.alt='';wrap.append(im)}if(imgs.length>3){const more=document.createElement('span');more.className='expense-thumb-more';more.textContent='+'+(imgs.length-3);wrap.append(more)}main.append(wrap)}
    const amount=document.createElement('span');amount.className='expense-amount';amount.textContent=(x.currency==='CNY'?'¥':x.currency+' ')+Number(x.amount||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2});
    const del=document.createElement('button');del.type='button';del.className='icon expense-del';del.setAttribute('aria-label','删除');del.textContent='×';
    del.onclick=async(e)=>{e.stopPropagation();if(!confirm('删除这条消费记录？'))return;const rr=await fetch('/api/expenses?id='+encodeURIComponent(x.id),{method:'DELETE',credentials:'same-origin'});if(rr.ok)renderExpenses();else alert('删除失败')};
@@ -722,6 +732,27 @@ el('searchOpen').onclick=openSearch;
 el('fan').onclick=()=>{state.fan=!state.fan;localStorage.setItem('vault-fan',state.fan);render();el('calendar').contentWindow?.refreshCovers?.()};
 const bannerToggle=document.getElementById('bannerToggle');
 if(bannerToggle){const sync=()=>bannerToggle.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));sync();bannerToggle.onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));sync();resetShelfFaces();render();if(state.detail){const dc=cardBy(state.detail);if(dc)openDetail(dc,false,true)}el('calendar').contentWindow?.refreshCovers?.()}}
+const hdrBanner=document.getElementById('hdrBanner'),hdrFan=document.getElementById('hdrFan'),hdrSettings=document.getElementById('hdrSettings');
+function syncHeaderTools(){
+ if(hdrBanner)hdrBanner.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));
+ if(hdrFan)hdrFan.setAttribute('aria-pressed',String(!!state.fan));
+}
+if(hdrBanner)hdrBanner.onclick=()=>{el('bannerToggle').click();syncHeaderTools()};
+if(hdrFan)hdrFan.onclick=()=>{el('fan').click();syncHeaderTools()};
+if(hdrSettings)hdrSettings.onclick=()=>el('settingsBtn').click();
+let headerLayoutTimer;
+function layoutHeaderTools(){
+ const header=document.querySelector('#app header');if(!header)return;
+ const brand=header.querySelector('.brand'),tools=header.querySelector('.tools');if(!brand||!tools)return;
+ header.classList.remove('tools-collapsed');
+ const need=brand.getBoundingClientRect().width+tools.scrollWidth+24;
+ const avail=Math.min(window.innerWidth,document.documentElement.clientWidth)-20;
+ if(need>avail){header.classList.add('tools-collapsed');closeAppMenu()}
+ syncHeaderTools();
+}
+window.addEventListener('resize',()=>{clearTimeout(headerLayoutTimer);headerLayoutTimer=setTimeout(layoutHeaderTools,120)});
+setTimeout(layoutHeaderTools,0);
+
 function closeAppMenu(restoreFocus=false){
   if(el('appMenu').hidden)return false;
   el('menuBtn').setAttribute('aria-expanded','false');
@@ -750,7 +781,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=227';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=230';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
