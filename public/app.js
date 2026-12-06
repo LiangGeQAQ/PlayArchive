@@ -466,7 +466,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=221';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=222';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -600,15 +600,18 @@ async function openDetail(c,push=true,keepView=false){
     for(const l of (rec.links||[]))if(l&&l.url&&!seen.has(l.url)){seen.add(l.url);gameLinks.push(l)}
    }
   }
-  el('detailLinks').hidden=!gameLinks.length;
+  const linkHead=document.createElement('div');linkHead.className='album-header';
+  const linkHeading=document.createElement('h3');linkHeading.textContent=t('游戏文章');linkHead.append(linkHeading);
+  el('detailLinks').hidden=false;
   if(gameLinks.length){
-   const head=document.createElement('div');head.className='album-header';
-   const heading=document.createElement('h3');heading.textContent=t('游戏文章');head.append(heading);
-   el('detailLinks').replaceChildren(head,...gameLinks.map(l=>{
+   el('detailLinks').replaceChildren(linkHead,...gameLinks.map(l=>{
     const b=textButton(l.label||l.url,()=>VaultLibrary.openSource(l.url),'detail-link');
     b.setAttribute('aria-label',t('打开链接')+' · '+(l.label||l.url));
     return b;
    }));
+  }else{
+   const empty=document.createElement('p');empty.className='detail-empty';empty.textContent=t('暂无文章');
+   el('detailLinks').replaceChildren(linkHead,empty);
   }
  if((!record || c.wish)&&!currentRelease.custom){
   const sheets=['1FNyvbbU64Pb9lheg28gC_5fMalIYJ0aD763T7M1QqF0','1LEIJUOanvkKq9kv1fSOnD40GdE1Jt5LzSYsg8yAPmb8'];
@@ -724,7 +727,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=221';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=222';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
