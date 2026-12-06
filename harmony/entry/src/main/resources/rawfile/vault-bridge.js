@@ -1,0 +1,565 @@
+/* Web bridge for the NSVault web build.
+ * Replaces the Android/Tauri native bridge:
+ *  - library persistence -> /api/vault (server side JSON) + localStorage mirror
+ *  - file export/import -> browser download / picker
+ *  - sounds -> bundled files or user-picked data URLs
+ *  - login -> existing /api/login session
+ */
+(function () {
+  'use strict';
+  // 局域网 http:// 不是安全上下文，crypto.randomUUID / crypto.subtle 会缺失。
+  // 这里补上纯 JS 实现，保证内网 HTTP 下也能新增卡带、计算相册哈希。
+  if (typeof crypto !== 'undefined') {
+    if (typeof crypto.randomUUID !== 'function') {
+      try {
+        Object.defineProperty(crypto, 'randomUUID', {
+          configurable: true,
+          value: function randomUUID() {
+            const b = new Uint8Array(16);
+            crypto.getRandomValues(b);
+            b[6] = (b[6] & 0x0f) | 0x40;
+            b[8] = (b[8] & 0x3f) | 0x80;
+            const h = Array.from(b, (v) => v.toString(16).padStart(2, '0')).join('');
+            return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+          },
+        });
+      } catch { /* ignore */ }
+    }
+    if (!crypto.subtle) {
+      const K = new Uint32Array([
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+      ]);
+      const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+      const sha256 = (bytes) => {
+        const len = bytes.length;
+        const blocks = ((len + 9 + 63) >> 6) << 6;
+        const data = new Uint8Array(blocks);
+        data.set(bytes);
+        data[len] = 0x80;
+        const bitHi = Math.floor(len / 0x20000000);
+        const bitLo = (len << 3) >>> 0;
+        const view = new DataView(data.buffer);
+        view.setUint32(blocks - 8, bitHi);
+        view.setUint32(blocks - 4, bitLo);
+        const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+        const w = new Uint32Array(64);
+        for (let off = 0; off < blocks; off += 64) {
+          for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+          for (let i = 16; i < 64; i++) {
+            const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+            const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+          }
+          let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+          for (let i = 0; i < 64; i++) {
+            const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+            const ch = (e & f) ^ (~e & g);
+            const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+            const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+            const maj = (a & b) ^ (a & c) ^ (b & c);
+            const t2 = (S0 + maj) >>> 0;
+            h = g; g = f; f = e; e = (d + t1) >>> 0;
+            d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+          }
+          H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+          H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+        }
+        const out = new Uint8Array(32);
+        const outView = new DataView(out.buffer);
+        for (let i = 0; i < 8; i++) outView.setUint32(i * 4, H[i]);
+        return out;
+      };
+      try {
+        Object.defineProperty(crypto, 'subtle', {
+          configurable: true,
+          value: {
+            digest: async (_alg, data) => sha256(new Uint8Array(data)).buffer,
+          },
+        });
+      } catch { /* ignore */ }
+    }
+  }
+  // 旧版网页端注册过 Service Worker，先清掉，避免老缓存盖住新界面。
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+    if (window.caches && caches.keys) caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
+  }
+  const STORAGE_KEY = 'vault-library-v1';
+  const state = { json: null, booted: false };
+  let saveTimer = null;
+  let pending = null;
+
+  const api = {
+    async session() {
+      const res = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return { authRequired: false, signedIn: false };
+      return res.json().catch(() => ({ authRequired: false, signedIn: false }));
+    },
+    async load() {
+      const res = await fetch('/api/vault', { credentials: 'same-origin', cache: 'no-store' });
+      if (res.status === 401) return { unauthorized: true };
+      if (!res.ok) return { error: res.status };
+      const text = await res.text();
+      return { text };
+    },
+    async save(json) {
+      const res = await fetch('/api/vault', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: json,
+        keepalive: json.length < 60000,
+      });
+      if (res.status === 401) showLogin(true);
+      return res.ok;
+    },
+  };
+
+  function loginOverlay(onSuccess) {
+    const dlg = document.createElement('dialog');
+    dlg.id = 'vaultLogin';
+    dlg.style.cssText = 'border:0;border-radius:20px;padding:0;max-width:min(420px,92vw);box-shadow:0 24px 70px #0b211a55;background:#fbfcf9;color:#172925';
+    dlg.innerHTML = `
+      <form method="dialog" style="padding:26px 24px 22px;display:grid;gap:14px;font:15px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#153d33;color:#b8e9b6">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="3" width="12" height="17" rx="3"/><path d="M4 7v12a4 4 0 0 0 4 4M10 6h6m-5 10h4"/></svg>
+          </span>
+          <strong style="font-size:18px;letter-spacing:-.4px">游藏 · 全平台游戏收藏</strong>
+        </div>
+        <p style="margin:0;color:#54685e;font-size:13px">这个收藏室放在你的 NAS 上，先输入访问密码。</p>
+        <label style="display:grid;gap:6px;font-size:13px;font-weight:650">访问密码
+          <input id="vaultLoginPassword" type="password" autocomplete="current-password" required
+            style="height:44px;border:1px solid #b7c9bd;border-radius:12px;padding:0 12px;font:inherit;background:white">
+        </label>
+        <p id="vaultLoginError" style="margin:0;min-height:18px;color:#a33;font-size:12px"></p>
+        <button type="submit" style="height:46px;border:0;border-radius:12px;background:#155947;color:#eaf6ec;font:650 15px/1 inherit;cursor:pointer">进入收藏室</button>
+      </form>`;
+    document.body.append(dlg);
+    const form = dlg.querySelector('form');
+    const input = dlg.querySelector('#vaultLoginPassword');
+    const error = dlg.querySelector('#vaultLoginError');
+    dlg.addEventListener('cancel', (e) => e.preventDefault());
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      error.textContent = '';
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: input.value }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          error.textContent = data.error || '密码不正确';
+          input.select();
+          return;
+        }
+        dlg.close();
+        dlg.remove();
+        onSuccess();
+      } catch {
+        error.textContent = '网络错误，请重试';
+      }
+    });
+    if (!dlg.open) dlg.showModal();
+    setTimeout(() => input.focus(), 50);
+  }
+
+  const bootPromise = (async () => {
+    let info = { authRequired: false, signedIn: true };
+    try { info = await api.session(); } catch { /* offline: fall back to local */ }
+    const needLogin = info.authRequired && !info.signedIn;
+    const result = await new Promise((resolve) => {
+      const finish = (r) => resolve(r);
+      if (needLogin) loginOverlay(() => finish('retry'));
+      else finish('go');
+    });
+    if (result === 'retry' || result === 'go') {
+      if (result === 'retry') return bootPromiseRetry();
+      return loadOnce();
+    }
+  })();
+
+  async function bootPromiseRetry() {
+    return loadOnce();
+  }
+
+  async function loadOnce() {
+    try {
+      const r = await api.load();
+      if (r.text !== undefined) {
+        state.json = r.text;
+        try { localStorage.setItem(STORAGE_KEY, r.text); } catch { /* ignore quota */ }
+      }
+    } catch { /* offline */ }
+    state.booted = true;
+    return state.json;
+  }
+
+  function showLogin(force) {
+    if (document.getElementById('vaultLogin')) return;
+    loginOverlay(() => location.reload());
+  }
+
+  function scheduleSave(json) {
+    pending = json;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flush, 450);
+  }
+
+  function flush(keepalive) {
+    if (pending == null) return;
+    const json = pending;
+    pending = null;
+    api.save(json).catch(() => {});
+  }
+
+  window.addEventListener('pagehide', () => flush(true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush(true);
+  });
+
+  /* ---------------- 相册跨设备同步 ---------------- */
+  const SYNC_DB = 'nsvault-sync';
+  const CHUNK = 256 * 1024;
+  const CACHE_LIMIT = 200 * 1024 * 1024;
+  let syncDbPromise = null;
+
+  function syncDb() {
+    if (!syncDbPromise) {
+      syncDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(SYNC_DB, 1);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'Hash' });
+          if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs');
+          if (!db.objectStoreNames.contains('thumbs')) db.createObjectStore('thumbs');
+          if (!db.objectStoreNames.contains('staging')) {
+            const store = db.createObjectStore('staging', { keyPath: 'key' });
+            store.createIndex('token', 'token');
+          }
+          if (!db.objectStoreNames.contains('queue')) db.createObjectStore('queue', { keyPath: 'id', autoIncrement: true });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+    return syncDbPromise;
+  }
+
+  async function idb(store, mode, work) {
+    const db = await syncDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(store, mode);
+      let result;
+      try { result = work(tx.objectStore(store)); } catch (err) { reject(err); return; }
+      tx.oncomplete = () => resolve(result && result.__request ? result.__request.result : result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+  const requestOf = (request) => ({ __request: request });
+
+  const hex = (buf) => Array.from(new Uint8Array(buf), (v) => v.toString(16).padStart(2, '0')).join('');
+  async function sha256(blob) {
+    return hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+  }
+  function base64Blob(data, type) {
+    const bin = atob(data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type });
+  }
+  const blobBase64 = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+  async function enqueue(op) {
+    await idb('queue', 'readwrite', (store) => store.add(op));
+  }
+
+  async function flushQueue() {
+    if (!navigator.onLine) return;
+    let entries;
+    try {
+      entries = await idb('queue', 'readonly', (store) => requestOf(store.getAll()));
+    } catch { return; }
+    for (const entry of entries) {
+      try {
+        if (entry.type === 'upload') {
+          const blob = await idb('blobs', 'readonly', (store) => requestOf(store.get(entry.hash)));
+          if (!blob) { await idb('queue', 'readwrite', (store) => store.delete(entry.id)); continue; }
+          const url = '/api/albums/upload?game=' + encodeURIComponent(entry.game) +
+            '&hash=' + encodeURIComponent(entry.hash) +
+            '&name=' + encodeURIComponent(entry.name || 'media') +
+            '&mime=' + encodeURIComponent(entry.mime || 'application/octet-stream') +
+            '&date=' + encodeURIComponent(entry.date || Date.now());
+          const res = await fetch(url, { method: 'POST', credentials: 'same-origin', body: blob });
+          if (!res.ok) throw new Error('upload ' + res.status);
+          await idb('items', 'readwrite', (store) => {
+            const req = store.get(entry.hash);
+            req.onsuccess = () => { const item = req.result; if (item) { item.Pending = false; store.put(item); } };
+          });
+          await idb('queue', 'readwrite', (store) => store.delete(entry.id));
+        } else if (entry.type === 'delete') {
+          const res = await fetch('/api/albums/' + entry.game + '/' + entry.hash, { method: 'DELETE', credentials: 'same-origin' });
+          if (!res.ok && res.status !== 404) throw new Error('delete ' + res.status);
+          await idb('queue', 'readwrite', (store) => store.delete(entry.id));
+        } else if (entry.type === 'thumb') {
+          const blob = await idb('thumbs', 'readonly', (store) => requestOf(store.get(entry.hash)));
+          if (blob) {
+            const res = await fetch('/api/albums/thumb?hash=' + entry.hash, { method: 'POST', credentials: 'same-origin', body: blob });
+            if (!res.ok) throw new Error('thumb ' + res.status);
+          }
+          await idb('queue', 'readwrite', (store) => store.delete(entry.id));
+        }
+      } catch { /* 保留队列，下次重试 */ }
+    }
+  }
+
+  async function markDeleted(hash) {
+    await idb('items', 'readwrite', (store) => {
+      const req = store.get(hash);
+      req.onsuccess = () => { const item = req.result; if (item) { item.Deleted = true; store.put(item); } else { store.put({ Hash: hash, Deleted: true }); } };
+    });
+  }
+
+  async function albumHandle(media) {
+    const op = media && media.Op;
+    if (op === 'stage') {
+      const blob = base64Blob(media.Data || '', 'application/octet-stream');
+      const entry = { key: media.Token + ':' + String(media.Offset).padStart(12, '0'), token: media.Token, offset: media.Offset, blob };
+      await idb('staging', 'readwrite', (store) => store.put(entry));
+      return { Offset: media.Offset + blob.size };
+    }
+    if (op === 'finish') {
+      const chunks = await idb('staging', 'readonly', (store) => requestOf(store.index('token').getAll(media.Token)));
+      chunks.sort((a, b) => a.offset - b.offset);
+      const blob = new Blob(chunks.map((c) => c.blob), { type: media.Item?.Mime || 'application/octet-stream' });
+      const hash = await sha256(blob);
+      const item = {
+        Hash: hash,
+        Game: media.Item?.Game || '',
+        Name: media.Item?.Name || 'media',
+        Size: blob.size,
+        Mime: media.Item?.Mime || 'application/octet-stream',
+        Date: media.Item?.Date || Date.now(),
+        Pending: true,
+      };
+      await idb('blobs', 'readwrite', (store) => store.put(blob, hash));
+      await idb('items', 'readwrite', (store) => store.put(item));
+      for (const chunk of chunks) await idb('staging', 'readwrite', (store) => store.delete(chunk.key));
+      await enqueue({ type: 'upload', hash, game: item.Game, name: item.Name, mime: item.Mime, date: item.Date });
+      flushQueue();
+      return { Item: item };
+    }
+    if (op === 'cancel') {
+      const chunks = await idb('staging', 'readonly', (store) => requestOf(store.index('token').getAll(media.Token)));
+      for (const chunk of chunks) await idb('staging', 'readwrite', (store) => store.delete(chunk.key));
+      return {};
+    }
+    if (op === 'read') {
+      const item = media.Item || {};
+      const hash = item.Hash;
+      const offset = media.Offset || 0;
+      const local = await idb('blobs', 'readonly', (store) => requestOf(store.get(hash)));
+      if (local) {
+        const end = Math.min(local.size, offset + CHUNK);
+        const data = await blobBase64(local.slice(offset, end));
+        return { Data: data, Offset: end };
+      }
+      const res = await fetch('/api/albums/' + item.Game + '/' + hash, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Range: 'bytes=' + offset + '-' + Math.min((item.Size || Infinity) - 1, offset + CHUNK - 1) },
+      });
+      if (!res.ok) throw new Error('read ' + res.status);
+      const buf = await res.arrayBuffer();
+      if (item.Size && item.Size <= CACHE_LIMIT) {
+        fetch('/api/albums/' + item.Game + '/' + hash, { credentials: 'same-origin' })
+          .then((r) => r.ok ? r.blob() : null)
+          .then((b) => b && b.size <= CACHE_LIMIT ? idb('blobs', 'readwrite', (store) => store.put(b, hash)) : null)
+          .catch(() => {});
+      }
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(new Blob([buf]));
+      });
+      return { Data: data, Offset: offset + buf.byteLength };
+    }
+    if (op === 'list') {
+      if (navigator.onLine) flushQueue();
+      const game = media.Game;
+      const local = (await idb('items', 'readonly', (store) => requestOf(store.getAll()))).filter((i) => i.Game === game && !i.Deleted);
+      const byHash = new Map(local.map((i) => [i.Hash, i]));
+      if (navigator.onLine) {
+        try {
+          const res = await fetch('/api/albums?game=' + encodeURIComponent(game), { credentials: 'same-origin', cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            for (const remote of data.items || []) {
+              const item = Object.assign({}, remote, { Pending: false });
+              byHash.set(item.Hash, item);
+              await idb('items', 'readwrite', (store) => store.put(item));
+            }
+          }
+        } catch { /* 离线时用本地缓存 */ }
+      }
+      const items = [...byHash.values()].filter((i) => !i.Deleted).map((i) => ({
+        Hash: i.Hash, Game: i.Game, Name: i.Name, Size: i.Size, Mime: i.Mime, Date: i.Date, Thumb: i.Thumb,
+      }));
+      items.sort((a, b) => b.Date - a.Date || (a.Hash < b.Hash ? -1 : 1));
+      // 在线时预取相册媒体（≤50MB），保证之后离线也能打开。
+      if (navigator.onLine) {
+        for (const item of items) {
+          if (!item.Size || item.Size > 50 * 1024 * 1024) continue;
+          idb('blobs', 'readonly', (store) => requestOf(store.get(item.Hash))).then((cached) => {
+            if (cached) return;
+            fetch('/api/albums/' + item.Game + '/' + item.Hash, { credentials: 'same-origin' })
+              .then((r) => (r.ok ? r.blob() : null))
+              .then((blob) => { if (blob && blob.size <= 50 * 1024 * 1024) return idb('blobs', 'readwrite', (store) => store.put(blob, item.Hash)); })
+              .catch(() => {});
+          }).catch(() => {});
+        }
+      }
+      return { Items: items };
+    }
+    if (op === 'remove') {
+      const item = media.Item || {};
+      await markDeleted(item.Hash);
+      await idb('blobs', 'readwrite', (store) => store.delete(item.Hash));
+      await idb('thumbs', 'readwrite', (store) => store.delete(item.Hash));
+      await enqueue({ type: 'delete', hash: item.Hash, game: item.Game });
+      flushQueue();
+      return {};
+    }
+    throw new Error('unsupported album op');
+  }
+
+  window.VaultSync = {
+    pairing: false,
+    thumb(hash, blob) {
+      if (!hash || !blob) return;
+      idb('thumbs', 'readwrite', (store) => store.put(blob, hash))
+        .then(() => enqueue({ type: 'thumb', hash }))
+        .then(() => flushQueue())
+        .catch(() => {});
+    },
+    request(raw) {
+      let command;
+      try { command = JSON.parse(raw); } catch { return; }
+      const finish = (payload) => window.vaultSyncReply && window.vaultSyncReply(JSON.stringify(payload));
+      if (!command || command.Op !== 'album') { finish({ error: 'unsupported' }); return; }
+      albumHandle(command.Media || {})
+        .then((media) => finish({ Media: media }))
+        .catch((err) => finish({ error: String(err && err.message || err) }));
+    },
+  };
+  window.addEventListener('online', () => flushQueue());
+  setInterval(() => { flushQueue().catch(() => {}); }, 60000);
+
+  window.VaultLibrary = {
+    version() { return '0.4.0-web.232'; },
+    checkUpdate(auto) {
+      if (typeof window.updateStatus === 'function') {
+        setTimeout(() => window.updateStatus(JSON.stringify({ state: 'current' })), auto ? 600 : 300);
+      }
+    },
+    installUpdate() { /* web 版无自更新 */ },
+    async load() {
+      await bootPromise;
+      return state.json;
+    },
+    read() {
+      if (state.json != null) return state.json;
+      try { return localStorage.getItem(STORAGE_KEY); } catch { return null; }
+    },
+    write(json) {
+      state.json = json;
+      try { localStorage.setItem(STORAGE_KEY, json); } catch { /* ignore quota */ }
+      scheduleSave(json);
+      return true;
+    },
+    entryReady() {
+      if (pending != null) flush();
+    },
+    openSource(url) {
+      if (url) window.open(url, '_blank', 'noopener');
+    },
+    exportFile(text) {
+      const blob = new Blob([text], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'nsvault-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    },
+    importFile() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json,application/json';
+      input.addEventListener('change', async () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          if (typeof window.receiveBackup === 'function') window.receiveBackup(text);
+        } catch { /* ignore */ }
+      });
+      input.click();
+    },
+    soundURL(name) {
+      try {
+        const custom = localStorage.getItem('vault-sound:' + name);
+        if (custom) return custom;
+      } catch { /* ignore */ }
+      return 'library/sounds/' + name + '.wav';
+    },
+    chooseSound(name) {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'audio/*';
+      input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try { localStorage.setItem('vault-sound:' + name, String(reader.result)); } catch { /* ignore */ }
+          if (typeof window.soundChanged === 'function') window.soundChanged();
+        };
+        reader.readAsDataURL(file);
+      });
+      input.click();
+    },
+    resetSounds() {
+      try {
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith('vault-sound:')) localStorage.removeItem(key);
+        }
+      } catch { /* ignore */ }
+    },
+    systemDark() {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    },
+    setAppearance(dark) {
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = dark ? '#202a25' : '#fbfcf9';
+    },
+  };
+})();

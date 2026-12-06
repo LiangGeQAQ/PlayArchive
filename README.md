@@ -97,12 +97,19 @@ sudo systemctl daemon-reload && sudo systemctl enable --now cartridge-vault
 
 ### 使用
 
-首次启动会让你填服务器地址：
+首次启动会让你填服务器地址，也可以点「跳过」先离线使用：
 
 - 局域网：`http://192.168.1.10:8787`
 - 外网：`https://cards.example.com`
 
-右上角浮动的「⋯」可以刷新页面或改地址。返回键优先走网页历史，退到头再退出 App。
+两种模式：
+
+- **在线**：WebView 直连服务器，数据实时同步
+- **离线**：加载打包在 App 里的网页壳（rawfile，不含大图和 3D 模型，约 6MB），数据存在本地 localStorage，随时可从菜单「连接服务器」切回在线
+
+网页顶栏「⋯」菜单里有「刷新」（在线重拉数据 / 离线重渲本地库）和「连接服务器」（改地址）。返回键优先走网页历史，退到头再退出 App。
+
+改了 `public/` 后要重跑 `node tools/sync-web-assets.mjs public harmony/entry/src/main/resources/rawfile` 再构建，否则离线壳还是旧资源。
 
 ### 关于明文 HTTP
 

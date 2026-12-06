@@ -19,10 +19,10 @@ export default class EntryAbility extends UIAbility {
       try {
         const mainWindow = windowStage.getMainWindowSync();
         mainWindow.setWindowSystemBarProperties({
-          statusBarColor: '#FAF7F2',
-          statusBarContentColor: '#1F1B18',
-          navigationBarColor: '#FAF7F2',
-          navigationBarContentColor: '#1F1B18'
+          statusBarColor: '#FBFCF9',
+          statusBarContentColor: '#172925',
+          navigationBarColor: '#FBFCF9',
+          navigationBarContentColor: '#172925'
         });
       } catch (e) {
         hilog.warn(DOMAIN, 'CartridgeVault', 'setWindowSystemBarProperties failed');
