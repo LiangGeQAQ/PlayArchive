@@ -342,7 +342,7 @@ function ensureFaceViewer(face,card,angle){
   await face.__viewer.show(card,texture);
   if(face.__card!==card)return;
   face.__ready=true;
-  face.__viewer.yaw.rotation.y=(face.__angle+(platformOf(card)==='Steam'?-14:0))*Math.PI/180;
+  face.__viewer.yaw.rotation.y=face.__angle*Math.PI/180;
   face.__viewer.render();
  }).catch((err)=>{console.error('vault viewer',err);window.__viewerError=String(err&&err.message||err)});
 }
@@ -501,7 +501,7 @@ function wishPrice(c){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=265';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=266';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -786,7 +786,7 @@ async function openDetail(c,push=true,keepView=false){
   if(version!==v)return;
   viewer??=new AndroidViewer.Viewer(stage, {animateReset:true});window.__vaultViewer=viewer;
   await viewer.show(c,texture);
-  if(platformOf(c)==='Steam'){if(keep){viewer.yaw.rotation.y=keep.yaw;viewer.pitch.rotation.x=keep.pitch}else viewer.yaw.rotation.y=-.25;viewer.render()}
+  if(keep){viewer.yaw.rotation.y=keep.yaw;viewer.pitch.rotation.x=keep.pitch;viewer.render()}
   // The viewer schedules its first draw with requestAnimationFrame. Swap layers in
   // the same paint cycle, after that draw and only for the still-open cartridge.
   requestAnimationFrame(()=>{
@@ -865,7 +865,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=265';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=266';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
