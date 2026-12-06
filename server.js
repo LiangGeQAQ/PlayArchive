@@ -104,10 +104,33 @@ function nsCalendarEvents() {
 function readOfficialCalendar() {
   try { return JSON.parse(fs.readFileSync(OFFICIAL_CALENDAR, 'utf8')); } catch { return null; }
 }
+const NS_LIVE = path.join(store.DATA_DIR, 'ns-live.json');
+function readNsLive() {
+  try { return JSON.parse(fs.readFileSync(NS_LIVE, 'utf8')); } catch { return { at: 0, items: [] }; }
+}
+function refreshNsLive() {
+  const cur = readNsLive();
+  if (cur.at && Date.now() - Number(cur.at) < 60 * 60 * 1000 && Array.isArray(cur.items) && cur.items.length) return cur;
+  const official = readOfficialCalendar();
+  const src = (official && official.nintendo) || [];
+  const map = new Map();
+  for (const x of (cur.items || [])) if (x && x.title) map.set(String(x.title).toLowerCase() + '|' + x.gen, x);
+  for (const e of src) {
+    if (!e || !e.title || !e.date) continue;
+    const k = String(e.title).toLowerCase() + '|' + e.gen;
+    const prev = map.get(k);
+    if (!prev || !prev.cover && e.cover || (e.date && (!prev.date || e.date < prev.date))) {
+      map.set(k, { title: String(e.title), date: String(e.date).slice(0, 10), cover: e.cover || '', gen: Number(e.gen) || 1, url: e.url || '', source: 'nintendo-store' });
+    }
+  }
+  const next = { at: Date.now(), items: [...map.values()] };
+  try { fs.writeFileSync(NS_LIVE, JSON.stringify(next)); } catch {}
+  return next;
+}
 function refreshOfficialCalendar() {
   try {
     const cache = readOfficialCalendar();
-    if (cache && Date.now() - Number(cache.at || 0) < 6 * 60 * 60 * 1000) return;
+    if (cache && Date.now() - Number(cache.at || 0) < 60 * 60 * 1000) return;
     execFile('node', [path.join(__dirname, 'tools/fetch-calendar.mjs')], { cwd: __dirname, timeout: 5 * 60 * 1000 }, (err) => {
       if (err) console.error('[calendar] 官方数据刷新失败', err.message);
     });
@@ -757,10 +780,15 @@ async function handleApi(req, res, url) {
     }
   }
 
+  if (pathname === '/api/ns-catalog' && method === 'GET') {
+    try { return sendJSON(res, 200, refreshNsLive()); } catch (err) { return sendJSON(res, 500, { error: err.message || 'NS 目录加载失败' }); }
+  }
+
   if (pathname === '/api/calendar' && method === 'GET') {
     try {
       const official = readOfficialCalendar();
-      const raw = [...(official?.nintendo || []), ...nsCalendarEvents(), ...((official?.steam?.length ? official.steam : loadSteamEvents()))];
+      const nintendo = official?.nintendo?.length ? official.nintendo : nsCalendarEvents();
+      const raw = [...nintendo, ...((official?.steam?.length ? official.steam : loadSteamEvents()))];
       const map = new Map();
       for (const e of raw) {
         const key = e.platform + '|' + String(e.title || '').toLowerCase() + '|' + e.date;
