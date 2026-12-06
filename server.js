@@ -234,6 +234,7 @@ function securityHeaders(extra = {}) {
 const zlib = require('zlib');
 const TEXT_EXTS = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.txt'];
 const gzipCache = new Map();
+const priceCache = new Map();
 function gzipFile(filePath, key) {
   let entry = gzipCache.get(key);
   if (!entry) {
@@ -648,6 +649,49 @@ async function handleApi(req, res, url) {
     }
   }
 
+
+  if (pathname === '/api/price' && method === 'GET') {
+    const q = String(searchParams.get('name') || '').trim().slice(0, 80);
+    const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
+    if (!q && !appid) return sendJSON(res, 200, { price: null });
+    const hit = priceCache.get(q);
+    if (hit && Date.now() - hit.t < 6 * 3600 * 1000) return sendJSON(res, 200, hit.v);
+    try {
+      const raw = await new Promise((resolve, reject) => {
+        execFile(process.env.HEYBOX_CLI || '/root/.local/bin/xiaoheihe-cli', ['-f', 'json', 'search', '--type', 'game', q], { timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+      });
+      const data = JSON.parse(raw);
+      const games = (data && data.data && data.data.result && data.data.result.games) || [];
+      const norm = (v) => String(v || '').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）]+/g, '');
+      const qn = norm(q);
+      let matches = [];
+      if (appid) {
+        const byId = games.filter((x) => String(x.steam_appid || '') === appid);
+        if (byId.length) matches = byId;
+      }
+      if (!matches.length) {
+        matches = games.filter((x) => {
+          const names = [x.name, x.name_en, x.english, x.alias].filter(Boolean).map(norm);
+          return names.some((n) => n && (n === qn || n.includes(qn) || qn.includes(n)));
+        });
+      }
+      const g = matches.find((x) => Number((x.price || {}).current) > 0) || matches[0];
+      let v = { price: null };
+      if (g) {
+        const p = g.price || {}, hb = g.heybox_price || {};
+        const current = Number(p.current != null ? p.current : Number(hb.cost_coin || 0) / 100);
+        const initial = Number(p.initial != null ? p.initial : Number(hb.original_coin || 0) / 100);
+        const lowest = Number(p.lowest_price || 0);
+        const isLowest = !!(p.is_lowest || p.new_lowest || hb.is_lowest || hb.super_lowest || (lowest > 0 && current > 0 && current <= lowest));
+        v = { price: { name: g.name, appid: g.steam_appid || null, current, initial, lowest, discount: Number(p.discount || 0), isLowest, currency: 'CNY' } };
+      }
+      priceCache.set(q, { t: Date.now(), v });
+      if (priceCache.size > 300) priceCache.delete(priceCache.keys().next().value);
+      return sendJSON(res, 200, v);
+    } catch (err) {
+      return sendJSON(res, 200, { price: null });
+    }
+  }
 
   if (pathname === '/api/steam-appdetails' && method === 'GET') {
     const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
