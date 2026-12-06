@@ -118,7 +118,7 @@ loadRates();
 const names={shelf:'陈列架',wish:'心愿单',expenses:'消费记录',timeline:'发售时间线'};
 const state={tab:'shelf',gen:0,platforms:new Set((()=>{try{return JSON.parse(localStorage.getItem('vault-platforms')||'[]')}catch{return []}})()),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null};
 const platformOf=c=>c.platform||('NS'+c.generation);
-const PLATFORM_ICONS={NS1:'/icons/platform-ns1.png',NS2:'/icons/platform-ns2.png',PS5:'/icons/platform-playstation.svg',PS:'/icons/platform-playstation.svg',PLAYSTATION:'/icons/platform-playstation.svg',STEAM:'/icons/platform-steam.svg',EPIC:'/icons/platform-epicgames.svg',EPICGAMES:'/icons/platform-epicgames.svg',WEGAME:'/icons/platform-wegame.svg',TENCENT:'/icons/platform-wegame.svg',MIHOYO:'/icons/platform-mihoyo.svg'};
+const PLATFORM_ICONS={NS1:'icons/platform-ns1.png',NS2:'icons/platform-ns2.png',PS5:'icons/platform-playstation.svg',PS:'icons/platform-playstation.svg',PLAYSTATION:'icons/platform-playstation.svg',STEAM:'icons/platform-steam.svg',EPIC:'icons/platform-epicgames.svg',EPICGAMES:'icons/platform-epicgames.svg',WEGAME:'icons/platform-wegame.svg',TENCENT:'icons/platform-wegame.svg',MIHOYO:'icons/platform-mihoyo.svg'};
 const platformIcon=p=>PLATFORM_ICONS[String(p).toUpperCase()]||'';
 const savePlatforms=()=>localStorage.setItem('vault-platforms',JSON.stringify([...state.platforms]));
 let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
@@ -188,13 +188,13 @@ async function steamTexture(card,width){
  x.restore();
  if(localStorage.getItem('vault-banner')!=='false'){
   x.save();x.beginPath();x.roundRect(58,81,556,196,[24,24,0,0]);x.clip();x.fillStyle='#1b6ec2';x.fillRect(58,81,556,196);
-  try{const logo=await loadArtImage('/icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);
+   try{const logo=await loadArtImage('icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);
    x.font='800 48px system-ui,sans-serif';x.textBaseline='middle';x.textAlign='left';const tw=x.measureText('STEAM').width;const ih=76,iw=ih*logo.naturalWidth/logo.naturalHeight,gap=16,total=iw+gap+tw,left=336-total/2;
    x.drawImage(lc,left,179-ih/2,iw,ih);x.fillStyle='#fff';x.fillText('STEAM',left+iw+gap,179);}catch{}
   x.restore();
  x.strokeStyle='#0a0f14';x.lineWidth=14;x.beginPath();x.roundRect(48,71,576,804,27);x.stroke();
  }
- const back=document.createElement('canvas');back.width=c.width;back.height=c.height;const bx=back.getContext('2d');bx.scale(back.width/672,back.height/992);bx.fillStyle='#14212e';bx.fillRect(0,0,672,992); try{const logo=await loadArtImage('/icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);const ih=190,iw=ih*logo.naturalWidth/logo.naturalHeight;bx.drawImage(lc,336-iw/2,420-ih/2,iw,ih)}catch{}
+ const back=document.createElement('canvas');back.width=c.width;back.height=c.height;const bx=back.getContext('2d');bx.scale(back.width/672,back.height/992);bx.fillStyle='#14212e';bx.fillRect(0,0,672,992); try{const logo=await loadArtImage('icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);const ih=190,iw=ih*logo.naturalWidth/logo.naturalHeight;bx.drawImage(lc,336-iw/2,420-ih/2,iw,ih)}catch{}
  bx.fillStyle='#fff';bx.font='800 86px system-ui,sans-serif';bx.textAlign='center';bx.textBaseline='middle';bx.fillText('STEAM',336,650);card.__steamBack=back;
  return c;
 }
@@ -815,6 +815,10 @@ el('close').onclick=()=>history.back();
 document.onkeydown=e=>{if(e.key==='Escape'&&(closeDetailMenu(true)||closeAppMenu(true))){e.preventDefault();return}if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&(state.search||state.detail)){e.preventDefault();history.back()}};
 el('searchOpen').onclick=openSearch;
 el('fan').onclick=()=>{state.fan=!state.fan;localStorage.setItem('vault-fan',state.fan);render();el('calendar').contentWindow?.refreshCovers?.()};
+const refreshBtn=document.getElementById('refreshBtn');
+if(refreshBtn)refreshBtn.onclick=()=>location.reload();
+const connectServer=document.getElementById('connectServer');
+if(connectServer){if(window.CVShell&&window.CVShell.isHarmony)connectServer.hidden=false;connectServer.onclick=()=>window.CVShell&&window.CVShell.openSettings()}
 const bannerToggle=document.getElementById('bannerToggle');
 if(bannerToggle){const sync=()=>bannerToggle.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));sync();bannerToggle.onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));sync();resetShelfFaces();render();if(state.detail){const dc=cardBy(state.detail);if(dc)openDetail(dc,false,true)}el('calendar').contentWindow?.refreshCovers?.()}}
 const hdrBanner=document.getElementById('hdrBanner'),hdrFan=document.getElementById('hdrFan'),hdrSettings=document.getElementById('hdrSettings');
@@ -905,9 +909,9 @@ function openDirectory(query='',gen=0){
 function showAddGameSheet(){
  const box=el('addGameChoices');box.replaceChildren();
  for(const o of [
-  {key:'NS1',gen:1,icon:'/icons/platform-ns1-red.png',sub:'搜索 Switch 游戏库'},
-  {key:'NS2',gen:2,icon:'/icons/platform-ns2-red.png',sub:'搜索 Switch 2 游戏库'},
-  {key:'Steam',gen:0,icon:'/icons/platform-steam.svg',sub:'搜索 Steam 商店'}
+   {key:'NS1',gen:1,icon:'icons/platform-ns1-red.png',sub:'搜索 Switch 游戏库'},
+   {key:'NS2',gen:2,icon:'icons/platform-ns2-red.png',sub:'搜索 Switch 2 游戏库'},
+   {key:'Steam',gen:0,icon:'icons/platform-steam.svg',sub:'搜索 Steam 商店'}
  ]){
   const b=document.createElement('button');b.type='button';b.className='add-game-option';
   b.setAttribute('aria-label',t('添加游戏')+'：'+o.key);
@@ -1162,7 +1166,7 @@ async function openCropEditor(inputId,aspect,allowSize=false){
  const stage=dlg.querySelector('.crop-stage'),img=dlg.querySelector('.crop-stage img'),zoom=dlg.querySelector('.crop-zoom input');
  stage.style.aspectRatio=allowSize?ow+' / '+oh:aspect;
  const rel=catalog.get(el('edition').value),gen=rel?.gen===2?2:1;
-  if(inputId==='cartImage'){const bn=dlg.querySelector('.crop-banner');bn.hidden=false;bn.style.backgroundImage='url(/banner-switch'+gen+'.png?v=47)';bn.style.backgroundSize='contain';bn.style.backgroundColor='rgba(230,0,18,.45)'}
+   if(inputId==='cartImage'){const bn=dlg.querySelector('.crop-banner');bn.hidden=false;bn.style.backgroundImage='url(banner-switch'+gen+'.png?v=47)';bn.style.backgroundSize='contain';bn.style.backgroundColor='rgba(230,0,18,.45)'}
  img.src=artPreviewUrl(url);
  const layout=()=>{const sw=stage.clientWidth,sh=stage.clientHeight;const base=Math.max(sw/im.width,sh/im.height)*1.18;const dw=im.width*base*crop.zoom,dh=im.height*base*crop.zoom;const mx=Math.max(0,Math.abs(dw-sw)/2/sw),my=Math.max(0,Math.abs(dh-sh)/2/sh);crop.ox=clampN(crop.ox,-mx,mx);crop.oy=clampN(crop.oy,-my,my);img.style.width=dw+'px';img.style.height=dh+'px';img.style.left='50%';img.style.top='50%';img.style.transform=`translate(-50%,-50%) translate(${crop.ox*sw}px,${crop.oy*sh}px)`};
  const sizeInputs=dlg.querySelectorAll('.crop-size input');

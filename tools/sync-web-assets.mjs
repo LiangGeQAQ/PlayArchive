@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+// 卡带匣·网页资产同步到鸿蒙离线壳 rawfile
+// 用法：node tools/sync-web-assets.mjs <publicDir> <rawfileOutDir>
+// 行为：
+//   1. 清空输出目录后全量复制 public/（--delete 语义）
+//   2. 排除离线壳不需要的大文件目录：library/art|thumbs|models、uploads
+//   3. 对 .js/.html/.css/.webmanifest/.json 文本剥资源版本 query（?v=123）
+//   4. 断言产物中无根绝对路径静态资源引用（resource://rawfile 下会 404）
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+
+const EXCLUDE = ['library/art', 'library/thumbs', 'library/models', 'uploads'];
+const TEXT_EXT = ['.js', '.html', '.css', '.webmanifest', '.json', '.svg'];
+const [publicDir, outDir] = process.argv.slice(2);
+if (!publicDir || !outDir) {
+  console.error('usage: node tools/sync-web-assets.mjs <publicDir> <rawfileOutDir>');
+  process.exit(2);
+}
+
+const excluded = (rel) => EXCLUDE.some((p) => rel === p || rel.startsWith(p + '/'));
+const walk = (dir, base = '') => readdirSync(dir).flatMap((e) => {
+  const full = join(dir, e);
+  const rel = base ? base + '/' + e : e;
+  return statSync(full).isDirectory() ? walk(full, rel) : [{ full, rel }];
+});
+
+const files = walk(publicDir).filter((f) => !excluded(f.rel));
+if (existsSync(outDir)) rmSync(outDir, { recursive: true, force: true });
+mkdirSync(outDir, { recursive: true });
+
+for (const f of files) {
+  const dest = join(outDir, f.rel);
+  mkdirSync(join(dest, '..'), { recursive: true });
+  if (TEXT_EXT.some((ext) => f.rel.toLowerCase().endsWith(ext))) {
+    const s = readFileSync(f.full, 'utf8');
+    writeFileSync(dest, s.replace(/\?v=\d+/g, ''));
+  } else {
+    cpSync(f.full, dest);
+  }
+}
+
+// 断言：剥 query 与相对路径化后，不允许残留根绝对路径静态引用
+const bad = [];
+for (const f of files.filter((x) => TEXT_EXT.some((e) => x.rel.toLowerCase().endsWith(e)))) {
+  const s = readFileSync(join(outDir, f.rel), 'utf8');
+  if (/\?v=\d+/.test(s)) bad.push(f.rel + ': residual ?v= query');
+  if (/(src|href)="\//.test(s)) bad.push(f.rel + ': (src|href)="/ absolute');
+  if (/['"(]\/icons\//.test(s)) bad.push(f.rel + ": '/icons/' absolute");
+  if (/url\((['"]?)\/(?!\/)/.test(s)) bad.push(f.rel + ': url(/ absolute');
+}
+const total = files.reduce((n, f) => n + statSync(join(outDir, f.rel)).size, 0);
+console.log(`synced ${files.length} files, ${(total / 1048576).toFixed(1)} MB -> ${outDir}`);
+if (bad.length) {
+  console.error('ASSERT FAIL:');
+  bad.forEach((b) => console.error('  ' + b));
+  process.exit(1);
+}
+console.log('asserts: no ?v=, no root-absolute asset refs. OK');
