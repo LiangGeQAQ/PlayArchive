@@ -4,6 +4,7 @@ export struct SettingsDialog {
   currentUrl: string = '';
   firstRun: boolean = false;
   onSave: (url: string) => void = () => {};
+  onSkip: () => void = () => {};
   @State input: string = '';
   @State error: string = '';
 
@@ -32,13 +33,29 @@ export struct SettingsDialog {
 
   build() {
     Column({ space: 14 }) {
-      Text(this.firstRun ? '连接你的卡带匣' : '服务器地址')
-        .fontSize(20)
-        .fontWeight(FontWeight.Bold)
+      Row({ space: 10 }) {
+        Image($r('app.media.app_icon'))
+          .width(38)
+          .height(38)
+          .borderRadius(10)
+        Text('游藏 PlayArchive')
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#172925')
+          .layoutWeight(1)
+      }
+      .width('100%')
+
+      Text(this.firstRun ? '连接你的游藏收藏室' : '服务器地址')
+        .fontSize(14)
+        .fontWeight(FontWeight.Medium)
+        .fontColor('#54685E')
         .width('100%')
-      Text('填写运行卡带匣服务的地址。局域网填 NAS 的 IP，外网访问填绑定好的域名。')
+      Text(this.firstRun
+        ? '连接服务器后自动同步收藏；跳过则先离线记录，之后在菜单里随时连接。'
+        : '填写运行游藏服务的地址。局域网填 NAS 的 IP，外网访问填绑定好的域名。')
         .fontSize(13)
-        .fontColor('#5E5347')
+        .fontColor('#54685E')
         .lineHeight(20)
         .width('100%')
       TextInput({ text: this.input, placeholder: 'http://192.168.1.10:8787' })
@@ -56,16 +73,28 @@ export struct SettingsDialog {
       if (this.error.length > 0) {
         Text(this.error)
           .fontSize(12)
-          .fontColor('#B22A30')
+          .fontColor('#A33B3B')
           .width('100%')
       }
       Row({ space: 10 }) {
-        if (!this.firstRun) {
+        if (this.firstRun) {
+          Button('跳过')
+            .layoutWeight(1)
+            .height(44)
+            .backgroundColor('#E7EEE9')
+            .fontColor('#172925')
+            .onClick(() => {
+              this.onSkip();
+              if (this.controller !== undefined) {
+                this.controller.close();
+              }
+            })
+        } else {
           Button('取消')
             .layoutWeight(1)
             .height(44)
-            .backgroundColor('#EFE9DF')
-            .fontColor('#1F1B18')
+            .backgroundColor('#E7EEE9')
+            .fontColor('#172925')
             .onClick(() => {
               if (this.controller !== undefined) {
                 this.controller.close();
@@ -75,8 +104,8 @@ export struct SettingsDialog {
         Button('保存并连接')
           .layoutWeight(this.firstRun ? 2 : 1)
           .height(44)
-          .backgroundColor('#B22A30')
-          .fontColor('#FBF7F1')
+          .backgroundColor('#155947')
+          .fontColor('#EAF6EC')
           .onClick(() => {
             this.submit();
           })
@@ -86,7 +115,7 @@ export struct SettingsDialog {
     .padding(22)
     .width('88%')
     .constraintSize({ maxWidth: 460 })
-    .backgroundColor('#FFFCF7')
+    .backgroundColor('#FBFCF9')
     .borderRadius(16)
   }
 }

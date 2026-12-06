@@ -26,7 +26,8 @@ const glyphs = {
   date:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18m-14 4h2m4 0h2"/>',
   wallet:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14h2"/>',
   sort:'<path d="M7 20V7M4 10l3-3 3 3M17 4v13M14 14l3 3 3-3"/>',
-  view:'<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>'
+  view:'<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
 };
 function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+glyphs[k]+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
@@ -118,7 +119,7 @@ loadRates();
 const names={shelf:'陈列架',wish:'心愿单',expenses:'消费记录',timeline:'发售时间线'};
 const state={tab:'shelf',gen:0,platforms:new Set((()=>{try{return JSON.parse(localStorage.getItem('vault-platforms')||'[]')}catch{return []}})()),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null};
 const platformOf=c=>c.platform||('NS'+c.generation);
-const PLATFORM_ICONS={NS1:'/icons/platform-ns1.png',NS2:'/icons/platform-ns2.png',PS5:'/icons/platform-playstation.svg',PS:'/icons/platform-playstation.svg',PLAYSTATION:'/icons/platform-playstation.svg',STEAM:'/icons/platform-steam.svg',EPIC:'/icons/platform-epicgames.svg',EPICGAMES:'/icons/platform-epicgames.svg',WEGAME:'/icons/platform-wegame.svg',TENCENT:'/icons/platform-wegame.svg',MIHOYO:'/icons/platform-mihoyo.svg'};
+const PLATFORM_ICONS={NS1:'icons/platform-ns1.png',NS2:'icons/platform-ns2.png',PS5:'icons/platform-playstation.svg',PS:'icons/platform-playstation.svg',PLAYSTATION:'icons/platform-playstation.svg',STEAM:'icons/platform-steam.svg',EPIC:'icons/platform-epicgames.svg',EPICGAMES:'icons/platform-epicgames.svg',WEGAME:'icons/platform-wegame.svg',TENCENT:'icons/platform-wegame.svg',MIHOYO:'icons/platform-mihoyo.svg'};
 const platformIcon=p=>PLATFORM_ICONS[String(p).toUpperCase()]||'';
 const savePlatforms=()=>localStorage.setItem('vault-platforms',JSON.stringify([...state.platforms]));
 let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
@@ -188,13 +189,13 @@ async function steamTexture(card,width){
  x.restore();
  if(localStorage.getItem('vault-banner')!=='false'){
   x.save();x.beginPath();x.roundRect(58,81,556,196,[24,24,0,0]);x.clip();x.fillStyle='#1b6ec2';x.fillRect(58,81,556,196);
-  try{const logo=await loadArtImage('/icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);
+   try{const logo=await loadArtImage('icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);
    x.font='800 48px system-ui,sans-serif';x.textBaseline='middle';x.textAlign='left';const tw=x.measureText('STEAM').width;const ih=76,iw=ih*logo.naturalWidth/logo.naturalHeight,gap=16,total=iw+gap+tw,left=336-total/2;
    x.drawImage(lc,left,179-ih/2,iw,ih);x.fillStyle='#fff';x.fillText('STEAM',left+iw+gap,179);}catch{}
   x.restore();
  x.strokeStyle='#0a0f14';x.lineWidth=14;x.beginPath();x.roundRect(48,71,576,804,27);x.stroke();
  }
- const back=document.createElement('canvas');back.width=c.width;back.height=c.height;const bx=back.getContext('2d');bx.scale(back.width/672,back.height/992);bx.fillStyle='#14212e';bx.fillRect(0,0,672,992); try{const logo=await loadArtImage('/icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);const ih=190,iw=ih*logo.naturalWidth/logo.naturalHeight;bx.drawImage(lc,336-iw/2,420-ih/2,iw,ih)}catch{}
+ const back=document.createElement('canvas');back.width=c.width;back.height=c.height;const bx=back.getContext('2d');bx.scale(back.width/672,back.height/992);bx.fillStyle='#14212e';bx.fillRect(0,0,672,992); try{const logo=await loadArtImage('icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);const ih=190,iw=ih*logo.naturalWidth/logo.naturalHeight;bx.drawImage(lc,336-iw/2,420-ih/2,iw,ih)}catch{}
  bx.fillStyle='#fff';bx.font='800 86px system-ui,sans-serif';bx.textAlign='center';bx.textBaseline='middle';bx.fillText('STEAM',336,650);card.__steamBack=back;
  return c;
 }
@@ -311,10 +312,34 @@ function updateCaption(index){
  el('featured').textContent=card.title;
  el('showDetail').onclick=()=>openDetail(card);
 }
+let __noWebGL=null;
+function noWebGL(){
+ if(__noWebGL===null){
+  const probe=document.createElement('canvas');
+  __noWebGL=!(probe.getContext('webgl2')||probe.getContext('webgl')||probe.getContext('experimental-webgl'));
+ }
+ return __noWebGL;
+}
+// WebGL 不可用（如部分模拟器禁 GPU）或 viewer 初始化失败时，降级为 2D 卡面 + 倒影
+async function face2dFallback(face,card){
+ try{
+  const c=await paintFace(faceSpec(card),false,720);
+  if(face.__card!==card)return;
+  face.__holder.replaceChildren(c);
+  let m=face.querySelector(':scope > canvas.mirror2d');
+  if(!m){m=document.createElement('canvas');m.className='mirror2d';face.append(m)}
+  m.width=c.width;m.height=c.height;
+  const mc=m.getContext('2d');
+  mc.setTransform(1,0,0,1,0,0);mc.clearRect(0,0,m.width,m.height);
+  mc.translate(0,m.height);mc.scale(1,-1);mc.drawImage(c,0,0);
+  face.__ready=true;
+ }catch{/* 保持 __ready=false：该卡位空白但不影响其余功能 */}
+}
 function ensureFaceViewer(face,card,angle){
  if(face.__card===card)return;
  face.__card=card;face.__ready=false;face.__angle=angle;
  const holder=face.__holder;
+ if(noWebGL()){face2dFallback(face,card);return}
  loadViewer().then(async()=>{
   if(face.__card!==card)return;
   let texture;
@@ -345,7 +370,10 @@ function ensureFaceViewer(face,card,angle){
   face.__ready=true;
   face.__viewer.yaw.rotation.y=face.__angle*Math.PI/180;
   face.__viewer.render();
- }).catch((err)=>{console.error('vault viewer',err);window.__viewerError=String(err&&err.message||err)});
+ }).catch(async(err)=>{
+  console.error('vault viewer',err);window.__viewerError=String(err&&err.message||err);
+  face2dFallback(face,card);
+ });
 }
 const stack=el('stack'),faces=new Map(),facePool=[];
 function resetShelfFaces(){for(const f of faces.values())f.__viewer?.close?.();for(const f of facePool)f.__viewer?.close?.();faces.clear();facePool.length=0;stack.replaceChildren()}
@@ -502,7 +530,7 @@ function wishPrice(c){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=275';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=272';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -561,15 +589,14 @@ const expenseCmp={
 async function renderExpenses(){
  el('other').innerHTML='<div class="expenses" id="expenseRoot">加载中…</div>';
  try{
-  const r=await fetch('/api/expenses',{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'加载失败');
+  const all=await VaultExpenses.list();
   const root=el('expenseRoot');
-  if(!d.expenses.length){
+  if(!all.length){
    root.innerHTML='<div class="empty-state"><p>还没有消费记录</p><button type="button" class="action-chip" id="emptyExpenseAdd">+ 记一笔</button></div>';
    el('emptyExpenseAdd').onclick=()=>openExpenseEditor();
-   el('count').textContent='消费记录 · 0';return;
-  }
-  const all=d.expenses;
-  const years=[...new Set(all.map(x=>String(x.date||'').slice(0,4)).filter(Boolean))].sort().reverse();
+    el('count').textContent='消费记录 · 0';return;
+   }
+   const years=[...new Set(all.map(x=>String(x.date||'').slice(0,4)).filter(Boolean))].sort().reverse();
   const heatYear=expenseFilter.year||years[0]||String(new Date().getFullYear());
   const match=x=>{const dt=String(x.date||'');if(expenseFilter.year&&dt.slice(0,4)!==expenseFilter.year)return false;if(expenseFilter.month&&dt.slice(5,7)!==expenseFilter.month)return false;if(expenseFilter.day&&dt.slice(8,10)!==expenseFilter.day)return false;return true};
   const shown=all.filter(match).sort(expenseCmp[expenseSort]||expenseCmp['date-desc']);
@@ -611,8 +638,8 @@ async function renderExpenses(){
    const imgs=(Array.isArray(x.noteImages)&&x.noteImages.length?x.noteImages:[x.noteImage]).filter(Boolean);
    if(imgs.length){const wrap=document.createElement('span');wrap.className='expense-thumbs';for(const u of imgs.slice(0,3)){const im=document.createElement('img');im.src=u;im.alt='';wrap.append(im)}if(imgs.length>3){const more=document.createElement('span');more.className='expense-thumb-more';more.textContent='+'+(imgs.length-3);wrap.append(more)}main.append(wrap)}
    const amount=document.createElement('span');amount.className='expense-amount';amount.textContent=(x.currency==='CNY'?'¥':x.currency+' ')+Number(x.amount||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2});
-   const del=document.createElement('button');del.type='button';del.className='icon expense-del';del.setAttribute('aria-label','删除');del.textContent='×';
-   del.onclick=async(e)=>{e.stopPropagation();if(!confirm('删除这条消费记录？'))return;const rr=await fetch('/api/expenses?id='+encodeURIComponent(x.id),{method:'DELETE',credentials:'same-origin'});if(rr.ok)renderExpenses();else alert('删除失败')};
+    const del=document.createElement('button');del.type='button';del.className='icon expense-del';del.setAttribute('aria-label','删除');del.textContent='×';
+    del.onclick=async(e)=>{e.stopPropagation();if(!confirm('删除这条消费记录？'))return;try{await VaultExpenses.remove(x.id);renderExpenses()}catch{alert('删除失败')}};
    row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label','查看消费详情：'+x.title);
    row.onclick=()=>openExpenseDetail(x);
    row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openExpenseDetail(x)}};
@@ -648,8 +675,8 @@ function openExpenseEditor(item){
  drawImages();
  if(item){const f=dlg.querySelector('form');f.querySelector('[name=date]').value=item.date||today;if(item.kind)f.querySelector('[name=kind]').value=item.kind;f.querySelector('[name=platform]').value=item.platform||'';f.querySelector('[name=title]').value=item.title||'';f.querySelector('[name=amount]').value=item.amount??'';f.querySelector('[name=currency]').value=item.currency||'CNY';f.querySelector('[name=note]').value=item.note||''}
  pick.onclick=()=>file.click();
- file.onchange=async()=>{const fs=[...file.files];if(!fs.length)return;pick.disabled=true;pick.textContent='上传中…';try{for(const f of fs){if(images.length>=9)break;const fd=new FormData();fd.append('file',f);const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');if(d.urls&&d.urls[0])images.push(d.urls[0])}}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}finally{pick.disabled=false;file.value='';drawImages()}};
- dlg.querySelector('form').onsubmit=async(e)=>{e.preventDefault();const f=new FormData(e.target);const body=Object.fromEntries(f);body.noteImages=images;body.noteImage=images[0]||'';try{const r=await fetch(item?'/api/expenses?id='+encodeURIComponent(item.id):'/api/expenses',{method:item?'PUT':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error||'保存失败');dlg.close();renderExpenses()}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}};
+ file.onchange=async()=>{const fs=[...file.files];if(!fs.length)return;pick.disabled=true;pick.textContent='上传中…';try{for(const f of fs){if(images.length>=9)break;const u=await VaultExpenses.uploadImage(f);if(u)images.push(u)}}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}finally{pick.disabled=false;file.value='';drawImages()}};
+  dlg.querySelector('form').onsubmit=async(e)=>{e.preventDefault();const f=new FormData(e.target);const body=Object.fromEntries(f);body.noteImages=images;body.noteImage=images[0]||'';try{await VaultExpenses.save(body,item?item.id:undefined);dlg.close();renderExpenses()}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}};
  dlg.addEventListener('close',()=>dlg.remove());
 }
 async function openSteamDirectory(){
@@ -658,7 +685,7 @@ async function openSteamDirectory(){
  document.body.append(dlg);dlg.showModal();
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.addEventListener('close',()=>dlg.remove());
  const input=dlg.querySelector('#steamQuery'),box=dlg.querySelector('#steamResults');let timer;let seq=0;
- const run=async()=>{const q=input.value.trim();if(!q){box.innerHTML='<p class="note">输入游戏名搜索 Steam 官方商店</p>';return}box.textContent='搜索中…';const my=++seq;try{const r=await fetch('/api/steam-search?q='+encodeURIComponent(q),{credentials:'same-origin'});const d=await r.json();if(my!==seq)return;if(!r.ok)throw Error(d.error||'搜索失败');box.replaceChildren();if(!d.results.length){box.textContent='没有找到';return}for(const x of d.results){const b=document.createElement('button');b.type='button';b.className='steam-result';const im=document.createElement('img');im.src=x.cover;im.alt='';im.loading='lazy';const t=document.createElement('span');t.textContent=x.name;b.append(im,t);b.onclick=async()=>{b.disabled=true;const release=customRelease('custom-'+crypto.randomUUID(),1,{name:x.name,platform:'Steam'});release.custom.appid=String(x.id);catalog.set(release.id,release);dlg.close();el('directory').close();editRecord(makeCard(release.id),state.tab==='wish');const bi=el('boxImage');if(bi&&!bi.value&&x.cover){bi.value=x.cover;syncArtPreviews()}const vertical='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/'+x.id+'/library_600x900.jpg';(async()=>{let cover='';try{cover=await imageCoverData(vertical)}catch{}if(!cover){try{cover=await imageCoverData(x.cover)}catch{}}if(!cover)return;const data='data:image/jpeg;base64,'+cover;release.custom.cover=data;const bi2=el('boxImage');if(bi2&&document.querySelector('#saveForm')?.open&&(!bi2.value||bi2.value===x.cover)){bi2.value=data;syncArtPreviews()}})();(async()=>{try{const rr=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(x.id),{credentials:'same-origin'});const dd=await rr.json();if(!rr.ok||!dd.releaseDate)return;release.releaseDate=dd.releaseDate;const rd=el('releaseDate');if(rd&&!rd.value)rd.value=dd.releaseDate}catch{}})()};box.append(b)}}catch(e){if(my===seq)box.textContent=String(e.message||e)}};
+ const run=async()=>{const q=input.value.trim();if(!q){box.innerHTML='<p class="note">输入游戏名搜索 Steam 官方商店</p>';return}if(!VaultLibrary.online()){box.textContent='离线模式暂不支持 Steam 商店搜索，请连接服务器后使用';return}box.textContent='搜索中…';const my=++seq;try{const r=await fetch('/api/steam-search?q='+encodeURIComponent(q),{credentials:'same-origin'});const d=await r.json();if(my!==seq)return;if(!r.ok)throw Error(d.error||'搜索失败');box.replaceChildren();if(!d.results.length){box.textContent='没有找到';return}for(const x of d.results){const b=document.createElement('button');b.type='button';b.className='steam-result';const im=document.createElement('img');im.src=x.cover;im.alt='';im.loading='lazy';const t=document.createElement('span');t.textContent=x.name;b.append(im,t);b.onclick=async()=>{b.disabled=true;const release=customRelease('custom-'+crypto.randomUUID(),1,{name:x.name,platform:'Steam'});release.custom.appid=String(x.id);catalog.set(release.id,release);dlg.close();el('directory').close();editRecord(makeCard(release.id),state.tab==='wish');const bi=el('boxImage');if(bi&&!bi.value&&x.cover){bi.value=x.cover;syncArtPreviews()}const vertical='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/'+x.id+'/library_600x900.jpg';(async()=>{let cover='';try{cover=await imageCoverData(vertical)}catch{}if(!cover){try{cover=await imageCoverData(x.cover)}catch{}}if(!cover)return;const data='data:image/jpeg;base64,'+cover;release.custom.cover=data;const bi2=el('boxImage');if(bi2&&document.querySelector('#saveForm')?.open&&(!bi2.value||bi2.value===x.cover)){bi2.value=data;syncArtPreviews()}})();(async()=>{try{const rr=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(x.id),{credentials:'same-origin'});const dd=await rr.json();if(!rr.ok||!dd.releaseDate)return;release.releaseDate=dd.releaseDate;const rd=el('releaseDate');if(rd&&!rd.value)rd.value=dd.releaseDate}catch{}})()};box.append(b)}}catch(e){if(my===seq)box.textContent=String(e.message||e)}};
  input.oninput=()=>{clearTimeout(timer);timer=setTimeout(run,350)};input.focus();
 }
 function openPlatformPicker(){
@@ -782,8 +809,10 @@ async function openDetail(c,push=true,keepView=false){
   if(version===v)poster.replaceChildren(image);
   return image;
  });
- try{
-  const [texture]=await Promise.all([face,loadViewer()]);
+  try{
+   // WebGL 不可用时不再加载 viewer.js，直接显示 2D 正面（与下方 catch 文案一致）
+   if(noWebGL()){await face;if(version===v)el('hint').textContent=t('当前设备显示卡带正面');return}
+   const [texture]=await Promise.all([face,loadViewer()]);
   if(version!==v)return;
   viewer??=new AndroidViewer.Viewer(stage, {animateReset:true});window.__vaultViewer=viewer;
   await viewer.show(c,texture);
@@ -815,6 +844,10 @@ el('close').onclick=()=>history.back();
 document.onkeydown=e=>{if(e.key==='Escape'&&(closeDetailMenu(true)||closeAppMenu(true))){e.preventDefault();return}if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&(state.search||state.detail)){e.preventDefault();history.back()}};
 el('searchOpen').onclick=openSearch;
 el('fan').onclick=()=>{state.fan=!state.fan;localStorage.setItem('vault-fan',state.fan);render();el('calendar').contentWindow?.refreshCovers?.()};
+const refreshBtn=document.getElementById('refreshBtn');
+if(refreshBtn)refreshBtn.onclick=()=>location.reload();
+const connectServer=document.getElementById('connectServer');
+if(connectServer){if(window.CVShell&&window.CVShell.isHarmony)connectServer.hidden=false;connectServer.onclick=()=>window.CVShell&&window.CVShell.openSettings()}
 const bannerToggle=document.getElementById('bannerToggle');
 if(bannerToggle){const sync=()=>bannerToggle.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));sync();bannerToggle.onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));sync();resetShelfFaces();render();if(state.detail){const dc=cardBy(state.detail);if(dc)openDetail(dc,false,true)}el('calendar').contentWindow?.refreshCovers?.()}}
 const hdrBanner=document.getElementById('hdrBanner'),hdrFan=document.getElementById('hdrFan'),hdrSettings=document.getElementById('hdrSettings');
@@ -866,7 +899,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=275';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=272';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -905,9 +938,9 @@ function openDirectory(query='',gen=0){
 function showAddGameSheet(){
  const box=el('addGameChoices');box.replaceChildren();
  for(const o of [
-  {key:'NS1',gen:1,icon:'/icons/platform-ns1-red.png',sub:'搜索 Switch 游戏库'},
-  {key:'NS2',gen:2,icon:'/icons/platform-ns2-red.png',sub:'搜索 Switch 2 游戏库'},
-  {key:'Steam',gen:0,icon:'/icons/platform-steam.svg',sub:'搜索 Steam 商店'}
+   {key:'NS1',gen:1,icon:'icons/platform-ns1-red.png',sub:'搜索 Switch 游戏库'},
+   {key:'NS2',gen:2,icon:'icons/platform-ns2-red.png',sub:'搜索 Switch 2 游戏库'},
+   {key:'Steam',gen:0,icon:'icons/platform-steam.svg',sub:'搜索 Steam 商店'}
  ]){
   const b=document.createElement('button');b.type='button';b.className='add-game-option';
   b.setAttribute('aria-label',t('添加游戏')+'：'+o.key);
@@ -1162,7 +1195,7 @@ async function openCropEditor(inputId,aspect,allowSize=false){
  const stage=dlg.querySelector('.crop-stage'),img=dlg.querySelector('.crop-stage img'),zoom=dlg.querySelector('.crop-zoom input');
  stage.style.aspectRatio=allowSize?ow+' / '+oh:aspect;
  const rel=catalog.get(el('edition').value),gen=rel?.gen===2?2:1;
-  if(inputId==='cartImage'){const bn=dlg.querySelector('.crop-banner');bn.hidden=false;bn.style.backgroundImage='url(/banner-switch'+gen+'.png?v=47)';bn.style.backgroundSize='contain';bn.style.backgroundColor='rgba(230,0,18,.45)'}
+   if(inputId==='cartImage'){const bn=dlg.querySelector('.crop-banner');bn.hidden=false;bn.style.backgroundImage='url(banner-switch'+gen+'.png?v=47)';bn.style.backgroundSize='contain';bn.style.backgroundColor='rgba(230,0,18,.45)'}
  img.src=artPreviewUrl(url);
  const layout=()=>{const sw=stage.clientWidth,sh=stage.clientHeight;const base=Math.max(sw/im.width,sh/im.height)*1.18;const dw=im.width*base*crop.zoom,dh=im.height*base*crop.zoom;const mx=Math.max(0,Math.abs(dw-sw)/2/sw),my=Math.max(0,Math.abs(dh-sh)/2/sh);crop.ox=clampN(crop.ox,-mx,mx);crop.oy=clampN(crop.oy,-my,my);img.style.width=dw+'px';img.style.height=dh+'px';img.style.left='50%';img.style.top='50%';img.style.transform=`translate(-50%,-50%) translate(${crop.ox*sw}px,${crop.oy*sh}px)`};
  const sizeInputs=dlg.querySelectorAll('.crop-size input');
@@ -1403,6 +1436,24 @@ function notice(text,accept){
 window.backupNotice=msg=>notice(t(msg));
 el('exportBtn').onclick=()=>{try{VaultLibrary.exportFile(JSON.stringify(exportBackup(records),null,2))}catch(e){backupNotice(e.message)}};
 el('importBtn').onclick=()=>VaultLibrary.importFile();
+const passwordBtn=el('passwordBtn');
+if(passwordBtn){
+ passwordBtn.hidden=!VaultLibrary.online();
+ passwordBtn.onclick=()=>{el('passwordError').textContent='';el('newPassword').value='';el('newPassword2').value='';el('passwordDialog').showModal();el('newPassword').focus()};
+ el('savePassword').onclick=async()=>{
+  const p=el('newPassword').value;
+  if(!p){el('passwordError').textContent=t('请输入新密码');return}
+  if(p!==el('newPassword2').value){el('passwordError').textContent=t('两次输入不一致');return}
+  el('savePassword').disabled=true;
+  try{
+   const r=await fetch('/api/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p}),credentials:'same-origin'});
+   const d=await r.json().catch(()=>({}));
+   if(!r.ok)throw Error(d.error||t('保存失败，请稍后重试'));
+   el('passwordDialog').close();notice(t('密码已更新'));
+  }catch(e){el('passwordError').textContent=String(e.message||e)}
+  finally{el('savePassword').disabled=false}
+ };
+}
 window.receiveBackup=text=>{
  try{
   const merged=mergeBackup(records,importBackup(JSON.parse(text),catalog));
@@ -1417,7 +1468,7 @@ window.vaultBack=()=>{
  if(dismissChoices())return true;
  if(el('notice').open){el('notice').close();return true}
  if(el('options').open&&!el('languagePage').hidden){backToPreferences();return true}
- for(const id of ['updatePrompt','removeForm','fanPreview','saveForm','directory','ordering','options'])if(el(id).open){el(id).close();return true}
+  for(const id of ['updatePrompt','removeForm','fanPreview','saveForm','directory','ordering','options','passwordDialog'])if(el(id).open){el(id).close();return true}
  if(state.detail||state.search){history.back();return true}
  if(state.tab==='timeline'&&el('calendar').contentWindow.calendarBack?.())return true;
  if(state.tab!=='shelf'){state.tab='shelf';render();return true}return false;
