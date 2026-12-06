@@ -41,14 +41,14 @@ CV_PASSWORD='你的密码' node server.js
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `CV_PASSWORD` | 空 | 访问密码。留空则**任何人都能读写**，只建议本机调试时留空 |
+| `CV_PASSWORD` | 空 | 初始访问密码。留空则**任何人都能读写**，只建议本机调试时留空；登录后可在网页「设置 → 修改密码」里直接改（存 `data/password.hash`，优先于本变量） |
 | `CV_PORT` | `8787` | 监听端口 |
 | `CV_HOST` | `0.0.0.0` | 监听地址 |
 | `CV_DATA_DIR` | `./data` | 数据目录（数据库、上传图片、备份、会话密钥） |
 | `CV_TRUST_PROXY` | `0` | 放在 nginx 后面时设为 `1`，用 `X-Forwarded-For` 识别访客 IP |
 | `CV_COOKIE_SECURE` | `0` | HTTPS 访问时设为 `1`，给会话 cookie 加 `Secure` 标记 |
 
-忘记密码不用找回，改 `CV_PASSWORD` 重启即可；已登录的 cookie 会自然失效（签名密钥不变，但登录判断走密码开关）。想强制所有设备重新登录，删掉 `data/secret.key` 再重启。
+忘记密码不用找回：在网页「设置 → 修改密码」里直接改即可；也可以删除 `data/password.hash` 回退到 `CV_PASSWORD`（或开放模式）。想强制所有设备重新登录，删掉 `data/secret.key` 再重启。
 
 ## 部署到 NAS
 
@@ -97,12 +97,19 @@ sudo systemctl daemon-reload && sudo systemctl enable --now cartridge-vault
 
 ### 使用
 
-首次启动会让你填服务器地址：
+首次启动会让你填服务器地址，也可以点「跳过」先离线使用：
 
 - 局域网：`http://192.168.1.10:8787`
 - 外网：`https://cards.example.com`
 
-右上角浮动的「⋯」可以刷新页面或改地址。返回键优先走网页历史，退到头再退出 App。
+两种模式：
+
+- **在线**：WebView 直连服务器，数据实时同步
+- **离线**：加载打包在 App 里的网页壳（rawfile，不含大图和 3D 模型，约 6MB），数据存在本地 localStorage，随时可从菜单「连接服务器」切回在线
+
+网页顶栏「⋯」菜单里有「刷新」（在线重拉数据 / 离线重渲本地库）和「连接服务器」（改地址）。返回键优先走网页历史，退到头再退出 App。
+
+改了 `public/` 后要重跑 `node tools/sync-web-assets.mjs public harmony/entry/src/main/resources/rawfile` 再构建，否则离线壳还是旧资源。
 
 ### 关于明文 HTTP
 
@@ -142,6 +149,7 @@ data/
 | GET | `/api/health` | 健康检查，返回是否启用密码 |
 | GET | `/api/session` | 当前登录状态 |
 | POST | `/api/login` | `{ password }`，成功后下发 30 天 cookie |
+| POST | `/api/password` | `{ password }`，修改密码（需已登录），立即生效 |
 | POST | `/api/logout` | 退出 |
 | GET | `/api/items?type=&platform=&tag=&q=&sort=` | 列表，`type` 为 `owned` / `wish` |
 | POST | `/api/items` | 新建 |

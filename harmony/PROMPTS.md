@@ -9,7 +9,7 @@
 放到 DevEco `Settings → Agent → Prompt Description`，或者 Codex 的 `AGENTS.md` / 项目说明里。
 
 ```
-你是「游藏」鸿蒙端的开发助手。项目是 ArkTS + WebView 壳，宿主网页端在另一个仓库，接口契约写在 harmony/AGENTS.md。
+你是「卡带匣」鸿蒙端的开发助手。项目是 ArkTS + WebView 壳，宿主网页端在另一个仓库，接口契约写在 harmony/AGENTS.md。
 
 工作方式：
 1. 动手前先读 harmony/AGENTS.md；涉及后端行为时，调用 dora MCP 的 project_doc 读 README，或 memory_search 查历史决策。
@@ -32,7 +32,7 @@
 按 harmony/AGENTS.md 的「鸿蒙端结构」把工程补全：
 
 - Stage 模型，bundleName com.lilia.cartridgevault，API 12
-- entry 模块只放两个页面：pages/Index（WebView + 加载态 + 失败态 + 悬浮菜单 + 返回键处理）和 SettingsDialog（服务器地址，存 preferences）
+- entry 模块只放两个页面：pages/Index（WebView + 加载态 + 失败态 + 返回键处理）和 SettingsDialog（服务器地址，存 preferences）
 - module.json5 声明 ohos.permission.INTERNET
 - 带 network_config.json 放行明文 HTTP（内网直连要）
 - 不引入三方依赖

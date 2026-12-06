@@ -145,15 +145,58 @@ function draw() {
   drawDay();
 }
 
+// 离线兜底：从打包的 NSVault 发售目录派生 NS 发售数据（复刻 server.js /api/calendar 的 releases 派生逻辑）。
+async function loadLocalEvents() {
+  const r = await fetch('library/releases.json');
+  if (!r.ok) throw new Error('发售数据不可用');
+  const releases = await r.json();
+  const events = [];
+  const seen = new Set();
+  for (const rel of releases) {
+    const date = rel.first;
+    const title = rel.english || rel.name;
+    if (!date || !title) continue;
+    const key = 'ns|' + title + '|' + date;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const market = rel.dates && rel.dates.USA ? 'USA' : Object.keys(rel.dates || {})[0] || 'JPN';
+    const art = (rel.regional && (rel.regional[market] || rel.regional.JPN)) || rel;
+    const coverPath = art && (art.original || art.fan);
+    events.push({
+      platform: 'ns',
+      id: 'ns' + rel.id,
+      release: rel.id,
+      region: market,
+      gen: rel.gen,
+      title,
+      date,
+      cover: coverPath ? 'library/' + coverPath : '',
+      url: 'https://www.nintendo.com/us/search/?q=' + encodeURIComponent(title),
+    });
+  }
+  events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return { events, offline: true };
+}
+
 async function load() {
   try {
-    const r = await fetch('/api/calendar', { credentials: 'same-origin' });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || '加载失败');
+    let d;
+    try {
+      const r = await fetch('/api/calendar', { credentials: 'same-origin' });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || '加载失败');
+      d = await r.json();
+    } catch (serverErr) {
+      // 服务器不可达（离线壳 /api/calendar 被拦截 404）：用本地发售目录兜底
+      d = await loadLocalEvents();
+    }
     events = Array.isArray(d.events) ? d.events : [];
     if (!events.length) {
       $('msg').textContent = '还没有发售数据。';
       return;
+    }
+    if (d.offline) {
+      const src = document.querySelector('.panel .src');
+      if (src) src.textContent = '离线模式：显示随包收录的 NS 发售目录（NSVault 素材包），不含 Steam 与官方商店实时数据。';
     }
     rebuild();
     if (!byDay.has(today)) {

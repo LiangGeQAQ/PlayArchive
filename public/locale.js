@@ -3,7 +3,7 @@ const system=navigator.language;
 const preferred=/^zh/i.test(system)?(/TW|HK|Hant|MO/i.test(system)?'zh-Hant':'zh-Hans'):system.split('-')[0];
 export const language=localStorage.getItem('vault-language')||document.documentElement.dataset.defaultLanguage||(supported.includes(preferred)?preferred:'en');
 export const defaultCurrency={'zh-Hans':'CNY','zh-Hant':'HKD',en:'USD',ja:'JPY',ko:'KRW'}[language];
-const translations=(await fetch(document.documentElement.dataset.localeFile||'locales.json?v=274').then(r=>r.json()))[language]||{};
+const translations=(await fetch(document.documentElement.dataset.localeFile||'locales.json?v=276').then(r=>r.json()))[language]||{};
 const labels={
  '实体版本':['實體版本','Physical edition','パッケージ版','패키지 에디션'],
  '选填，可自行填写':['選填，可自行填寫','Optional custom edition','任意の版名を入力','에디션 직접 입력 (선택)'],
@@ -54,8 +54,15 @@ const labels={
  '新增记录':['新增紀錄','Records to add','追加件数','추가할 기록'],'合并导入':['合併匯入','Merge backup','統合して読み込む','병합하여 가져오기'],
  '记录数':['紀錄數','Records','件数','기록 수'],'版本数':['版本數','Editions','版数','버전 수'],'搜索':['搜尋','Search','検索','검색'],
  '全部世代':['全部世代','All generations','すべての世代','모든 세대'],'未收录':['未收錄','Unknown','未登録','미등록'],
- '搜索游戏、别名或卡号':['搜尋遊戲、別名或卡號','Name, alias or card number','名前・別名・カード番号','이름, 별명 또는 카드 번호']
-};
+  '搜索游戏、别名或卡号':['搜尋遊戲、別名或卡號','Name, alias or card number','名前・別名・カード番号','이름, 별명 또는 카드 번호'],
+  '修改密码':['修改密碼','Change password','パスワードを変更','비밀번호 변경'],
+  '新密码':['新密碼','New password','新しいパスワード','새 비밀번호'],
+  '再输一遍':['再輸一遍','Confirm password','もう一度入力','다시 입력'],
+  '两次输入不一致':['兩次輸入不一致','Passwords do not match','入力が一致しません','입력이 일치하지 않습니다'],
+  '请输入新密码':['請輸入新密碼','Enter a new password','新しいパスワードを入力してください','새 비밀번호를 입력하세요'],
+  '密码已更新':['密碼已更新','Password updated','パスワードを更新しました','비밀번호가 변경되었습니다'],
+  '保存失败，请稍后重试':['儲存失敗，請稍後重試','Save failed. Try again later.','保存できませんでした。後でもう一度お試しください。','저장하지 못했습니다. 나중에 다시 시도하세요.']
+ };
 export const t=key=>translations[key]??labels[key]?.[['zh-Hant','en','ja','ko'].indexOf(language)]??key;
 export const gameTitle=r=>r.titles?.[language]||(/^zh/.test(language)?r.name:r.english);
 export function localize(root=document.body){

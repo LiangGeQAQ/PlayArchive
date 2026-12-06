@@ -439,14 +439,14 @@ async function handleApi(req, res, url) {
   const { pathname, searchParams } = url;
   const method = req.method;
 
-  if (pathname === '/api/health') return sendJSON(res, 200, { ok: true, auth: auth.enabled, time: new Date().toISOString() });
+  if (pathname === '/api/health') return sendJSON(res, 200, { ok: true, auth: auth.enabled(), time: new Date().toISOString() });
 
   if (pathname === '/api/session' && method === 'GET') {
-    return sendJSON(res, 200, { authRequired: auth.enabled, signedIn: Boolean(auth.sessionFromReq(req)) });
+    return sendJSON(res, 200, { authRequired: auth.enabled(), signedIn: Boolean(auth.sessionFromReq(req)) });
   }
 
   if (pathname === '/api/login' && method === 'POST') {
-    if (!auth.enabled) return sendJSON(res, 200, { ok: true });
+    if (!auth.enabled()) return sendJSON(res, 200, { ok: true });
     const ip = clientIp(req);
     if (auth.tooManyAttempts(ip)) return sendJSON(res, 429, { error: '尝试次数过多，请 10 分钟后再试' });
     const body = JSON.parse((await readBody(req, 4096)).toString('utf8') || '{}');
@@ -466,6 +466,19 @@ async function handleApi(req, res, url) {
 
   // 以下接口都需要登录（未设置密码时自动放行）
   if (!auth.sessionFromReq(req)) return sendJSON(res, 401, { error: '请先登录' });
+
+  if (pathname === '/api/password' && method === 'POST') {
+    const body = JSON.parse((await readBody(req, 4096)).toString('utf8') || '{}');
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!password || password.length > 128) return sendJSON(res, 400, { error: '密码长度需在 1-128 位之间' });
+    try {
+      auth.setPassword(password);
+      auth.clearFailures(clientIp(req));
+      return sendJSON(res, 200, { ok: true });
+    } catch {
+      return sendJSON(res, 500, { error: '保存密码失败，请检查 data 目录可写' });
+    }
+  }
 
   if (pathname === '/api/vault' && (method === 'GET' || method === 'PUT')) {
     const file = path.join(store.DATA_DIR, 'vault.json');
@@ -931,7 +944,7 @@ server.listen(PORT, HOST, () => {
   store.load();
   console.log(`[cartridge-vault] http://${HOST}:${PORT}`);
   console.log(`[cartridge-vault] 数据目录 ${store.DATA_DIR}`);
-  console.log(`[cartridge-vault] 登录密码${auth.enabled ? '：已启用' : '：未设置（CV_PASSWORD），当前为开放模式，建议尽快设置'}`);
+  console.log(`[cartridge-vault] 登录密码${auth.enabled() ? '：已启用' : '：未设置（CV_PASSWORD），当前为开放模式，建议尽快设置'}`);
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
