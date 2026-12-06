@@ -103,8 +103,8 @@ export async function paintOverlay(ctx,release,region,code,banner=true){
   ctx.save();ctx.beginPath();ctx.roundRect(48,top,576,bh,[27,27,0,0]);ctx.clip();
   const n=release.gen===2?2:1;
   ctx.fillStyle='#e60012';ctx.fillRect(48,top,576,bh);
-  let img=null;try{img=await load('/banner-switch'+n+'.png?v=46')}catch(e){}
-   if(img){const maxH=bh*(n===2?.82:.62),maxW=430,s=Math.min(1,maxH/img.naturalHeight,maxW/img.naturalWidth),iw=img.naturalWidth*s,ih=img.naturalHeight*s;ctx.drawImage(img,336-iw/2,top+(bh-ih)/2,iw,ih)}
+  let img=null;try{img=await load('/banner-switch'+n+'.png?v=47')}catch(e){}
+   if(img){const maxH=bh*0.62,maxW=430,s=Math.min(1,maxH/img.naturalHeight,maxW/img.naturalWidth),iw=img.naturalWidth*s,ih=img.naturalHeight*s;ctx.drawImage(img,336-iw/2,top+(bh-ih)/2,iw,ih)}
   else{ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 40px system-ui,sans-serif';ctx.fillText('NINTENDO SWITCH',336,top+bh*.58)}
   ctx.restore();
  }
