@@ -381,7 +381,7 @@ function paintStack(position){
   face.style.zIndex=1000-Math.round(dist*10);
   face.__angle=angle;
   if(face.__viewer&&face.__ready){face.__viewer.yaw.rotation.y=angle*Math.PI/180;face.__viewer.render()}
-  face.style.setProperty('--turn',platformOf(shelfCards[i])==='Steam'?angle+'deg':'0deg');
+  face.style.setProperty('--turn','0deg');
   face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*7.5+'px) rotateX(var(--tilt-x,0deg)) rotateY(calc(var(--tilt-y,0deg) + var(--turn,0deg))) scale('+scale+')';
  }
 }
@@ -502,7 +502,7 @@ function wishPrice(c){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=267';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=268';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -866,7 +866,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=267';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=268';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1076,8 +1076,10 @@ function editRecord(c,wish){
   try{
   const release=el('edition').value,region=el('market').value;
   let physicalEdition=el('physicalEdition').value.trim();if(!physicalEdition&&editingSteam)physicalEdition='数字版';
-  if(wish&&records.some(r=>r.id!==existing?.id&&r.wish&&r.release===release&&(r.region||'')===region&&physicalEditionKey(r.physicalEdition)===physicalEditionKey(physicalEdition))){
-   el('saveError').textContent=t('这个版本已在心愿单中。');return;
+  if(!existing){
+   const normName=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+   const dup=records.find(r=>r.release===release||(r.custom&&selectedRelease.custom&&normName(r.custom.name)===normName(selectedRelease.custom.name)));
+   if(dup){el('saveError').textContent=(dup.wish?t('已在心愿单中：'):t('已在陈列架中：'))+(dup.custom?.name||catalog.get(dup.release)?.name||'');return}
   }
   const entry={...existing,id:existing?.id||crypto.randomUUID().toUpperCase(),release,region,wish,
    currency:el('currency').value,printedCode:el('printed').value.trim().toUpperCase()};
