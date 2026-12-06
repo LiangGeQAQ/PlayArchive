@@ -31,7 +31,7 @@
 ```
 按 harmony/AGENTS.md 的「鸿蒙端结构」把工程补全：
 
-- Stage 模型，bundleName com.lilia.cartridgevault，API 12
+- Stage 模型，bundleName com.liliaw.playarchive，API 12
 - entry 模块只放两个页面：pages/Index（WebView + 加载态 + 失败态 + 返回键处理）和 SettingsDialog（服务器地址，存 preferences）
 - module.json5 声明 ohos.permission.INTERNET
 - 带 network_config.json 放行明文 HTTP（内网直连要）

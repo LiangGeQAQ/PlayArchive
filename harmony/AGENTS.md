@@ -62,7 +62,7 @@ node tools/sync-web-assets.mjs public harmony/entry/src/main/resources/rawfile
 ## 构建约束
 
 - Stage 模型，`compatibleSdkVersion` 为 `5.0.0(12)`，DevEco Studio 5.0+
-- 包名 `com.lilia.cartridgevault`（上架前要改）
+- 包名 `com.liliaw.playarchive`
 - 权限只有 `ohos.permission.INTERNET`
 - 明文 HTTP：`network_config.json` 里 `cleartextTrafficPermitted = true`，为内网直连；只用 HTTPS 时改 false
 - 签名：`build-profile.json5` 的 `signingConfigs` 是空的，IDE 里开自动签名，别往仓库塞证书
