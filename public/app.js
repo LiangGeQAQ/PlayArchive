@@ -484,7 +484,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=260';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=261';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -847,7 +847,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=260';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=261';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1005,7 +1005,7 @@ function editRecord(c,wish){
   const [msrpCurrency,msrpAmount]=(existing?.msrp||((existing?.currency||currency||defaultCurrency)+' ')).split(' ');
   el('msrp').value=msrpAmount||'';el('msrpCurrency').value=msrpCurrency;updateMsrpCurrency();
  el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.cartImage||existing?.boxImage||(existing?.custom?.cover?'data:image/jpeg;base64,'+existing.custom.cover:'')||(selectedRelease?.custom?.cover?'data:image/jpeg;base64,'+selectedRelease.custom.cover:'');cropDrafts.boxImage=existing?.cartCrop||existing?.boxCrop||null;syncArtPreviews();
- el('physicalEdition').value=existing?.physicalEdition||'';
+ el('physicalEdition').value=existing?.physicalEdition||(editingSteam?'数字版':'');
  const rd0=existing?.releaseDate||selectedRelease?.releaseDate||(c.date&&c.date!=='—'?c.date:'');el('releaseDate').value=String(rd0).slice(0,10);
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  linkDrafts=(existing?.links||[]).map(l=>({label:l.label||'',url:l.url||''}));
@@ -1055,7 +1055,7 @@ function editRecord(c,wish){
  dlg.querySelector('form').onsubmit=e=>{
   e.preventDefault();
   const release=el('edition').value,region=el('market').value;
-  const physicalEdition=el('physicalEdition').value.trim();
+  let physicalEdition=el('physicalEdition').value.trim();if(!physicalEdition&&editingSteam)physicalEdition='数字版';
   if(wish&&records.some(r=>r.id!==existing?.id&&r.wish&&r.release===release&&(r.region||'')===region&&physicalEditionKey(r.physicalEdition)===physicalEditionKey(physicalEdition))){
    el('saveError').textContent=t('这个版本已在心愿单中。');return;
   }
