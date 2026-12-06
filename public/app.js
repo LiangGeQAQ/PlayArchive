@@ -64,7 +64,7 @@ const collator=new Intl.Collator(language,{numeric:true,sensitivity:'base'});
 const games=new Map();
 for(const release of releases){
  if(!games.has(release.game))games.set(release.game,{editions:[],terms:[]});
- const game=games.get(release.game);game.editions.push(release);game.terms.push(release.name,release.english,...release.terms);
+ const game=games.get(release.game);if(!game)continue;game.editions.push(release);game.terms.push(release.name,release.english,...release.terms);
 }
 for(const game of games.values()){
  game.lookup=searchEntry(game.editions[0],gameTitle(game.editions[0]),game.terms);
@@ -99,7 +99,8 @@ function syncLibrary(){
   }
  }
  for(const [id,names] of physicalNames){
-  const game=games.get(id),first=game.editions[0],byGen=new Map(),all=new Set();
+  const game=games.get(id);if(!game||!game.editions.length)continue;
+  const first=game.editions[0],byGen=new Map(),all=new Set();
   for(const release of game.editions){
    const recorded=names.get(release.gen);
    if(!recorded)continue;
@@ -500,7 +501,7 @@ function wishPrice(c){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=264';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=265';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -864,7 +865,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=264';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=265';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -882,7 +883,7 @@ function moreGames(){
  const list=el('gameList'),page=directoryResults.slice(directoryCount,directoryCount+40);
  list.querySelector('.more')?.remove();
  for(const game of page){
-  const gen=directoryGen.value,editions=game.editions.filter(r=>!gen||r.gen===gen),release=editions[0];
+  const gen=directoryGen.value,editions=(game&&game.editions||[]).filter(r=>!gen||r.gen===gen),release=editions[0];if(!release)continue;
   list.append(textButton(gameTitle(release)+' · '+editions.map(r=>'NS'+r.gen).join(' / '),()=>{
    editRecord(makeCard(release.id),state.tab==='wish');
   }));
@@ -1013,7 +1014,7 @@ function editRecord(c,wish){
  const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
  const selectedRelease=catalog.get(c.release);
  editingSteam=(c.platform||selectedRelease.platform)==='Steam';if(el('marketLabelText'))el('marketLabelText').textContent=t(editingSteam?'账号地区':'卡带地区');editingPlatform=c.platform||selectedRelease.platform||'NS';coverAspectDraft=existing?.coverAspect||null;
- const editions=selectedRelease.custom?[selectedRelease]:games.get(selectedRelease.game).editions;
+ const editions=selectedRelease.custom?[selectedRelease]:(games.get(selectedRelease.game)?.editions||[selectedRelease]);
  const dlg=el('saveForm'),field=wish?'target':'paid';
  const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
  el('saveTitle').textContent=existing?(converting?'移到陈列架':'编辑'):(wish?'加入心愿单':'记录到陈列架');
