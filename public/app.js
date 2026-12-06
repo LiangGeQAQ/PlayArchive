@@ -256,7 +256,7 @@ function row(c,grid,action,detailArrow=false){
  if(detailArrow){entry.className='row shelf-row';entry.append(b)}
  entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
  const img=cardFace(c,!grid);
- if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);const holder=document.createElement('span');holder.className='cardart';holder.append(img);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;holder.append(f)}art.append(holder);b.append(art)}else b.append(img);
+ if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);const holder=document.createElement('span');holder.className='cardart';holder.append(img);art.append(holder);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;art.append(f)}b.append(art)}else b.append(img);
  const copy=document.createElement('span');copy.className='copy';
  const title=document.createElement('b');title.textContent=c.title;
  const lineParts=[platformOf(c),market(c),c.physicalEdition];
@@ -479,7 +479,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=238';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=240';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -841,7 +841,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=238';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=240';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
