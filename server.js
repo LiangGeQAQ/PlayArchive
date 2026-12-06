@@ -695,6 +695,8 @@ async function handleApi(req, res, url) {
         const amount = Math.max(0, Math.round(Number(body.amount || 0) * 100) / 100);
         if (!title) return sendJSON(res, 400, { error: '名称不能为空' });
         if (!Number.isFinite(amount) || amount <= 0) return sendJSON(res, 400, { error: '金额需大于 0' });
+        const rawImages = Array.isArray(body.noteImages) ? body.noteImages : (body.noteImage ? [body.noteImage] : []);
+        const noteImages = rawImages.map((s) => String(s || '')).filter((s) => /^\/uploads\/[A-Za-z0-9._-]+$/.test(s)).slice(0, 9);
         const item = {
           id: crypto.randomUUID(),
           date: /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? body.date : (()=>{const n=new Date();return new Date(n.getTime()-n.getTimezoneOffset()*60000).toISOString().slice(0,10)})(),
@@ -704,7 +706,8 @@ async function handleApi(req, res, url) {
           amount,
           currency: String(body.currency || 'CNY').trim().slice(0, 8).toUpperCase() || 'CNY',
           note: String(body.note || '').trim().slice(0, 300),
-          noteImage: /^\/uploads\/[A-Za-z0-9._-]+$/.test(String(body.noteImage || '')) ? body.noteImage : '',
+          noteImages,
+          noteImage: noteImages[0] || '',
           createdAt: new Date().toISOString(),
         };
         const list = readExpenses(); list.push(item); writeExpenses(list);
@@ -721,6 +724,10 @@ async function handleApi(req, res, url) {
         const amount = Math.max(0, Math.round(Number(body.amount ?? cur.amount ?? 0) * 100) / 100);
         if (!title) return sendJSON(res, 400, { error: '名称不能为空' });
         if (!Number.isFinite(amount) || amount <= 0) return sendJSON(res, 400, { error: '金额需大于 0' });
+        const rawImages = body.noteImages !== undefined
+          ? (Array.isArray(body.noteImages) ? body.noteImages : [])
+          : (body.noteImage !== undefined ? (body.noteImage ? [body.noteImage] : []) : (Array.isArray(cur.noteImages) ? cur.noteImages : [cur.noteImage].filter(Boolean)));
+        const noteImages = rawImages.map((s) => String(s || '')).filter((s) => /^\/uploads\/[A-Za-z0-9._-]+$/.test(s)).slice(0, 9);
         const next = {
           ...cur,
           date: /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? body.date : cur.date,
@@ -730,7 +737,8 @@ async function handleApi(req, res, url) {
           amount,
           currency: String(body.currency ?? cur.currency ?? 'CNY').trim().slice(0, 8).toUpperCase() || 'CNY',
           note: String(body.note ?? cur.note ?? '').trim().slice(0, 300),
-          noteImage: body.noteImage === undefined ? cur.noteImage : (/^\/uploads\/[A-Za-z0-9._-]+$/.test(String(body.noteImage)) ? body.noteImage : ''),
+          noteImages,
+          noteImage: noteImages[0] || '',
           updatedAt: new Date().toISOString(),
         };
         list[idx] = next; writeExpenses(list);
