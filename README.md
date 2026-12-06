@@ -29,10 +29,10 @@
 
 需要 Node.js 18 以上，零第三方依赖，不用 `npm install`。
 
-仓库地址：`http://192.168.71.107:3000/LiliaW/cartridge-vault`（内网 Gitea，私有仓库）
+仓库地址：https://github.com/LiangGeQAQ/PlayArchive
 
 ```bash
-git clone http://192.168.71.107:3000/LiliaW/cartridge-vault.git cartridge-vault
+git clone https://github.com/LiangGeQAQ/PlayArchive.git cartridge-vault
 cd cartridge-vault
 CV_PASSWORD='你的密码' node server.js
 ```

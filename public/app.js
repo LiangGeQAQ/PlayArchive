@@ -223,6 +223,7 @@ const norm=s=>s.normalize('NFKC').toLowerCase().trim();
 const cardBy=id=>cards.find(c=>c.id===id);
 const market=c=>{const steam=platformOf(c)==='Steam';const map=steam?accountRegions:regions;return t(map[c.region]||(steam?'未设置':'地区未记录'))};
 const pool=()=>state.tab==='shelf'?owned:state.tab==='wish'?wishes:cards;
+let wishTags=new Set();
 const filtered=()=>pool().filter(c=>!state.platforms.size||state.platforms.has(platformOf(c)));
 function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
 function steamCoverOf(c){return c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:'')}
@@ -237,6 +238,17 @@ function steamThumb(c,banner=false,threeD=false){const s=document.createElement(
  if(threeD){s.classList.add('steam-3d');s.append(makeSteamCard(c,24,banner));if(src){const r=document.createElement('img');r.className='steam-reflection';r.src=src;r.alt='';s.append(r)}return s}
  if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
 function cardFace(c,small){return platformOf(c)==='Steam'?steamThumb(c,false):faceElement({...faceSpec(c),banner:false},small)}
+function isReleased(c){
+ const rel=catalog.get(c.release),ds=Object.values(rel?.dates||{}).filter(Boolean).map(String);
+ if(!ds.length)return false;
+ const n=new Date(),today=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
+ return ds.some(d=>d.slice(0,10)<=today);
+}
+function cardFlag(c){
+ if(c.wish&&isReleased(c))return t('已发售');
+ if(!c.wish&&viewSize==='large'&&Number(c.addedAt)&&Date.now()-Number(c.addedAt)<30*864e5)return t('近期入库');
+ return '';
+}
 function row(c,grid,action,detailArrow=false){
  const selected=c.id===state.selected;
  const b=btn(detailArrow?'row-select':grid?'gridcard':'row','',()=>action(c));
@@ -244,7 +256,7 @@ function row(c,grid,action,detailArrow=false){
  if(detailArrow){entry.className='row shelf-row';entry.append(b)}
  entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
  const img=cardFace(c,!grid);
- if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);art.append(img);b.append(art)}else b.append(img);
+ if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);const holder=document.createElement('span');holder.className='cardart';holder.append(img);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;holder.append(f)}art.append(holder);b.append(art)}else b.append(img);
  const copy=document.createElement('span');copy.className='copy';
  const title=document.createElement('b');title.textContent=c.title;
  const lineParts=[platformOf(c),market(c),c.physicalEdition];
@@ -467,7 +479,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=234';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=237';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -477,7 +489,22 @@ function render(){
  el('columns').hidden=!isShelf;el('other').hidden=isShelf;
  if(state.search){searchPage();return}
  if(cal)return
- if(state.tab==='wish'){el('other').classList.add('wish-open');el('other').innerHTML='<div class="cardgrid wish-grid"></div>';pageRows(el('other').firstChild,wishes,c=>row(c,true,choose));if(!wishes.length){el('other').innerHTML='<div class="empty-state"><p>'+t('点击＋添加卡带')+'</p><button type="button" class="action-chip" id="emptyAdd">+ '+t('添加卡带')+'</button></div>';el('emptyAdd').onclick=()=>el('add').click()}return}
+ if(state.tab==='wish'){
+  el('other').classList.add('wish-open');
+  const allTags=[...new Set(wishes.flatMap(c=>c.tags||[]))].filter(Boolean).sort();
+  const shown=wishes.filter(c=>!wishTags.size||(c.tags||[]).some(x=>wishTags.has(x)));
+  el('other').innerHTML='<div class="wish-tagbar" id="wishTagbar" '+(allTags.length?'':'hidden')+'></div><div class="cardgrid wish-grid"></div>';
+  if(allTags.length){
+   const bar=el('wishTagbar');
+   const all=document.createElement('button');all.type='button';all.className='filter-chip'+(wishTags.size?'':' on');all.textContent=t('全部');
+   all.onclick=()=>{wishTags.clear();render()};bar.append(all);
+   for(const tag of allTags){const b2=document.createElement('button');b2.type='button';b2.className='filter-chip'+(wishTags.has(tag)?' on':'');b2.textContent=tag;b2.onclick=()=>{wishTags.has(tag)?wishTags.delete(tag):wishTags.add(tag);render()};bar.append(b2)}
+  }
+  pageRows(el('other').querySelector('.wish-grid'),shown,c=>row(c,true,choose));
+  if(!wishes.length){el('other').innerHTML='<div class="empty-state"><p>'+t('点击＋添加卡带')+'</p><button type="button" class="action-chip" id="emptyAdd">+ '+t('添加卡带')+'</button></div>';el('emptyAdd').onclick=()=>el('add').click()}
+  else if(!shown.length){el('other').querySelector('.wish-grid').outerHTML='<p class="note">没有符合标签的心愿</p>'}
+  return
+ }
  if(state.tab==='expenses'){renderExpenses();return}
  const items=filtered(),c=items.find(c=>c.id===state.selected)||items[0];
  if(!owned.length){el('columns').hidden=true;el('other').hidden=false;el('other').textContent=t('点击＋添加卡带');return}
@@ -813,7 +840,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=234';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=237';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
