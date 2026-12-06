@@ -484,7 +484,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=250';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=252';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -812,7 +812,7 @@ function layoutHeaderTools(){
  header.classList.remove('tools-collapsed');
  const need=brand.getBoundingClientRect().width+tools.scrollWidth+24;
  const avail=Math.min(window.innerWidth,document.documentElement.clientWidth)-20;
- if(need>avail){header.classList.add('tools-collapsed');closeAppMenu()}
+ if(need>avail-48||window.innerWidth<=720){header.classList.add('tools-collapsed');closeAppMenu()}
  syncHeaderTools();
 }
 window.addEventListener('resize',()=>{clearTimeout(headerLayoutTimer);headerLayoutTimer=setTimeout(layoutHeaderTools,120)});
@@ -846,7 +846,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=250';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=252';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
