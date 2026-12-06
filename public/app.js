@@ -234,9 +234,9 @@ function makeSteamCard(c,depth=24,banner=localStorage.getItem('vault-banner')!==
  node.innerHTML=layers+'<div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'><div class="steam-shine"></div>'+(banner?'<div class="steam-banner"><span class="steam-banner-mark"></span><span>STEAM</span></div>':'')+'<div class="steam-rim"></div></div><div class="steam-face steam-back"><div class="steam-shine"></div><div class="steam-rim"></div><span class="steam-bigmark"></span><b>STEAM</b></div>';
  return node;
 }
-function steamThumb(c,banner=false,threeD=false){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);
+function steamThumb(c,banner=false,threeD=false){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);if(src)s.style.setProperty('--cover','url("'+src.replace(/"/g,'%22')+'")');
  if(threeD){s.classList.add('steam-3d');s.append(makeSteamCard(c,24,banner));if(src){const r=document.createElement('img');r.className='steam-reflection';r.src=src;r.alt='';s.append(r)}return s}
- if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
+ if(src){const im=document.createElement('img');im.src=src;im.alt='';s.append(im);const gl=document.createElement('span');gl.className='steam-gloss';s.append(gl)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
 function cardFace(c,small){return platformOf(c)==='Steam'?steamThumb(c,false):faceElement({...faceSpec(c),banner:false},small)}
 function isReleased(c){
  const n=new Date(),today=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
@@ -257,7 +257,7 @@ function row(c,grid,action,detailArrow=false){
  if(detailArrow){entry.className='row shelf-row';entry.append(b)}
  entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
  const img=cardFace(c,!grid);
- if(grid){const art=document.createElement('span');art.className='well';art.style.setProperty('--well',c.color);const holder=document.createElement('span');holder.className='cardart';holder.append(img);art.append(holder);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;art.append(f)}b.append(art)}else b.append(img);
+ if(grid){const art=document.createElement('span');art.className='well'+(platformOf(c)==='Steam'?' steam-well':'');art.style.setProperty('--well',c.color);const holder=document.createElement('span');holder.className='cardart';holder.append(img);art.append(holder);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;art.append(f)}b.append(art)}else b.append(img);
  const copy=document.createElement('span');copy.className='copy';
  const title=document.createElement('b');title.textContent=c.title;
  const lineParts=[platformOf(c),market(c),c.physicalEdition];
@@ -410,7 +410,7 @@ function hitShelfCard(x,y){
  });
 }
 bindCardGloss(rail,e=>faces.get(hitShelfCard(e.clientX,e.clientY))?.querySelector('vault-face'),{touch:true});
-bindCardGloss(el('other'),e=>e.target.closest('.gridcard vault-face'),{touch:true});
+bindCardGloss(el('other'),e=>e.target.closest('.gridcard vault-face, .gridcard .steam-thumb'),{touch:true});
 // 桌面端鼠标靠近时的轻微 3D 倾斜，和光栅动效叠加。
 let tiltFace=null;
 function resetTilt(){if(tiltFace){const f=tiltFace;f.style.setProperty('--tilt-x','0deg');f.style.setProperty('--tilt-y','0deg');f.style.setProperty('--depth-y','0px');setTimeout(()=>f.classList.remove('tilting'),150);tiltFace=null}}
@@ -480,7 +480,7 @@ function searchPage(){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=244';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=246';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -634,7 +634,7 @@ async function openSteamDirectory(){
  document.body.append(dlg);dlg.showModal();
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.addEventListener('close',()=>dlg.remove());
  const input=dlg.querySelector('#steamQuery'),box=dlg.querySelector('#steamResults');let timer;let seq=0;
- const run=async()=>{const q=input.value.trim();if(!q){box.innerHTML='<p class="note">输入游戏名搜索 Steam 官方商店</p>';return}box.textContent='搜索中…';const my=++seq;try{const r=await fetch('/api/steam-search?q='+encodeURIComponent(q),{credentials:'same-origin'});const d=await r.json();if(my!==seq)return;if(!r.ok)throw Error(d.error||'搜索失败');box.replaceChildren();if(!d.results.length){box.textContent='没有找到';return}for(const x of d.results){const b=document.createElement('button');b.type='button';b.className='steam-result';const im=document.createElement('img');im.src=x.cover;im.alt='';im.loading='lazy';const t=document.createElement('span');t.textContent=x.name;b.append(im,t);b.onclick=async()=>{b.disabled=true;let cover='';try{cover=await imageCoverData(x.cover)}catch{}let rdate='';try{const rr=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(x.id),{credentials:'same-origin'});const dd=await rr.json();if(rr.ok)rdate=dd.releaseDate||''}catch{}const release=customRelease('custom-'+crypto.randomUUID(),1,{name:x.name,cover:cover||undefined,platform:'Steam'});if(rdate)release.releaseDate=rdate;catalog.set(release.id,release);dlg.close();el('directory').close();editRecord(makeCard(release.id),state.tab==='wish')};box.append(b)}}catch(e){if(my===seq)box.textContent=String(e.message||e)}};
+ const run=async()=>{const q=input.value.trim();if(!q){box.innerHTML='<p class="note">输入游戏名搜索 Steam 官方商店</p>';return}box.textContent='搜索中…';const my=++seq;try{const r=await fetch('/api/steam-search?q='+encodeURIComponent(q),{credentials:'same-origin'});const d=await r.json();if(my!==seq)return;if(!r.ok)throw Error(d.error||'搜索失败');box.replaceChildren();if(!d.results.length){box.textContent='没有找到';return}for(const x of d.results){const b=document.createElement('button');b.type='button';b.className='steam-result';const im=document.createElement('img');im.src=x.cover;im.alt='';im.loading='lazy';const t=document.createElement('span');t.textContent=x.name;b.append(im,t);b.onclick=async()=>{b.disabled=true;let cover='';const vertical='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/'+x.id+'/library_600x900.jpg';try{cover=await imageCoverData(vertical)}catch{try{cover=await imageCoverData(x.cover)}catch{}}let rdate='';try{const rr=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(x.id),{credentials:'same-origin'});const dd=await rr.json();if(rr.ok)rdate=dd.releaseDate||''}catch{}const release=customRelease('custom-'+crypto.randomUUID(),1,{name:x.name,cover:cover||undefined,platform:'Steam'});if(rdate)release.releaseDate=rdate;catalog.set(release.id,release);dlg.close();el('directory').close();editRecord(makeCard(release.id),state.tab==='wish')};box.append(b)}}catch(e){if(my===seq)box.textContent=String(e.message||e)}};
  input.oninput=()=>{clearTimeout(timer);timer=setTimeout(run,350)};input.focus();
 }
 function openPlatformPicker(){
@@ -842,7 +842,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=244';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=246';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
