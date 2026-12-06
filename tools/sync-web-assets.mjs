@@ -3,13 +3,15 @@
 // 用法：node tools/sync-web-assets.mjs <publicDir> <rawfileOutDir>
 // 行为：
 //   1. 清空输出目录后全量复制 public/（--delete 语义）
-//   2. 排除离线壳不需要的大文件目录：library/art|thumbs|models、uploads
+//   2. 排除 uploads（用户上传内容不打包）；library/art|thumbs|models 现已打包（封面与 3D 模型离线可用）
 //   3. 对 .js/.html/.css/.webmanifest/.json 文本剥资源版本 query（?v=123）
 //   4. 断言产物中无根绝对路径静态资源引用（resource://rawfile 下会 404）
+//   5. 总量超过 150MB 直接失败：防止误把全量 art 素材包打进离线壳
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-const EXCLUDE = ['library/art', 'library/thumbs', 'library/models', 'uploads'];
+const EXCLUDE = ['uploads'];
+const SIZE_LIMIT = 150 * 1048576;
 const TEXT_EXT = ['.js', '.html', '.css', '.webmanifest', '.json', '.svg'];
 const [publicDir, outDir] = process.argv.slice(2);
 if (!publicDir || !outDir) {
@@ -50,6 +52,11 @@ for (const f of files.filter((x) => TEXT_EXT.some((e) => x.rel.toLowerCase().end
 }
 const total = files.reduce((n, f) => n + statSync(join(outDir, f.rel)).size, 0);
 console.log(`synced ${files.length} files, ${(total / 1048576).toFixed(1)} MB -> ${outDir}`);
+if (total > SIZE_LIMIT) {
+  console.error(`ASSERT FAIL: rawfile ${(total / 1048576).toFixed(1)} MB exceeds ${SIZE_LIMIT / 1048576} MB budget`);
+  console.error('  离线壳无需全量素材包，请裁剪 public/library/art 等大目录后重试');
+  process.exit(1);
+}
 if (bad.length) {
   console.error('ASSERT FAIL:');
   bad.forEach((b) => console.error('  ' + b));

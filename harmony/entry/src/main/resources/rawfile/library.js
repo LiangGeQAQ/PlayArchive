@@ -9,15 +9,39 @@ function check(ok) {
   if (!ok) throw new Error('文件中有无法识别的收藏记录，请检查备份文件。');
 }
 // Keep the original instant (including seconds and DST offset) when only other fields change.
+const addedLocalDate = (ms) => {
+  const d = new Date(ms);
+  return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+};
 export function editAddedTime(input, initial){
   const date = new Date(initial ?? NaN);
-  const local = Number.isFinite(date.getTime())
-    ? new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString().slice(0,16) : '';
+  const local = Number.isFinite(date.getTime()) ? addedLocalDate(date.getTime()) : '';
   input.value = local;
-  return () => input.value === local ? initial ?? null : input.value ? new Date(input.value).getTime() : null;
+  delete input.dataset.autoTs;
+  input.oninput = () => { delete input.dataset.autoTs };
+  return () => {
+    if (input.dataset.autoTs) {
+      const ts = Number(input.dataset.autoTs);
+      if (input.value === addedLocalDate(ts)) return ts;
+      delete input.dataset.autoTs;
+    }
+    if (input.value === local) return initial ?? null;
+    return input.value ? new Date(input.value + 'T00:00').getTime() : null;
+  };
+}
+export function setAddedNow(input){
+  try {
+    const ts = Date.now();
+    input.value = addedLocalDate(ts);
+    input.dataset.autoTs = String(ts);
+    return true;
+  } catch { return false; }
 }
 export function displayAddedTime(value,language){
-  return value == null ? '' : new Date(value).toLocaleString(language,{dateStyle:'medium',timeStyle:'short'});
+  if (value == null) return '';
+  const d = new Date(value);
+  const midnight = d.getHours() === 0 && d.getMinutes() === 0;
+  return d.toLocaleString(language, midnight ? {dateStyle:'medium'} : {dateStyle:'medium',timeStyle:'short'});
 }
 export function money(value, currency) {
   if (!currencies.includes(currency)) throw new Error('请选择币种');

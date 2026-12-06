@@ -98,9 +98,12 @@
 
   const api = {
     async session() {
-      const res = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
-      if (!res.ok) return { authRequired: false, signedIn: false };
-      return res.json().catch(() => ({ authRequired: false, signedIn: false }));
+      try {
+        const res = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
+        if (!res.ok) return { online: false, authRequired: false, signedIn: false };
+        const data = await res.json().catch(() => ({}));
+        return { online: true, authRequired: !!data.authRequired, signedIn: !!data.signedIn };
+      } catch { return { online: false, authRequired: false, signedIn: false }; }
     },
     async load() {
       const res = await fetch('/api/vault', { credentials: 'same-origin', cache: 'no-store' });
@@ -109,13 +112,13 @@
       const text = await res.text();
       return { text };
     },
-    async save(json) {
+    async save(json, keepalive = false) {
       const res = await fetch('/api/vault', {
         method: 'PUT',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: json,
-        keepalive: json.length < 60000,
+        keepalive: !!keepalive && json.length < 60000,
       });
       if (res.status === 401) showLogin(true);
       return res.ok;
@@ -175,8 +178,9 @@
   }
 
   const bootPromise = (async () => {
-    let info = { authRequired: false, signedIn: true };
+    let info = { online: false, authRequired: false, signedIn: true };
     try { info = await api.session(); } catch { /* offline: fall back to local */ }
+    state.online = !!info.online;
     const needLogin = info.authRequired && !info.signedIn;
     const result = await new Promise((resolve) => {
       const finish = (r) => resolve(r);
@@ -213,14 +217,14 @@
   function scheduleSave(json) {
     pending = json;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(flush, 450);
+    saveTimer = setTimeout(() => flush(false), 120);
   }
 
   function flush(keepalive) {
     if (pending == null) return;
     const json = pending;
     pending = null;
-    api.save(json).catch(() => {});
+    api.save(json, keepalive).catch(() => {});
   }
 
   window.addEventListener('pagehide', () => flush(true));
@@ -473,7 +477,7 @@
   setInterval(() => { flushQueue().catch(() => {}); }, 60000);
 
   window.VaultLibrary = {
-    version() { return '0.4.0-web.232'; },
+    version() { return '0.4.0-web.271'; },
     checkUpdate(auto) {
       if (typeof window.updateStatus === 'function') {
         setTimeout(() => window.updateStatus(JSON.stringify({ state: 'current' })), auto ? 600 : 300);
@@ -560,6 +564,103 @@
     setAppearance(dark) {
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.content = dark ? '#202a25' : '#fbfcf9';
+    },
+    online() {
+      return !!state.online;
+    },
+  };
+
+  /* ---------------- 消费记录：在线走服务器，离线壳走 localStorage ---------------- */
+  const EXPENSES_KEY = 'vault-expenses-v1';
+
+  function readExpenses() {
+    try {
+      const raw = localStorage.getItem(EXPENSES_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
+
+  function writeExpenses(list) {
+    try {
+      localStorage.setItem(EXPENSES_KEY, JSON.stringify(list));
+      return true;
+    } catch { return false; }
+  }
+
+  function compressImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxW = 1280;
+          const scale = Math.min(1, maxW / Math.max(1, img.naturalWidth));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        } catch (err) { URL.revokeObjectURL(url); reject(err); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('无法读取图片')); };
+      img.src = url;
+    });
+  }
+
+  window.VaultExpenses = {
+    async list() {
+      if (state.online) {
+        const res = await fetch('/api/expenses', { credentials: 'same-origin', cache: 'no-store' });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || '加载失败');
+        return Array.isArray(d.expenses) ? d.expenses : [];
+      }
+      return readExpenses();
+    },
+    async save(body, id) {
+      if (state.online) {
+        const res = await fetch(id ? '/api/expenses?id=' + encodeURIComponent(id) : '/api/expenses', {
+          method: id ? 'PUT' : 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || '保存失败');
+        return d;
+      }
+      const list = readExpenses();
+      if (id) {
+        const idx = list.findIndex((x) => x.id === id);
+        if (idx < 0) throw new Error('记录不存在');
+        list[idx] = Object.assign({}, list[idx], body, { id });
+      } else {
+        list.push(Object.assign({}, body, { id: crypto.randomUUID(), createdAt: new Date().toISOString() }));
+      }
+      if (!writeExpenses(list)) throw new Error('本地存储失败，请检查剩余空间');
+      return { ok: true };
+    },
+    async remove(id) {
+      if (state.online) {
+        const res = await fetch('/api/expenses?id=' + encodeURIComponent(id), { method: 'DELETE', credentials: 'same-origin' });
+        if (!res.ok) throw new Error('删除失败');
+        return true;
+      }
+      return writeExpenses(readExpenses().filter((x) => x.id !== id));
+    },
+    async uploadImage(file) {
+      if (state.online) {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await fetch('/api/upload', { method: 'POST', body: fd, credentials: 'same-origin' });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || '上传失败');
+        return d.urls && d.urls[0];
+      }
+      // 离线壳：压缩成 dataURL 直接内嵌进记录
+      return compressImage(file);
     },
   };
 })();

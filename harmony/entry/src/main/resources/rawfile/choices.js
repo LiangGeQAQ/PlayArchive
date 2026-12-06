@@ -23,15 +23,16 @@ export function choose(title,options,current,apply,trigger){
  sheet.showModal();(list.querySelector('[aria-pressed=true]')||close).focus();
 }
 export function styleSelect(select,title){
+ const titleText=()=>typeof title==='function'?title():title;
  const button=document.createElement('button');button.type='button';button.className='choice-trigger';button.id=select.id+'Choice';
  button.setAttribute('aria-haspopup','dialog');
  select.hidden=true;select.after(button);
  function sync(){
   const label=select.selectedOptions[0]?.textContent||'—';
-  button.textContent=label;button.setAttribute('aria-label',title+' · '+label);
+  button.textContent=label;button.setAttribute('aria-label',titleText()+' · '+label);
   button.disabled=select.disabled||!select.options.length;
  }
- button.onclick=()=>choose(title,Array.from(select.options,o=>({value:o.value,label:o.text})),select.value,value=>{
+ button.onclick=()=>choose(titleText(),Array.from(select.options,o=>({value:o.value,label:o.text})),select.value,value=>{
   if(select.value!==value){select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}))}
   sync();
  },button);

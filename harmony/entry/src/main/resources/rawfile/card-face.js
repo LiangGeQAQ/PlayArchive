@@ -62,10 +62,15 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
  const parody=fan&&!!art.fan;
  const path=parody?art.fan:(crop&&art.cropped)||art.original;
  const thumbnail=small&&width<=192&&!(crop&&!parody&&art.bounds);
- const [shell,image]=await Promise.all([
-  art.whole&&path?null:load(base+'shell'+release.gen+'.webp'),
-  release.custom?.cover?load('data:image/jpeg;base64,'+release.custom.cover):path?load(base+(thumbnail?'thumbs/':'')+path):null
- ]);
+  const [shell,image]=await Promise.all([
+   // 离线壳 / 断网时封面可能 404，加载失败降级为「无图卡面」而不是整卡空白
+   art.whole&&path?null:load(base+'shell'+release.gen+'.webp').catch(()=>null),
+   release.custom?.cover?load('data:image/jpeg;base64,'+release.custom.cover).catch(()=>null)
+    :path?load(base+(thumbnail?'thumbs/':'')+path)
+      // 缩略图缺失（如离线壳 thumbs 不全）时回退原图，避免整卡空白
+      .catch(err=>thumbnail?load(base+path).catch(()=>null):null)
+    :null
+  ]);
  const canvas=document.createElement('canvas');
  // Preserve the native sticker resolution through subsequent 3D transforms.
  if(image&&!small)width=Math.min(1344,Math.max(width,Math.ceil(image.naturalWidth*(art.whole?1:672/576))));

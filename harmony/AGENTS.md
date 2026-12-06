@@ -30,6 +30,8 @@ entry/src/main/ets/
 - **离线模式**：Web 加载 `http://127.0.0.1:5050/index.html`，`onInterceptRequest` 从 rawfile 同步供资源。**必须用 http 假源**：`resource://rawfile` 下 origin 为 null，`<script type="module">` 会被 CORS 拦死、`fetch()` 直接不支持该 scheme
 - **onInterceptRequest 返回 null 的实际行为是丢弃请求而非放行**（真机 netstat 实测：无任何 TCP 连接、页面永久转圈）——所以拦截器只挂在离线分支，在线分支绝不挂
 - **离线壳数据**：网页 `vault-bridge.js` 的 `VaultLibrary.load()` 失败（拦截 404）→ 兜底 `localStorage['vault-library-v1']`；「更多→刷新」`location.reload()` 一个动作覆盖「在线重拉 / 离线重渲」两种语义
+- **WebGL 降级**：部分模拟器/设备的 ArkWeb 禁 WebGL（console 报 `disabled by enterprise policy or commandline switch`）。`app.js` 的 `noWebGL()` 启动时探测一次，不可用则陈列架走 `face2dFallback()`（paintFace 2D 卡面 + mirror2d 倒影），详情页跳过 viewer.js 直接 2D 正面（提示「当前设备显示卡带正面」），viewer 初始化抛错也有同样 catch 兜底
+- **缩略图兜底**：`card-face.js` 的 paintFace 缩略图（thumbs/）404 时回退原图，离线壳样例素材 thumbs 不全不会导致卡面空白
 - **桥接契约**：`public/harmony-shell.js` 定义 `window.CVShell`；ArkTS 侧 `javaScriptProxy` 注册 `HarmonyShell.openSettings()`，网页菜单「连接服务器」仅注入时显示
 - 返回键：先 `accessBackward()` 回退网页历史，退到头再退出
 - 加载失败（主框架）→ FailView，可重试或改地址
@@ -42,7 +44,7 @@ entry/src/main/ets/
 node tools/sync-web-assets.mjs public harmony/entry/src/main/resources/rawfile
 ```
 
-- 排除 `library/art|thumbs|models`、`uploads`（大图与 3D 模型离线壳不带，约 5.9MB）
+- 只排除 `uploads`；`library/models|art|thumbs` 随包（3D 模型 + 样例封面，约 16.7MB，SIZE_LIMIT 150MB 超限 fail-fast）
 - 对 .js/.html/.css 剥 `?v=NNN` 版本 query，断言无根绝对路径静态引用（`resource` 假源下 `/foo` 与 query 不可靠）
 - **改了 `public/` 记得重跑同步再构建**，否则离线壳是旧资源
 
@@ -92,6 +94,8 @@ notes, createdAt, updatedAt
 7. hvigor Sync 报版本不一致：按 IDE 提示升级，不要手改 `hvigor-config.json5` 的 modelVersion 去凑。
 8. **离线壳必须走 `http://127.0.0.1:5050` 假源 + 拦截器**，`$rawfile`/`resource://` 直载会让 ES module 全部 CORS 失败（app.js 一行都不执行，界面表现为无菜单、无图标的“死页面”）。
 9. **`onInterceptRequest` 返回 null = 请求被丢弃**，不是放行。拦截器只允许出现在离线分支的 Web 上。
+10. **DevEco 模拟器的 ArkWeb 默认禁 WebGL**（console `Reason: disabled by enterprise policy or commandline switch`），3D 卡带在模拟器上永远走 2D 降级；3D 效果只能在真机/浏览器里验。hilog 里网页 console 的标签是 `A01194/ARKWEB-CONSOLE`，排查网页报错先 `hilog -r` 清 buffer 再复现。
+11. 模拟器截图分析勿用系统壁纸色当依据：截图前先 `ui layout` dump 确认 app 在前台（壁纸大面积蓝/彩色会干扰色彩占比统计）。
 
 ## 联调自测
 

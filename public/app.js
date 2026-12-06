@@ -311,10 +311,34 @@ function updateCaption(index){
  el('featured').textContent=card.title;
  el('showDetail').onclick=()=>openDetail(card);
 }
+let __noWebGL=null;
+function noWebGL(){
+ if(__noWebGL===null){
+  const probe=document.createElement('canvas');
+  __noWebGL=!(probe.getContext('webgl2')||probe.getContext('webgl')||probe.getContext('experimental-webgl'));
+ }
+ return __noWebGL;
+}
+// WebGL 不可用（如部分模拟器禁 GPU）或 viewer 初始化失败时，降级为 2D 卡面 + 倒影
+async function face2dFallback(face,card){
+ try{
+  const c=await paintFace(faceSpec(card),false,720);
+  if(face.__card!==card)return;
+  face.__holder.replaceChildren(c);
+  let m=face.querySelector(':scope > canvas.mirror2d');
+  if(!m){m=document.createElement('canvas');m.className='mirror2d';face.append(m)}
+  m.width=c.width;m.height=c.height;
+  const mc=m.getContext('2d');
+  mc.setTransform(1,0,0,1,0,0);mc.clearRect(0,0,m.width,m.height);
+  mc.translate(0,m.height);mc.scale(1,-1);mc.drawImage(c,0,0);
+  face.__ready=true;
+ }catch{/* 保持 __ready=false：该卡位空白但不影响其余功能 */}
+}
 function ensureFaceViewer(face,card,angle){
  if(face.__card===card)return;
  face.__card=card;face.__ready=false;face.__angle=angle;
  const holder=face.__holder;
+ if(noWebGL()){face2dFallback(face,card);return}
  loadViewer().then(async()=>{
   if(face.__card!==card)return;
   let texture;
@@ -345,7 +369,10 @@ function ensureFaceViewer(face,card,angle){
   face.__ready=true;
   face.__viewer.yaw.rotation.y=face.__angle*Math.PI/180;
   face.__viewer.render();
- }).catch((err)=>{console.error('vault viewer',err);window.__viewerError=String(err&&err.message||err)});
+ }).catch(async(err)=>{
+  console.error('vault viewer',err);window.__viewerError=String(err&&err.message||err);
+  face2dFallback(face,card);
+ });
 }
 const stack=el('stack'),faces=new Map(),facePool=[];
 function resetShelfFaces(){for(const f of faces.values())f.__viewer?.close?.();for(const f of facePool)f.__viewer?.close?.();faces.clear();facePool.length=0;stack.replaceChildren()}
@@ -561,15 +588,14 @@ const expenseCmp={
 async function renderExpenses(){
  el('other').innerHTML='<div class="expenses" id="expenseRoot">加载中…</div>';
  try{
-  const r=await fetch('/api/expenses',{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'加载失败');
+  const all=await VaultExpenses.list();
   const root=el('expenseRoot');
-  if(!d.expenses.length){
+  if(!all.length){
    root.innerHTML='<div class="empty-state"><p>还没有消费记录</p><button type="button" class="action-chip" id="emptyExpenseAdd">+ 记一笔</button></div>';
    el('emptyExpenseAdd').onclick=()=>openExpenseEditor();
-   el('count').textContent='消费记录 · 0';return;
-  }
-  const all=d.expenses;
-  const years=[...new Set(all.map(x=>String(x.date||'').slice(0,4)).filter(Boolean))].sort().reverse();
+    el('count').textContent='消费记录 · 0';return;
+   }
+   const years=[...new Set(all.map(x=>String(x.date||'').slice(0,4)).filter(Boolean))].sort().reverse();
   const heatYear=expenseFilter.year||years[0]||String(new Date().getFullYear());
   const match=x=>{const dt=String(x.date||'');if(expenseFilter.year&&dt.slice(0,4)!==expenseFilter.year)return false;if(expenseFilter.month&&dt.slice(5,7)!==expenseFilter.month)return false;if(expenseFilter.day&&dt.slice(8,10)!==expenseFilter.day)return false;return true};
   const shown=all.filter(match).sort(expenseCmp[expenseSort]||expenseCmp['date-desc']);
@@ -611,8 +637,8 @@ async function renderExpenses(){
    const imgs=(Array.isArray(x.noteImages)&&x.noteImages.length?x.noteImages:[x.noteImage]).filter(Boolean);
    if(imgs.length){const wrap=document.createElement('span');wrap.className='expense-thumbs';for(const u of imgs.slice(0,3)){const im=document.createElement('img');im.src=u;im.alt='';wrap.append(im)}if(imgs.length>3){const more=document.createElement('span');more.className='expense-thumb-more';more.textContent='+'+(imgs.length-3);wrap.append(more)}main.append(wrap)}
    const amount=document.createElement('span');amount.className='expense-amount';amount.textContent=(x.currency==='CNY'?'¥':x.currency+' ')+Number(x.amount||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2});
-   const del=document.createElement('button');del.type='button';del.className='icon expense-del';del.setAttribute('aria-label','删除');del.textContent='×';
-   del.onclick=async(e)=>{e.stopPropagation();if(!confirm('删除这条消费记录？'))return;const rr=await fetch('/api/expenses?id='+encodeURIComponent(x.id),{method:'DELETE',credentials:'same-origin'});if(rr.ok)renderExpenses();else alert('删除失败')};
+    const del=document.createElement('button');del.type='button';del.className='icon expense-del';del.setAttribute('aria-label','删除');del.textContent='×';
+    del.onclick=async(e)=>{e.stopPropagation();if(!confirm('删除这条消费记录？'))return;try{await VaultExpenses.remove(x.id);renderExpenses()}catch{alert('删除失败')}};
    row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label','查看消费详情：'+x.title);
    row.onclick=()=>openExpenseDetail(x);
    row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openExpenseDetail(x)}};
@@ -648,8 +674,8 @@ function openExpenseEditor(item){
  drawImages();
  if(item){const f=dlg.querySelector('form');f.querySelector('[name=date]').value=item.date||today;if(item.kind)f.querySelector('[name=kind]').value=item.kind;f.querySelector('[name=platform]').value=item.platform||'';f.querySelector('[name=title]').value=item.title||'';f.querySelector('[name=amount]').value=item.amount??'';f.querySelector('[name=currency]').value=item.currency||'CNY';f.querySelector('[name=note]').value=item.note||''}
  pick.onclick=()=>file.click();
- file.onchange=async()=>{const fs=[...file.files];if(!fs.length)return;pick.disabled=true;pick.textContent='上传中…';try{for(const f of fs){if(images.length>=9)break;const fd=new FormData();fd.append('file',f);const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');if(d.urls&&d.urls[0])images.push(d.urls[0])}}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}finally{pick.disabled=false;file.value='';drawImages()}};
- dlg.querySelector('form').onsubmit=async(e)=>{e.preventDefault();const f=new FormData(e.target);const body=Object.fromEntries(f);body.noteImages=images;body.noteImage=images[0]||'';try{const r=await fetch(item?'/api/expenses?id='+encodeURIComponent(item.id):'/api/expenses',{method:item?'PUT':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error||'保存失败');dlg.close();renderExpenses()}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}};
+ file.onchange=async()=>{const fs=[...file.files];if(!fs.length)return;pick.disabled=true;pick.textContent='上传中…';try{for(const f of fs){if(images.length>=9)break;const u=await VaultExpenses.uploadImage(f);if(u)images.push(u)}}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}finally{pick.disabled=false;file.value='';drawImages()}};
+  dlg.querySelector('form').onsubmit=async(e)=>{e.preventDefault();const f=new FormData(e.target);const body=Object.fromEntries(f);body.noteImages=images;body.noteImage=images[0]||'';try{await VaultExpenses.save(body,item?item.id:undefined);dlg.close();renderExpenses()}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}};
  dlg.addEventListener('close',()=>dlg.remove());
 }
 async function openSteamDirectory(){
@@ -658,7 +684,7 @@ async function openSteamDirectory(){
  document.body.append(dlg);dlg.showModal();
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.addEventListener('close',()=>dlg.remove());
  const input=dlg.querySelector('#steamQuery'),box=dlg.querySelector('#steamResults');let timer;let seq=0;
- const run=async()=>{const q=input.value.trim();if(!q){box.innerHTML='<p class="note">输入游戏名搜索 Steam 官方商店</p>';return}box.textContent='搜索中…';const my=++seq;try{const r=await fetch('/api/steam-search?q='+encodeURIComponent(q),{credentials:'same-origin'});const d=await r.json();if(my!==seq)return;if(!r.ok)throw Error(d.error||'搜索失败');box.replaceChildren();if(!d.results.length){box.textContent='没有找到';return}for(const x of d.results){const b=document.createElement('button');b.type='button';b.className='steam-result';const im=document.createElement('img');im.src=x.cover;im.alt='';im.loading='lazy';const t=document.createElement('span');t.textContent=x.name;b.append(im,t);b.onclick=async()=>{b.disabled=true;const release=customRelease('custom-'+crypto.randomUUID(),1,{name:x.name,platform:'Steam'});release.custom.appid=String(x.id);catalog.set(release.id,release);dlg.close();el('directory').close();editRecord(makeCard(release.id),state.tab==='wish');const bi=el('boxImage');if(bi&&!bi.value&&x.cover){bi.value=x.cover;syncArtPreviews()}const vertical='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/'+x.id+'/library_600x900.jpg';(async()=>{let cover='';try{cover=await imageCoverData(vertical)}catch{}if(!cover){try{cover=await imageCoverData(x.cover)}catch{}}if(!cover)return;const data='data:image/jpeg;base64,'+cover;release.custom.cover=data;const bi2=el('boxImage');if(bi2&&document.querySelector('#saveForm')?.open&&(!bi2.value||bi2.value===x.cover)){bi2.value=data;syncArtPreviews()}})();(async()=>{try{const rr=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(x.id),{credentials:'same-origin'});const dd=await rr.json();if(!rr.ok||!dd.releaseDate)return;release.releaseDate=dd.releaseDate;const rd=el('releaseDate');if(rd&&!rd.value)rd.value=dd.releaseDate}catch{}})()};box.append(b)}}catch(e){if(my===seq)box.textContent=String(e.message||e)}};
+ const run=async()=>{const q=input.value.trim();if(!q){box.innerHTML='<p class="note">输入游戏名搜索 Steam 官方商店</p>';return}if(!VaultLibrary.online()){box.textContent='离线模式暂不支持 Steam 商店搜索，请连接服务器后使用';return}box.textContent='搜索中…';const my=++seq;try{const r=await fetch('/api/steam-search?q='+encodeURIComponent(q),{credentials:'same-origin'});const d=await r.json();if(my!==seq)return;if(!r.ok)throw Error(d.error||'搜索失败');box.replaceChildren();if(!d.results.length){box.textContent='没有找到';return}for(const x of d.results){const b=document.createElement('button');b.type='button';b.className='steam-result';const im=document.createElement('img');im.src=x.cover;im.alt='';im.loading='lazy';const t=document.createElement('span');t.textContent=x.name;b.append(im,t);b.onclick=async()=>{b.disabled=true;const release=customRelease('custom-'+crypto.randomUUID(),1,{name:x.name,platform:'Steam'});release.custom.appid=String(x.id);catalog.set(release.id,release);dlg.close();el('directory').close();editRecord(makeCard(release.id),state.tab==='wish');const bi=el('boxImage');if(bi&&!bi.value&&x.cover){bi.value=x.cover;syncArtPreviews()}const vertical='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/'+x.id+'/library_600x900.jpg';(async()=>{let cover='';try{cover=await imageCoverData(vertical)}catch{}if(!cover){try{cover=await imageCoverData(x.cover)}catch{}}if(!cover)return;const data='data:image/jpeg;base64,'+cover;release.custom.cover=data;const bi2=el('boxImage');if(bi2&&document.querySelector('#saveForm')?.open&&(!bi2.value||bi2.value===x.cover)){bi2.value=data;syncArtPreviews()}})();(async()=>{try{const rr=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(x.id),{credentials:'same-origin'});const dd=await rr.json();if(!rr.ok||!dd.releaseDate)return;release.releaseDate=dd.releaseDate;const rd=el('releaseDate');if(rd&&!rd.value)rd.value=dd.releaseDate}catch{}})()};box.append(b)}}catch(e){if(my===seq)box.textContent=String(e.message||e)}};
  input.oninput=()=>{clearTimeout(timer);timer=setTimeout(run,350)};input.focus();
 }
 function openPlatformPicker(){
@@ -782,8 +808,10 @@ async function openDetail(c,push=true,keepView=false){
   if(version===v)poster.replaceChildren(image);
   return image;
  });
- try{
-  const [texture]=await Promise.all([face,loadViewer()]);
+  try{
+   // WebGL 不可用时不再加载 viewer.js，直接显示 2D 正面（与下方 catch 文案一致）
+   if(noWebGL()){await face;if(version===v)el('hint').textContent=t('当前设备显示卡带正面');return}
+   const [texture]=await Promise.all([face,loadViewer()]);
   if(version!==v)return;
   viewer??=new AndroidViewer.Viewer(stage, {animateReset:true});window.__vaultViewer=viewer;
   await viewer.show(c,texture);

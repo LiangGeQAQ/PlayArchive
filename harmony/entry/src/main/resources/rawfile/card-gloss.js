@@ -11,8 +11,10 @@ export function bindCardGloss(surface, hitTest, {touch = false} = {}) {
     if (lit !== face) clear();
     if (!face) return;
     if (!face.classList.contains('gloss-face')) {
-      const shell = (face.spec.base || '') + 'shell' + face.spec.release.gen + '.webp';
-      face.style.setProperty('--gloss-mask', 'url("' + new URL(shell, document.baseURI).href + '")');
+      if (face.spec && face.spec.base && face.spec.release) {
+        const shell = face.spec.base + 'shell' + face.spec.release.gen + '.webp';
+        face.style.setProperty('--gloss-mask', 'url("' + new URL(shell, document.baseURI).href + '")');
+      }
       face.classList.add('gloss-face');
     }
     const bounds = face.getBoundingClientRect();
