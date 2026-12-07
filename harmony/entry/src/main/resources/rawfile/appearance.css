@@ -398,3 +398,4 @@ html.dark .region-order{color:#cfe4d6}
 .region-move{min-width:36px;min-height:36px;border-radius:8px;border:1px solid #d5ded6;background:#f5f8f3;font-size:12px;color:#155947;cursor:pointer}
 html.dark .region-move{background:#304a3b;border-color:#3d4d43;color:#cfe4d6}
 .region-pick-error{margin:0;padding:0 18px;min-height:18px;font-size:12px;color:#a33}
+.region-pick-row.dragging{border-color:#155947;box-shadow:0 6px 16px rgba(6,20,32,.18);opacity:.92}

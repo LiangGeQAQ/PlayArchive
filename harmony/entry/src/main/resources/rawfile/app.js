@@ -2352,6 +2352,7 @@ function openRegionPriorityDialog(platformName, onSaved) {
   dlg.showModal();
   const listBox = dlg.querySelector('.region-pick-list');
   const errorBox = dlg.querySelector('.region-pick-error');
+  let dragState = null;
   function draw() {
     listBox.replaceChildren();
     const all = Object.keys(valid);
@@ -2400,18 +2401,56 @@ function openRegionPriorityDialog(platformName, onSaved) {
         };
         row.append(up, down);
       }
-      /* 拖拽排序（鼠标拖拽 / 触屏按住拖动均可） */
-      row.draggable = true;
-      row.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', code); });
-      row.addEventListener('dragover', (e) => e.preventDefault());
-      row.addEventListener('drop', (e) => {
-        e.preventDefault();
-        const from = e.dataTransfer.getData('text/plain');
-        if (!from || from === code) return;
-        list = list.filter((x) => x !== from);
-        list.splice(Math.max(0, list.indexOf(code)), 0, from);
-        draw();
-      });
+      /* 拖拽排序：鼠标走 HTML5 dnd；触屏用指针事件（ArkWeb 触屏 dnd 不生效） */
+      if (list.includes(code)) {
+        row.draggable = true;
+        row.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', code); });
+        row.addEventListener('dragover', (e) => e.preventDefault());
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const from = e.dataTransfer.getData('text/plain');
+          if (!from || from === code) return;
+          list = list.filter((x) => x !== from);
+          list.splice(Math.max(0, list.indexOf(code)), 0, from);
+          draw();
+        });
+        row.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'mouse') return;
+          dragState = { code, x: e.clientX, y: e.clientY, active: false };
+        });
+        row.addEventListener('pointermove', (e) => {
+          if (!dragState || dragState.code !== code) return;
+          if (!dragState.active) {
+            if (Math.hypot(e.clientX - dragState.x, e.clientY - dragState.y) < 10) return;
+            dragState.active = true;
+            row.classList.add('dragging');
+          }
+          e.preventDefault();
+          const selectedRows = [...listBox.querySelectorAll('.region-pick-row.on')];
+          let target = list.length - 1;
+          for (let i = 0; i < selectedRows.length; i++) {
+            const r = selectedRows[i].getBoundingClientRect();
+            if (e.clientY < r.top + r.height / 2) { target = i; break; }
+          }
+          const from = list.indexOf(code);
+          if (from < 0) return;
+          const clamped = Math.max(0, Math.min(list.length - 1, target));
+          if (clamped === from) return;
+          const next = list.slice();
+          next.splice(from, 1);
+          next.splice(clamped, 0, code);
+          list = next;
+          draw();
+        });
+        const stopDrag = () => {
+          if (!dragState) return;
+          dragState = null;
+          const d = listBox.querySelector('.region-pick-row.dragging');
+          if (d) d.classList.remove('dragging');
+        };
+        row.addEventListener('pointerup', stopDrag);
+        row.addEventListener('pointercancel', stopDrag);
+      }
       listBox.append(row);
     }
   }
