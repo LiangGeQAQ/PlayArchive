@@ -30,7 +30,9 @@ const glyphs = {
   wallet:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14h2"/>',
   sort:'<path d="M7 20V7M4 10l3-3 3 3M17 4v13M14 14l3 3 3-3"/>',
   view:'<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>',
-  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  star:'<path d="m12 3.2 2.6 5.5 6 .8-4.4 4.1 1.2 5.9-5.4-3-5.4 3 1.2-5.9L3.4 9.5l6-.8L12 3.2z"/>',
+  pin:'<path d="M9 3h6l-.8 6.2 3.3 3.3H6.5l3.3-3.3L9 3z"/><path d="M12 12.5V21"/>'
 };
 function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+glyphs[k]+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
@@ -169,7 +171,8 @@ function syncLibrary(){
 syncLibrary();
 loadRates();
 const names={shelf:'陈列架',wish:'心愿单',expenses:'消费记录',timeline:'发售时间线'};
-const state={tab:'shelf',gen:0,platforms:new Set((()=>{try{return JSON.parse(localStorage.getItem('vault-platforms')||'[]')}catch{return []}})()),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null};
+const state={tab:'shelf',gen:0,platforms:new Set((()=>{try{return JSON.parse(localStorage.getItem('vault-platforms')||'[]')}catch{return []}})()),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null,favOnly:localStorage.getItem('cv-fav-filter')==='true',wishView:'wish'};
+let favPinOn=localStorage.getItem('cv-pin-favorites')!=='false',favExpanded=false;
 const platformOf=c=>c.platform||('NS'+c.generation);
 const PLATFORM_ICONS={NS1:'icons/platform-ns1.png',NS2:'icons/platform-ns2.png',PS5:'icons/platform-playstation.svg',PS:'icons/platform-playstation.svg',PLAYSTATION:'icons/platform-playstation.svg',STEAM:'icons/platform-steam.svg',EPIC:'icons/platform-epicgames.svg',EPICGAMES:'icons/platform-epicgames.svg',WEGAME:'icons/platform-wegame.svg',TENCENT:'icons/platform-wegame.svg',MIHOYO:'icons/platform-mihoyo.svg'};
 const platformIcon=p=>PLATFORM_ICONS[String(p).toUpperCase()]||'';
@@ -282,7 +285,41 @@ const market=c=>{const steam=platformOf(c)==='Steam';const map=steam?accountRegi
 const pool=()=>state.tab==='shelf'?owned:state.tab==='wish'?wishes:cards;
 let wishTags=new Set();
 const priceCache=new Map();
-const filtered=()=>pool().filter(c=>!state.platforms.size||state.platforms.has(platformOf(c)));
+const filtered=()=>pool().filter(c=>(!state.platforms.size||state.platforms.has(platformOf(c)))&&(!state.favOnly||c.favorite));
+function sameVersion(r,c){
+ const rp=r.platform||catalog.get(r.release)?.platform||'';
+ const cp=c.platform||catalog.get(c.release)?.platform||'';
+ return r.release===c.release&&(r.region||'')===(c.region||'')&&rp===cp;
+}
+async function toggleFavorite(c){
+ const existing=records.find(r=>r.id===c.id)||records.find(r=>sameVersion(r,c));
+ let message='';
+ if(existing){
+  const base={...existing},on=!existing.favorite;
+  if(on){existing.favorite=true;existing.favoriteAt=Date.now()}else existing.favorite=false;
+  existing.updatedAt=Date.now();
+  const merged=await mergeLatestForSave(base,existing);
+  if(!persist(merged||records.map(r=>r.id===existing.id?existing:r)))return;
+  message=on?'已收藏':'已取消收藏';
+ }else{
+  const entry={id:c.id,release:c.release,region:c.region,wish:true,favorite:true,favoriteAt:Date.now(),currency:defaultCurrency,updatedAt:Date.now()};
+  const merged=await mergeLatestForSave(null,entry);
+  if(!persist(merged||[...records,entry]))return;
+  message='已收藏，并加入心愿单';
+ }
+ uiToast(message);
+ render();
+ if(state.detail===c.id)openDetail(cardBy(c.id),false);
+}
+function shelfOrder(list){
+ if(!favPinOn)return list;
+ const favs=list.filter(c=>c.favorite);
+ if(!favs.length)return list;
+ favs.sort((a,b)=>(b.favoriteAt||0)-(a.favoriteAt||0));
+ const picked=favExpanded?favs:favs.slice(0,6);
+ const pickedIds=new Set(picked.map(c=>c.id));
+ return [...picked,...list.filter(c=>!pickedIds.has(c.id))];
+}
 function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
  function steamCoverOf(c){return offlineCover(c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:''))}
 function makeSteamCard(c,depth=24,banner=localStorage.getItem('vault-banner')!=='false'){
@@ -319,9 +356,10 @@ function row(c,grid,action,detailArrow=false){
  if(detailArrow){entry.className='row shelf-row';entry.append(b)}
  entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
  const img=cardFace(c,!grid);
- if(grid){const art=document.createElement('span');art.className='well'+(platformOf(c)==='Steam'?' steam-well':'');art.style.setProperty('--well',c.color||'#e2eae0');const holder=document.createElement('span');holder.className='cardart';holder.append(img);art.append(holder);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;art.append(f)}if(c.wish){const pt=document.createElement('span');pt.className='price-tag';pt.hidden=true;art.append(pt);const lt=document.createElement('span');lt.className='low-tag';lt.textContent=t('史低');lt.hidden=true;art.append(lt)}b.append(art)}else b.append(img);
- const copy=document.createElement('span');copy.className='copy';
- const title=document.createElement('b');title.textContent=c.title;
+  if(grid){const art=document.createElement('span');art.className='well'+(platformOf(c)==='Steam'?' steam-well':'');art.style.setProperty('--well',c.color||'#e2eae0');const holder=document.createElement('span');holder.className='cardart';holder.append(img);art.append(holder);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;art.append(f)}if(c.favorite){const st=document.createElement('span');st.className='fav-badge';st.title=t('已收藏');st.setAttribute('aria-hidden','true');st.innerHTML=icon('star');art.append(st)}if(c.wish){const pt=document.createElement('span');pt.className='price-tag';pt.hidden=true;art.append(pt);const lt=document.createElement('span');lt.className='low-tag';lt.textContent=t('史低');lt.hidden=true;art.append(lt)}b.append(art)}else b.append(img);
+  const copy=document.createElement('span');copy.className='copy';
+  const title=document.createElement('b');title.textContent=c.title;
+  if(c.favorite){const st=document.createElement('span');st.className='fav-inline';st.title=t('已收藏');st.setAttribute('aria-hidden','true');st.innerHTML=icon('star');copy.append(st)}
  const lineParts=[platformOf(c),market(c),c.physicalEdition];
  if(c.paid&&!c.wish){const [unit,n]=c.paid.split(' ');lineParts.push(Number.isFinite(Number(n))?unit+' '+Number(n).toLocaleString(language):c.paid)}
  const line=document.createElement('small');line.textContent=lineParts.filter(Boolean).join(' · ');
@@ -582,6 +620,38 @@ function wishPrice(c){
  const appid=(c.custom&&c.custom.appid)||c.appid||'';
  fetch('/api/price?name='+encodeURIComponent(c.title||c.english||'')+(appid?'&appid='+encodeURIComponent(appid):''),{credentials:'same-origin'}).then(r=>r.json()).then(d=>{const p=d&&d.price||null;priceCache.set(key,p);applyWishPrice(c,p)}).catch(()=>{});
 }
+function wishSegBar(){
+ const bar=document.createElement('div');bar.className='seg-switch';bar.setAttribute('role','group');bar.setAttribute('aria-label',t('心愿单/收藏切换'));
+ for(const [key,label] of [['wish',t('心愿单')],['fav',t('收藏')]]){
+  const b=document.createElement('button');b.type='button';b.textContent=label;
+  b.classList.toggle('on',state.wishView===key);
+  b.setAttribute('aria-pressed',String(state.wishView===key));
+  b.onclick=()=>{if(state.wishView!==key){state.wishView=key;render()}};
+  bar.append(b);
+ }
+ return bar;
+}
+function renderFavorites(seg){
+ const favs=cards.filter(c=>c.favorite).sort((a,b)=>(b.favoriteAt||0)-(a.favoriteAt||0));
+ el('count').textContent=t('收藏')+' · '+favs.length;
+ if(!favs.length){
+  const empty=document.createElement('div');empty.className='empty-state';
+  empty.innerHTML='<p>'+t('还没有收藏')+'</p>';
+  el('other').replaceChildren(seg,empty);return;
+ }
+ const page=document.createElement('div');page.className='fav-page';
+ const groups=new Map([['Steam',[]],['NS1',[]],['NS2',[]],[t('其他'),[]]]);
+ for(const c of favs){const p=platformOf(c);groups.get(groups.has(p)?p:t('其他')).push(c)}
+ for(const [name,list] of groups){
+  if(!list.length)continue;
+  const sec=document.createElement('section');sec.className='fav-group';
+  const h=document.createElement('h3');h.textContent=name+' · '+list.length;sec.append(h);
+  const grid=document.createElement('div');grid.className='cardgrid wish-grid';sec.append(grid);
+  pageRows(grid,list,c=>row(c,true,choose));
+  page.append(sec);
+ }
+ el('other').replaceChildren(seg,page);
+}
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
@@ -595,35 +665,50 @@ function render(){
  el('columns').hidden=!isShelf;el('other').hidden=isShelf;document.body.classList.toggle('view-large',isShelf&&viewSize==='large');
  if(state.search){searchPage();return}
  if(cal)return
- if(state.tab==='wish'){
-  el('other').classList.add('wish-open');
-  const allTags=[...new Set(wishes.flatMap(c=>c.tags||[]))].filter(Boolean).sort();
-  const shown=wishes.filter(c=>!wishTags.size||(c.tags||[]).some(x=>wishTags.has(x)));
-  el('other').innerHTML='<div class="wish-tagbar" id="wishTagbar" '+(allTags.length?'':'hidden')+'></div><div class="cardgrid wish-grid"></div>';
-  if(allTags.length){
-   const bar=el('wishTagbar');
-   const all=document.createElement('button');all.type='button';all.className='filter-chip'+(wishTags.size?'':' on');all.textContent=t('全部');
-   all.onclick=()=>{wishTags.clear();render()};bar.append(all);
-   for(const tag of allTags){const b2=document.createElement('button');b2.type='button';b2.className='filter-chip'+(wishTags.has(tag)?' on':'');b2.textContent=tag;b2.onclick=()=>{wishTags.has(tag)?wishTags.delete(tag):wishTags.add(tag);render()};bar.append(b2)}
+  if(state.tab==='wish'){
+   el('other').classList.add('wish-open');
+   const seg=wishSegBar();
+   if(state.wishView==='fav'){renderFavorites(seg);return}
+   const allTags=[...new Set(wishes.flatMap(c=>c.tags||[]))].filter(Boolean).sort();
+   const shown=wishes.filter(c=>!wishTags.size||(c.tags||[]).some(x=>wishTags.has(x)));
+   el('other').replaceChildren(seg);
+   const tagbar=document.createElement('div');tagbar.className='wish-tagbar';tagbar.id='wishTagbar';if(!allTags.length)tagbar.hidden=true;el('other').append(tagbar);
+   const gridWrap=document.createElement('div');gridWrap.className='cardgrid wish-grid';el('other').append(gridWrap);
+   if(allTags.length){
+    const bar=el('wishTagbar');
+    const all=document.createElement('button');all.type='button';all.className='filter-chip'+(wishTags.size?'':' on');all.textContent=t('全部');
+    all.onclick=()=>{wishTags.clear();render()};bar.append(all);
+    for(const tag of allTags){const b2=document.createElement('button');b2.type='button';b2.className='filter-chip'+(wishTags.has(tag)?' on':'');b2.textContent=tag;b2.onclick=()=>{wishTags.has(tag)?wishTags.delete(tag):wishTags.add(tag);render()};bar.append(b2)}
+   }
+   pageRows(gridWrap,shown,c=>row(c,true,choose));
+   for(const c of shown)wishPrice(c);
+   if(!wishes.length){
+    const empty=document.createElement('div');empty.className='empty-state';
+    const p=document.createElement('p');p.textContent=t('点击＋添加卡带');
+    const add=textButton('+ '+t('添加卡带'),()=>el('add').click(),'action-chip');
+    empty.append(p,add);el('other').append(empty);
+   }
+   else if(!shown.length){gridWrap.outerHTML='<p class="note">没有符合标签的心愿</p>'}
+   return
   }
-  pageRows(el('other').querySelector('.wish-grid'),shown,c=>row(c,true,choose));
-  for(const c of shown)wishPrice(c);
-  if(!wishes.length){el('other').innerHTML='<div class="empty-state"><p>'+t('点击＋添加卡带')+'</p><button type="button" class="action-chip" id="emptyAdd">+ '+t('添加卡带')+'</button></div>';el('emptyAdd').onclick=()=>el('add').click()}
-  else if(!shown.length){el('other').querySelector('.wish-grid').outerHTML='<p class="note">没有符合标签的心愿</p>'}
-  return
- }
  if(state.tab==='expenses'){renderExpenses();return}
- const items=filtered(),c=items.find(c=>c.id===state.selected)||items[0];
- if(!owned.length){el('columns').hidden=true;el('other').hidden=false;el('other').textContent=t('点击＋添加卡带');return}
- el('showcase').hidden=!c;
- if(c){state.selected=c.id;shelf(items,c)}
- else{el('items').textContent=t('无匹配结果');indexCards=null}
+  const items=shelfOrder(filtered()),c=items.find(c=>c.id===state.selected)||items[0];
+  if(!owned.length){el('columns').hidden=true;el('other').hidden=false;el('other').textContent=t('点击＋添加卡带');return}
+  el('showcase').hidden=!c;
+  if(c){state.selected=c.id;shelf(items,c)}
+  else{el('items').textContent=t('无匹配结果');indexCards=null}
 
- el('indexTitle').textContent=t('收藏索引');
- const all=btn(state.platforms.size?'':'on',t('全部'),()=>{state.platforms.clear();savePlatforms();render()});all.setAttribute('aria-pressed',String(!state.platforms.size));
- const picked=[...state.platforms];
- const pf=btn('platform-filter'+(picked.length?' on':''),t('平台')+(picked.length?' · '+picked.length:''),openPlatformPicker);pf.setAttribute('aria-pressed',String(!!picked.length));
- el('filters').replaceChildren(all,pf,viewBtn);
+  el('indexTitle').textContent=t('收藏索引');
+  const all=btn(state.platforms.size?'':'on',t('全部'),()=>{state.platforms.clear();savePlatforms();render()});all.setAttribute('aria-pressed',String(!state.platforms.size));
+  const picked=[...state.platforms];
+  const pf=btn('platform-filter'+(picked.length?' on':''),t('平台')+(picked.length?' · '+picked.length:''),openPlatformPicker);pf.setAttribute('aria-pressed',String(!!picked.length));
+  const favBtn=btn('fav-filter'+(state.favOnly?' on':''),icon('star'),()=>{state.favOnly=!state.favOnly;localStorage.setItem('cv-fav-filter',String(state.favOnly));render()});
+  favBtn.title=t('只看收藏');favBtn.setAttribute('aria-label',t('只看收藏'));favBtn.setAttribute('aria-pressed',String(state.favOnly));
+  const pinBtn=btn('pin-toggle'+(favPinOn?' on':''),icon('pin'),()=>{favPinOn=!favPinOn;localStorage.setItem('cv-pin-favorites',String(favPinOn));favExpanded=false;render()});
+  pinBtn.title=t('收藏置顶');pinBtn.setAttribute('aria-label',t('收藏置顶'));pinBtn.setAttribute('aria-pressed',String(favPinOn));
+  const favTotal=filtered().filter(c=>c.favorite).length;
+  const moreBtn=favPinOn&&favTotal>6?btn('more-favs',favExpanded?t('收起置顶收藏'):t('更多收藏')+' · '+(favTotal-6),()=>{favExpanded=!favExpanded;render()}):null;
+  el('filters').replaceChildren(...[all,pf,favBtn,pinBtn,moreBtn,viewBtn].filter(Boolean));
   if(c&&(indexCards!==shelfCards||indexFan!==state.fan||indexView!==viewSize)){
    indexCards=shelfCards;indexFan=state.fan;indexView=viewSize;
    if(viewSize==='large'){el('items').className='cardgrid';pageRows(el('items'),items,c=>row(c,true,choose))}
@@ -1097,7 +1182,15 @@ document.addEventListener('pointerdown',e=>{
 });
 function detailActions(c){
  const saved=cardBy(c.id),actions=el('actions'),menu=el('detailMenu');
- closeDetailMenu();menu.replaceChildren();actions.replaceChildren();
+ closeDetailMenu();menu.replaceChildren();
+ const favOn=!!saved?.favorite;
+ const favBtn=document.createElement('button');favBtn.type='button';
+ favBtn.className='fav-toggle'+(favOn?' on':'');
+ favBtn.innerHTML=icon('star')+'<span>'+(favOn?t('已收藏'):t('收藏'))+'</span>';
+ favBtn.setAttribute('aria-pressed',String(favOn));
+ favBtn.setAttribute('aria-label',favOn?t('取消收藏'):t('收藏'));
+ favBtn.onclick=()=>{if(favBtn.disabled)return;favBtn.disabled=true;Promise.resolve(toggleFavorite(c)).finally(()=>{favBtn.disabled=false})};
+ actions.replaceChildren(favBtn);
  el('detailTools').hidden=false;
  const db=el('detailBanner');if(db){db.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'))}
  const editBtn=el('detailEdit'),removeBtn=el('detailRemove');editBtn.hidden=removeBtn.hidden=!saved;
