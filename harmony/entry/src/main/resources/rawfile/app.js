@@ -860,22 +860,25 @@ async function renderExpenses(){
    const first=Number(years[years.length-1]||heatYear),last=Number(years[0]||heatYear);
    const sums=[];for(let y=first;y<=last;y++){let sum=0;for(const x of all)if(String(x.date||'').slice(0,4)===String(y))sum+=cnyOf(x);sums.push([y,sum])}
    const max=Math.max(1,...sums.map(v=>v[1]));const total=sums.reduce((a,b)=>a+b[1],0);
-   let yc='';
+   let bars='';
    for(const [y,sum] of sums){
     const sel=expenseFilter.year===String(y);
-    yc+='<button type="button" class="exp-heat-cell exp-heat-big'+(sel?' sel':'')+'" data-l="'+lvOf(sum,max)+'" data-xv-year="'+y+'" title="'+y+' 年 '+(sum?('¥'+sum.toFixed(2)):'无记录')+'">'+y+'</button>';
+    const pct=sum>0?Math.max(4,Math.round(sum/max*100)):2;
+    bars+='<div class="exp-bar-col"><button type="button" class="exp-bar'+(sel?' sel':'')+'" data-l="'+lvOf(sum,max)+'" data-xv-year="'+y+'" style="height:'+pct+'%" title="'+y+' 年 '+(sum?('¥'+sum.toFixed(2)):'无记录')+'"></button><span>'+y+'</span></div>';
    }
-   heat='<div class="exp-heat"><h3><span>年度消费对比</span><span>合计 '+moneyText(total)+'</span></h3><div class="exp-heat-grid exp-heat-years"><span></span>'+yc+'</div></div>';
+   heat='<div class="exp-heat"><h3><span>年度消费对比</span><span>合计 '+moneyText(total)+'</span></h3><div class="exp-bars">'+bars+'</div></div>';
   }else if(heatView==='month'){
    const ms=new Array(12).fill(0);
    for(const x of all){const dt=String(x.date||'');if(dt.slice(0,4)!==heatYear)continue;const m=Number(dt.slice(5,7));if(m>=1&&m<=12)ms[m-1]+=cnyOf(x)}
    const max=Math.max(1,...ms);const total=ms.reduce((a,b)=>a+b,0);
-   let mc='';
+   let bars='';
    for(let m=1;m<=12;m++){
-    const mm=String(m).padStart(2,'0'),sel=expenseFilter.year===heatYear&&expenseFilter.month===mm;
-    mc+='<button type="button" class="exp-heat-cell exp-heat-big'+(sel?' sel':'')+'" data-l="'+lvOf(ms[m-1],max)+'" data-xv-month="'+mm+'" title="'+heatYear+'-'+mm+' '+(ms[m-1]?('¥'+ms[m-1].toFixed(2)):'无记录')+'">'+m+'月</button>';
+    const mm=String(m).padStart(2,'0'),v=ms[m-1];
+    const sel=expenseFilter.year===heatYear&&expenseFilter.month===mm;
+    const pct=v>0?Math.max(4,Math.round(v/max*100)):2;
+    bars+='<div class="exp-bar-col"><button type="button" class="exp-bar'+(sel?' sel':'')+'" data-l="'+lvOf(v,max)+'" data-xv-month="'+mm+'" style="height:'+pct+'%" title="'+heatYear+'-'+mm+' '+(v?('¥'+v.toFixed(2)):'无记录')+'"></button><span>'+m+'月</span></div>';
    }
-   heat='<div class="exp-heat"><h3><span>'+heatYear+' 年月度合计</span><span>合计 '+moneyText(total)+'</span></h3><div class="exp-heat-grid exp-heat-months"><span></span>'+mc+'</div></div>';
+   heat='<div class="exp-heat"><h3><span>'+heatYear+' 年月度合计</span><span>合计 '+moneyText(total)+'</span></h3><div class="exp-bars">'+bars+'</div></div>';
   }else{
    const byDate={};for(const x of all){const dt=String(x.date||'');if(dt.slice(0,4)===heatYear)byDate[dt]=(byDate[dt]||0)+Number(x.amount||0)}
    const vals=Object.values(byDate);const max=Math.max(1,...vals);const heatSum=vals.reduce((a,b)=>a+b,0);
@@ -905,8 +908,8 @@ async function renderExpenses(){
   el('addExpense').onclick=()=>openExpenseEditor();
   root.querySelectorAll('.exp-heat-cell[data-date]').forEach(btn=>{btn.onclick=()=>{const [y,m,day]=btn.dataset.date.split('-');expenseFilter={year:y,month:m,day};renderExpenses()}});
   root.querySelectorAll('.exp-heat-views button').forEach(btn=>{btn.onclick=()=>{heatView=btn.dataset.hv;localStorage.setItem(HEAT_VIEW_KEY,heatView);renderExpenses()}});
-  root.querySelectorAll('.exp-heat-cell[data-xv-month]').forEach(btn=>{btn.onclick=()=>{expenseFilter={year:heatYear,month:btn.dataset.xvMonth,day:''};renderExpenses()}});
-  root.querySelectorAll('.exp-heat-cell[data-xv-year]').forEach(btn=>{btn.onclick=()=>{expenseFilter={year:btn.dataset.xvYear,month:'',day:''};renderExpenses()}});
+  root.querySelectorAll('.exp-bar[data-xv-month]').forEach(btn=>{btn.onclick=()=>{expenseFilter={year:heatYear,month:btn.dataset.xvMonth,day:''};renderExpenses()}});
+  root.querySelectorAll('.exp-bar[data-xv-year]').forEach(btn=>{btn.onclick=()=>{expenseFilter={year:btn.dataset.xvYear,month:'',day:''};renderExpenses()}});
   el('count').textContent='消费记录 · '+shown.length;
   const list=el('expenseList');
   if(!shown.length){const p=document.createElement('p');p.className='note expense-empty';p.textContent='该时间段暂无记录';list.append(p);return}
@@ -1997,7 +2000,7 @@ function backToPreferences(){
 }
 el('settingsBtn').onclick=openPreferences;
 const gitRepoBtn=el('gitRepo');
-if(gitRepoBtn)gitRepoBtn.onclick=()=>openExternalUrl('http://192.168.71.107:3000/LiliaW/cartridge-vault');
+if(gitRepoBtn)gitRepoBtn.onclick=()=>openExternalUrl('https://github.com/LiangGeQAQ/PlayArchive');
 if(el('detailBanner'))el('detailBanner').onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));el('detailBanner').setAttribute('aria-pressed',String(!on));resetShelfFaces();if(state.detail){const dc=cardBy(state.detail);if(dc)openDetail(dc,false,true)}el('calendar').contentWindow?.refreshCovers?.()};
 el('brandHome').onclick=()=>{
  const home=state.tab==='shelf'&&!state.search&&!state.detail;
@@ -2525,8 +2528,10 @@ function openRegionPriorityDialog(platformName, onSaved) {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'prefs-row region-priority-row';
-    const ic = document.createElement('i');
-    ic.innerHTML = icon('globe');
+    const ic = document.createElement('img');
+    ic.className = 'platform-row-icon';
+    ic.alt = '';
+    ic.src = name === 'Steam' ? 'icons/platform-steam.svg' : 'icons/platform-ns1-red.png';
     const label = document.createElement('span');
     label.textContent = name;
     const val = document.createElement('small');
