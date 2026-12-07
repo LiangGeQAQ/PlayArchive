@@ -45,6 +45,7 @@ function beat() {
 
 async function tick() {
   const cur = sha1(TASK);
+  if (cur === null) return; // 文件消失属瞬时状态（stash 中），不更新 last 防止恢复时误触发
   if (cur === last) return;
   last = cur;
   log(`task.md changed -> ${cur}`);
