@@ -407,5 +407,27 @@ $('next').onclick = () => {
 $('q').oninput = (e) => { query = e.target.value.trim().toLowerCase(); rebuild(); drawMonth(); drawDay(); };
 $('nsToggle').onchange = $('steamToggle').onchange = () => { rebuild(); drawMonth(); drawDay(); };
 
+$('refreshCalendar').onclick = async () => {
+  const btn = $('refreshCalendar');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = '更新中…';
+  try {
+    const r = await fetch('/api/calendar/refresh', { method: 'POST', credentials: 'same-origin' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || '更新失败');
+    $('msg').hidden = false;
+    $('msg').textContent = '已更新，正在重新载入…';
+    await load();
+  } catch (e) {
+    $('msg').hidden = false;
+    $('msg').textContent = '更新失败：' + (e.message || e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+};
+
 skeleton();
 load();
