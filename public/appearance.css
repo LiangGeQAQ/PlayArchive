@@ -230,9 +230,11 @@ html.dark .platform-filter.on{background:#304a3b;border-color:#415248}
 .dlc-meta{color:var(--muted);font-size:12px;white-space:nowrap}
 
 /* ===== 收藏（favorite） ===== */
-.fav-badge{position:absolute;top:8px;right:8px;z-index:4;display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:rgba(255,255,255,.94);color:#d99a06;box-shadow:0 1px 4px rgba(6,20,32,.2);pointer-events:none}
+.fav-badge{position:absolute;top:2px;right:2px;z-index:5;display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer}
+.fav-badge>i{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:rgba(255,255,255,.94);color:#d99a06;box-shadow:0 1px 4px rgba(6,20,32,.2)}
 .fav-badge svg{width:14px;height:14px;fill:currentColor;stroke:none}
-html.dark .fav-badge{background:rgba(22,34,27,.92);color:#e8b84b}
+.fav-badge:focus-visible>i{outline:2px solid #155947;outline-offset:1px}
+html.dark .fav-badge>i{background:rgba(22,34,27,.92);color:#e8b84b}
 .fav-inline{display:inline-flex;align-items:center;vertical-align:-2px;margin-right:3px;color:#d99a06}
 .fav-inline svg{width:13px;height:13px;fill:currentColor;stroke:none}
 html.dark .fav-inline{color:#e8b84b}
@@ -399,3 +401,7 @@ html.dark .region-order{color:#cfe4d6}
 html.dark .region-move{background:#304a3b;border-color:#3d4d43;color:#cfe4d6}
 .region-pick-error{margin:0;padding:0 18px;min-height:18px;font-size:12px;color:#a33}
 .region-pick-row.dragging{border-color:#155947;box-shadow:0 6px 16px rgba(6,20,32,.18);opacity:.92}
+
+.release-price-name{display:flex;align-items:baseline;gap:6px;min-width:0}
+.release-price-src{font-style:normal;font-size:11px;color:#8a9a90;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.dark .release-price-src{color:#7f958a}

@@ -858,7 +858,7 @@ async function handleApi(req, res, url) {
           return putR({ price: {
             region: wantRegion, regionName: ccName[cc] || cc,
             currency: po.currency, current: po.final / 100, initial: po.initial / 100,
-            discount: Number(po.discount_percent) || 0,
+            discount: Number(po.discount_percent) || 0, source: 'Steam 官方商店',
           } });
         } catch { return putR({ price: null }); }
       }
@@ -871,6 +871,7 @@ async function handleApi(req, res, url) {
             region: wantRegion, regionName: hk.regionName || '港区',
             currency: hk.currency, current: Number(hk.current) || Number(hk.initial) || 0,
             initial: Number(hk.initial) || 0, discount: 0,
+            source: hk.source || 'Nintendo 港区 eShop',
           } });
         } catch { return putR({ price: null }); }
       }
