@@ -17,6 +17,9 @@ const glyphs = {
   export:'<path d="M12 15V3m-4 4 4-4 4 4M4 14v6h16v-6"/>',
   import:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  refresh:'<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/>',
+  settings:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7"/>',
+  banner:'<rect x="3" y="5" width="18" height="9" rx="2"/><path d="M3 18h18"/>',
   check:'<path d="m5 12 4 4L19 6"/>',
   cards:'<rect x="7" y="3" width="12" height="17" rx="3"/><path d="M4 7v12a4 4 0 0 0 4 4M10 6h6M11 16h4"/>',
   palette:'<path d="M21 11c0 3-2 4-4 4h-2c-1 0-2 1-1 2 1 2 0 4-3 4a9 9 0 1 1 10-10Z"/><path d="M7 9h.1M11 6h.1M16 8h.1" stroke-width="3"/>',
@@ -579,6 +582,24 @@ function render(){
 
 }
 function moneyText(n){return '¥'+Number(n||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2})}
+function uiConfirm(msg){
+ return new Promise(resolve=>{
+  const d=document.createElement('dialog');d.className='sheet confirm-sheet';
+  d.innerHTML='<div class="section"><h2>请确认</h2><button type="button" class="icon" data-close aria-label="关闭">×</button></div><p class="confirm-msg"></p><div class="actions"><button type="button" class="action-chip" data-no>取消</button><button type="button" class="action-chip" data-yes>确定</button></div>';
+  d.querySelector('.confirm-msg').textContent=msg;
+  const done=v=>{d.close();resolve(v)};
+  d.querySelector('[data-close]').onclick=()=>done(false);
+  d.querySelector('[data-no]').onclick=()=>done(false);
+  d.querySelector('[data-yes]').onclick=()=>done(true);
+  d.addEventListener('close',()=>resolve(false));
+  document.body.append(d);d.showModal();
+ });
+}
+function uiToast(msg){
+ document.querySelectorAll('.cv-toast').forEach(n=>n.remove());
+ const t=document.createElement('div');t.className='cv-toast';t.setAttribute('role','status');t.textContent=msg;
+ document.body.append(t);setTimeout(()=>t.remove(),2600);
+}
 let expenseFilter={year:'',month:'',day:''};
 let expenseSort='date-desc';
 const expenseCmp={
@@ -640,7 +661,7 @@ async function renderExpenses(){
    if(imgs.length){const wrap=document.createElement('span');wrap.className='expense-thumbs';for(const u of imgs.slice(0,3)){const im=document.createElement('img');im.src=u;im.alt='';wrap.append(im)}if(imgs.length>3){const more=document.createElement('span');more.className='expense-thumb-more';more.textContent='+'+(imgs.length-3);wrap.append(more)}main.append(wrap)}
    const amount=document.createElement('span');amount.className='expense-amount';amount.textContent=(x.currency==='CNY'?'¥':x.currency+' ')+Number(x.amount||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2});
     const del=document.createElement('button');del.type='button';del.className='icon expense-del';del.setAttribute('aria-label','删除');del.textContent='×';
-    del.onclick=async(e)=>{e.stopPropagation();if(!confirm('删除这条消费记录？'))return;try{await VaultExpenses.remove(x.id);renderExpenses()}catch{alert('删除失败')}};
+    del.onclick=async(e)=>{e.stopPropagation();if(!(await uiConfirm('删除这条消费记录？')))return;try{await VaultExpenses.remove(x.id);renderExpenses()}catch{uiToast('删除失败')}};
    row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label','查看消费详情：'+x.title);
    row.onclick=()=>openExpenseDetail(x);
    row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openExpenseDetail(x)}};
@@ -680,13 +701,28 @@ function openExpenseEditor(item){
   dlg.querySelector('form').onsubmit=async(e)=>{e.preventDefault();const f=new FormData(e.target);const body=Object.fromEntries(f);body.noteImages=images;body.noteImage=images[0]||'';try{await VaultExpenses.save(body,item?item.id:undefined);dlg.close();renderExpenses()}catch(err){dlg.querySelector('#expenseError').textContent=String(err.message||err)}};
  dlg.addEventListener('close',()=>dlg.remove());
 }
+window.__cvNet=window.__cvNet||{};
+let shellNetSeq=0;
+window.__cvNetReceive=function(id,ok,payload){const t=window.__cvNet&&window.__cvNet[id];if(t){delete window.__cvNet[id];t(ok,payload)}};
+function shellFetchText(url){return new Promise((resolve,reject)=>{const id='t'+(++shellNetSeq);window.__cvNet[id]=(ok,payload)=>{ok?resolve(payload):reject(Error(payload||'请求失败'))};window.HarmonyShell.fetchText(url,id)})}
+function shellFetchImage(url){return new Promise((resolve,reject)=>{const id='i'+(++shellNetSeq);window.__cvNet[id]=(ok,payload)=>{ok?resolve(payload):reject(Error(payload||'请求失败'))};window.HarmonyShell.fetchImage(url,id)})}
 async function openSteamDirectory(){
  const dlg=document.createElement('dialog');dlg.className='sheet';
  dlg.innerHTML='<div class="section"><h2>添加 Steam 游戏</h2><button type="button" class="icon" data-close>×</button></div><label class="searchbar"><input id="steamQuery" type="search" placeholder="输入 Steam 游戏名" aria-label="搜索 Steam 游戏"></label><div id="steamResults" class="steam-results"><p class="note">输入游戏名搜索 Steam 官方商店</p></div>';
  document.body.append(dlg);dlg.showModal();
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.addEventListener('close',()=>dlg.remove());
  const input=dlg.querySelector('#steamQuery'),box=dlg.querySelector('#steamResults');let timer;let seq=0;
- const run=async()=>{const q=input.value.trim();if(!q){box.innerHTML='<p class="note">输入游戏名搜索 Steam 官方商店</p>';return}if(!VaultLibrary.online()){box.textContent='离线模式暂不支持 Steam 商店搜索，请连接服务器后使用';return}box.textContent='搜索中…';const my=++seq;try{const r=await fetch('/api/steam-search?q='+encodeURIComponent(q),{credentials:'same-origin'});const d=await r.json();if(my!==seq)return;if(!r.ok)throw Error(d.error||'搜索失败');box.replaceChildren();if(!d.results.length){box.textContent='没有找到';return}for(const x of d.results){const b=document.createElement('button');b.type='button';b.className='steam-result';const im=document.createElement('img');im.src=x.cover;im.alt='';im.loading='lazy';const t=document.createElement('span');t.textContent=x.name;b.append(im,t);b.onclick=async()=>{b.disabled=true;const release=customRelease('custom-'+crypto.randomUUID(),1,{name:x.name,platform:'Steam'});release.custom.appid=String(x.id);catalog.set(release.id,release);dlg.close();el('directory').close();editRecord(makeCard(release.id),state.tab==='wish');const bi=el('boxImage');if(bi&&!bi.value&&x.cover){bi.value=x.cover;syncArtPreviews()}const vertical='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/'+x.id+'/library_600x900.jpg';(async()=>{let cover='';try{cover=await imageCoverData(vertical)}catch{}if(!cover){try{cover=await imageCoverData(x.cover)}catch{}}if(!cover)return;const data='data:image/jpeg;base64,'+cover;release.custom.cover=data;const bi2=el('boxImage');if(bi2&&document.querySelector('#saveForm')?.open&&(!bi2.value||bi2.value===x.cover)){bi2.value=data;syncArtPreviews()}})();(async()=>{try{const rr=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(x.id),{credentials:'same-origin'});const dd=await rr.json();if(!rr.ok||!dd.releaseDate)return;release.releaseDate=dd.releaseDate;const rd=el('releaseDate');if(rd&&!rd.value)rd.value=dd.releaseDate}catch{}})()};box.append(b)}}catch(e){if(my===seq)box.textContent=String(e.message||e)}};
+ const run=async()=>{const q=input.value.trim();if(!q){box.innerHTML='<p class="note">输入游戏名搜索 Steam 官方商店</p>';return}
+ const online=VaultLibrary.online();
+ const shell=!!window.HarmonyShell&&typeof window.HarmonyShell.fetchText==='function';
+ if(!online&&!shell){box.textContent='离线模式暂不支持 Steam 商店搜索，请连接服务器后使用';return}
+ box.textContent='搜索中…';const my=++seq;
+ try{
+  let d;
+  if(online){const r=await fetch('/api/steam-search?q='+encodeURIComponent(q),{credentials:'same-origin'});d=await r.json();if(my!==seq)return;if(!r.ok)throw Error(d.error||'搜索失败')}
+  else{const raw=await shellFetchText('https://store.steampowered.com/api/storesearch/?term='+encodeURIComponent(q)+'&l=english&cc=us');if(my!==seq)return;const j=JSON.parse(raw);d={results:(Array.isArray(j.items)?j.items:[]).slice(0,24).map(x=>({id:String(x.id),name:String(x.name||'').replace(/™|®/g,'').trim(),cover:String(x.tiny_image||'').replace(/^http:/,'https:'),url:'https://store.steampowered.com/app/'+x.id+'/'})).filter(x=>x.id&&x.name)}}
+  box.replaceChildren();if(!d.results.length){box.textContent='没有找到';return}for(const x of d.results){const b=document.createElement('button');b.type='button';b.className='steam-result';const im=document.createElement('img');im.alt='';im.loading='lazy';
+  if(online)im.src=x.cover;else{(async()=>{try{im.src=await shellFetchImage(x.cover)}catch{}})()}const t=document.createElement('span');t.textContent=x.name;b.append(im,t);b.onclick=async()=>{b.disabled=true;const release=customRelease('custom-'+crypto.randomUUID(),1,{name:x.name,platform:'Steam'});release.custom.appid=String(x.id);catalog.set(release.id,release);dlg.close();el('directory').close();editRecord(makeCard(release.id),state.tab==='wish');const bi=el('boxImage');if(bi&&!bi.value&&x.cover){bi.value=x.cover;syncArtPreviews()}const vertical='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/'+x.id+'/library_600x900.jpg';(async()=>{let cover='';try{cover=await imageCoverData(vertical)}catch{}if(!cover){try{cover=await imageCoverData(x.cover)}catch{}}if(!cover)return;const data='data:image/jpeg;base64,'+cover;release.custom.cover=data;const bi2=el('boxImage');if(bi2&&document.querySelector('#saveForm')?.open&&(!bi2.value||bi2.value===x.cover)){bi2.value=data;syncArtPreviews()}})();(async()=>{if(!online)return;try{const rr=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(x.id),{credentials:'same-origin'});const dd=await rr.json();if(!rr.ok||!dd.releaseDate)return;release.releaseDate=dd.releaseDate;const rd=el('releaseDate');if(rd&&!rd.value)rd.value=dd.releaseDate}catch{}})()};box.append(b)}}catch(e){if(my===seq)box.textContent=String(e.message||e)}};
  input.oninput=()=>{clearTimeout(timer);timer=setTimeout(run,350)};input.focus();
 }
 function openPlatformPicker(){
@@ -849,6 +885,8 @@ const refreshBtn=document.getElementById('refreshBtn');
 if(refreshBtn)refreshBtn.onclick=()=>location.reload();
 const connectServer=document.getElementById('connectServer');
 if(connectServer){if(window.CVShell&&window.CVShell.isHarmony)connectServer.hidden=false;connectServer.onclick=()=>window.CVShell&&window.CVShell.openSettings()}
+const prefsConnect=document.getElementById('prefsConnect');
+if(prefsConnect){if(window.CVShell&&window.CVShell.isHarmony)prefsConnect.hidden=false;prefsConnect.onclick=()=>window.CVShell&&window.CVShell.openSettings()}
 const bannerToggle=document.getElementById('bannerToggle');
 if(bannerToggle){const sync=()=>bannerToggle.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));sync();bannerToggle.onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));sync();resetShelfFaces();render();if(state.detail){const dc=cardBy(state.detail);if(dc)openDetail(dc,false,true)}el('calendar').contentWindow?.refreshCovers?.()}}
 const hdrBanner=document.getElementById('hdrBanner'),hdrFan=document.getElementById('hdrFan'),hdrSettings=document.getElementById('hdrSettings');
@@ -864,13 +902,18 @@ function layoutHeaderTools(){
  const header=document.querySelector('#app header');if(!header)return;
  const brand=header.querySelector('.brand'),tools=header.querySelector('.tools');if(!brand||!tools)return;
  header.classList.remove('tools-collapsed');
+ const vw=Math.min(window.innerWidth,document.documentElement.clientWidth);
+ const overflowed=header.scrollWidth>header.clientWidth+1||tools.getBoundingClientRect().right>vw-8;
  const need=brand.getBoundingClientRect().width+tools.scrollWidth+24;
- const avail=Math.min(window.innerWidth,document.documentElement.clientWidth)-20;
- if(need>avail-48||window.innerWidth<=720){header.classList.add('tools-collapsed');closeAppMenu()}
+ const avail=vw-20;
+ if(overflowed||need>avail-48||window.innerWidth<=720){header.classList.add('tools-collapsed');closeAppMenu()}
  syncHeaderTools();
 }
 window.addEventListener('resize',()=>{clearTimeout(headerLayoutTimer);headerLayoutTimer=setTimeout(layoutHeaderTools,120)});
 setTimeout(layoutHeaderTools,0);
+window.addEventListener('load',layoutHeaderTools);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layoutHeaderTools).catch(()=>{});
+setTimeout(layoutHeaderTools,400);setTimeout(layoutHeaderTools,1500);
 
 function closeAppMenu(restoreFocus=false){
   if(el('appMenu').hidden)return false;
@@ -1262,9 +1305,11 @@ el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').text
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
 async function imageCoverData(url){
  if(!url)return '';
- const src=/^https?:/i.test(url)?('/api/image-proxy?url='+encodeURIComponent(url)):url;
- const r=await fetch(src,{credentials:'same-origin'});if(!r.ok)throw Error('cover');
- const blob=await r.blob();const bmp=await createImageBitmap(blob);
+ let blob;
+ if(/^data:/.test(url)){blob=await(await fetch(url)).blob()}
+ else if(/^https?:/i.test(url)&&!VaultLibrary.online()&&window.HarmonyShell&&typeof window.HarmonyShell.fetchImage==='function'){blob=await(await shellFetchImage(url)).blob()}
+ else{const src=/^https?:/i.test(url)?('/api/image-proxy?url='+encodeURIComponent(url)):url;const r=await fetch(src,{credentials:'same-origin'});if(!r.ok)throw Error('cover');blob=await r.blob()}
+ const bmp=await createImageBitmap(blob);
  const c=document.createElement('canvas');c.width=576;c.height=718;const x=c.getContext('2d');
  const s=Math.max(c.width/bmp.width,c.height/bmp.height),w=bmp.width*s,h=bmp.height*s;
  x.drawImage(bmp,(c.width-w)/2,(c.height-h)/2,w,h);

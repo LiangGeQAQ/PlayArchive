@@ -885,6 +885,8 @@ const refreshBtn=document.getElementById('refreshBtn');
 if(refreshBtn)refreshBtn.onclick=()=>location.reload();
 const connectServer=document.getElementById('connectServer');
 if(connectServer){if(window.CVShell&&window.CVShell.isHarmony)connectServer.hidden=false;connectServer.onclick=()=>window.CVShell&&window.CVShell.openSettings()}
+const prefsConnect=document.getElementById('prefsConnect');
+if(prefsConnect){if(window.CVShell&&window.CVShell.isHarmony)prefsConnect.hidden=false;prefsConnect.onclick=()=>window.CVShell&&window.CVShell.openSettings()}
 const bannerToggle=document.getElementById('bannerToggle');
 if(bannerToggle){const sync=()=>bannerToggle.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'));sync();bannerToggle.onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));sync();resetShelfFaces();render();if(state.detail){const dc=cardBy(state.detail);if(dc)openDetail(dc,false,true)}el('calendar').contentWindow?.refreshCovers?.()}}
 const hdrBanner=document.getElementById('hdrBanner'),hdrFan=document.getElementById('hdrFan'),hdrSettings=document.getElementById('hdrSettings');
