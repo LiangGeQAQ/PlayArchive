@@ -689,8 +689,10 @@ async function handleApi(req, res, url) {
   if (pathname === '/api/price' && method === 'GET') {
     const q = String(searchParams.get('name') || '').trim().slice(0, 80);
     const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
+    const wantPlatform = String(searchParams.get('platform') || '').toLowerCase();
     if (!q && !appid) return sendJSON(res, 200, { price: null });
-    const hit = priceCache.get(q);
+    const cacheKey = q + '|' + appid + '|' + wantPlatform;
+    const hit = priceCache.get(cacheKey);
     if (hit && Date.now() - hit.t < 6 * 3600 * 1000) return sendJSON(res, 200, hit.v);
     try {
       const raw = await new Promise((resolve, reject) => {
@@ -711,17 +713,64 @@ async function handleApi(req, res, url) {
           return names.some((n) => n && (n === qn || n.includes(qn) || qn.includes(n)));
         });
       }
-      const g = matches.find((x) => Number((x.price || {}).current) > 0) || matches[0];
+      const switchPrice = (x) => {
+        const infos = Array.isArray(x && x.platform_infos) ? x.platform_infos : [];
+        const sw = infos.find((p) => p && p.price && String(p.key || '').toLowerCase().includes('switch'));
+        if (!sw) return null;
+        const cur = Number(sw.price.current);
+        if (!Number.isFinite(cur) || cur <= 0) return null;
+        return sw.price;
+      };
+      const steamPrice = (x) => {
+        const p = (x && x.price) || {};
+        const cur = Number(p.current);
+        return Number.isFinite(cur) && cur >= 0 && (p.current != null) ? p : null;
+      };
+      let g = appid ? games.find((x) => String(x.steam_appid || '') === appid) : null;
+      if (!g && matches.length) {
+        g = matches.find((x) => wantPlatform === 'ns' ? !!switchPrice(x) : wantPlatform === 'steam' ? !!steamPrice(x) : (!!switchPrice(x) || !!steamPrice(x))) || matches[0];
+      }
+      // 名称跨语言对不上时（例如「马力欧卡丁车」vs「马里奥赛车」），按平台取搜索首条
+      if (!g && wantPlatform === 'ns') g = games.find(switchPrice);
+      if (!g && wantPlatform === 'steam') g = games.find(steamPrice);
+      if (!g && matches.length) g = matches[0];
       let v = { price: null };
       if (g) {
-        const p = g.price || {}, hb = g.heybox_price || {};
-        const current = Number(p.current != null ? p.current : Number(hb.cost_coin || 0) / 100);
-        const initial = Number(p.initial != null ? p.initial : Number(hb.original_coin || 0) / 100);
-        const lowest = Number(p.lowest_price || 0);
-        const isLowest = !!(p.is_lowest || p.new_lowest || hb.is_lowest || hb.super_lowest || (lowest > 0 && current > 0 && current <= lowest));
-        v = { price: { name: g.name, appid: g.steam_appid || null, current, initial, lowest, discount: Number(p.discount || 0), isLowest, currency: 'CNY' } };
+        const sw = switchPrice(g);
+        const p = steamPrice(g) || {};
+        const useSwitch = !!sw && (wantPlatform === 'ns' || !steamPrice(g));
+        if (useSwitch) {
+          const originalAmount = String(sw.final_amount || sw.initial_amount || '');
+          const m = originalAmount.match(/([\d.,]+)/);
+          const originalValue = m ? Number(m[1].replace(/,/g, '')) : 0;
+          let originalCurrency = '';
+          if (/HK\$/.test(originalAmount)) originalCurrency = 'HKD';
+          else if (/€/.test(originalAmount)) originalCurrency = 'EUR';
+          else if (/₩/.test(originalAmount)) originalCurrency = 'KRW';
+          else if (/円/.test(originalAmount)) originalCurrency = 'JPY';
+          else if (/\$/.test(originalAmount)) originalCurrency = 'USD';
+          v = { price: {
+            name: g.name, appid: null, platform: 'switch', currency: 'CNY',
+            current: Number(sw.current) || 0,
+            initial: Number(sw.initial || sw.current) || 0,
+            region: String(sw.region || ''), regionName: String(sw.region_name || ''),
+            originalAmount, originalValue: Number.isFinite(originalValue) ? originalValue : 0, originalCurrency,
+            discount: Number(sw.discount) || 0, isLowest: !!sw.is_lowest, lowest: Number(sw.lowest_price) || 0,
+          } };
+        } else if (p.current != null) {
+          const hb = g.heybox_price || {};
+          const current = Number(p.current != null ? p.current : Number(hb.cost_coin || 0) / 100);
+          const initial = Number(p.initial != null ? p.initial : Number(hb.original_coin || 0) / 100);
+          const lowest = Number(p.lowest_price || 0);
+          const isLowest = !!(p.is_lowest || p.new_lowest || hb.is_lowest || hb.super_lowest || (lowest > 0 && current > 0 && current <= lowest));
+          v = { price: {
+            name: g.name, appid: g.steam_appid || null, platform: 'steam', currency: 'CNY',
+            current, initial, lowest, discount: Number(p.discount || 0), isLowest,
+            region: '', regionName: '', originalAmount: '', originalValue: 0, originalCurrency: '',
+          } };
+        }
       }
-      priceCache.set(q, { t: Date.now(), v });
+      priceCache.set(cacheKey, { t: Date.now(), v });
       if (priceCache.size > 300) priceCache.delete(priceCache.keys().next().value);
       return sendJSON(res, 200, v);
     } catch (err) {

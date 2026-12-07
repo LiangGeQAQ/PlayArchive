@@ -477,7 +477,7 @@
   setInterval(() => { flushQueue().catch(() => {}); }, 60000);
 
   window.VaultLibrary = {
-    version() { return '0.4.0-web.277'; },
+    version() { return '0.4.0-web.278'; },
     checkUpdate(auto) {
       if (typeof window.updateStatus === 'function') {
         setTimeout(() => window.updateStatus(JSON.stringify({ state: 'current' })), auto ? 600 : 300);
@@ -632,15 +632,18 @@
         return d;
       }
       const list = readExpenses();
+      let item;
       if (id) {
         const idx = list.findIndex((x) => x.id === id);
         if (idx < 0) throw new Error('记录不存在');
-        list[idx] = Object.assign({}, list[idx], body, { id });
+        item = Object.assign({}, list[idx], body, { id });
+        list[idx] = item;
       } else {
-        list.push(Object.assign({}, body, { id: crypto.randomUUID(), createdAt: new Date().toISOString() }));
+        item = Object.assign({}, body, { id: crypto.randomUUID(), createdAt: new Date().toISOString() });
+        list.push(item);
       }
       if (!writeExpenses(list)) throw new Error('本地存储失败，请检查剩余空间');
-      return { ok: true };
+      return { ok: true, expense: item };
     },
     async remove(id) {
       if (state.online) {

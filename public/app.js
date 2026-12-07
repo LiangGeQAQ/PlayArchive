@@ -127,6 +127,7 @@ let crop=localStorage.getItem('vault-cover-layout')==='crop';
 const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false'});
 const cropDrafts={boxImage:null,cartImage:null};
 let coverAspectDraft=null,editingSteam=false,editingPlatform='NS';
+let msrpAutoValue='';
 let linkDrafts=[],tagDrafts=[];
 let ratesCache=null;
 try{ratesCache=JSON.parse(localStorage.getItem('vault-rates'))}catch{ratesCache=null}
@@ -530,7 +531,7 @@ function wishPrice(c){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=277';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=278';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -899,7 +900,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=277';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=278';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1014,6 +1015,35 @@ function updateMsrpCurrency(){
 }
 el('currency').onchange=updateCurrency;
 el('msrpCurrency').onchange=updateMsrpCurrency;
+function autoFetchMsrp(){
+ const release=catalog.get(el('edition').value);if(!release)return;
+ const hint=el('msrpHint');
+ const isSteam=editingSteam||release.platform==='Steam';
+ const q=String(release.english||release.name||'').trim();
+ const appid=(release.custom&&release.custom.appid)||'';
+ if(!q&&!appid)return;
+ if(hint){hint.hidden=false;hint.textContent='正在获取官方价…'}
+ const params=new URLSearchParams({name:q,platform:isSteam?'steam':'ns'});
+ if(appid)params.set('appid',appid);
+ fetch('/api/price?'+params.toString(),{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
+  const price=d&&d.price;
+  const value=price?Number(Number(price.initial)>0?price.initial:price.current):0;
+  if(!price||!(value>0)){if(hint){hint.hidden=false;hint.textContent='没查到官方价，可以手动填写。'}return}
+  const cur=el('msrp').value.trim();
+  if(!cur||cur===msrpAutoValue){
+   el('msrp').value=String(Math.round(value*100)/100);
+   el('msrpCurrency').value='CNY';
+   updateMsrpCurrency();
+   msrpAutoValue=el('msrp').value;
+  }
+  if(hint){
+   const region=price.regionName?price.regionName+' eShop ':'';
+   const original=price.originalAmount?price.originalAmount+'（≈ CNY '+value+'）':'CNY '+value;
+   hint.textContent='官方价 '+region+original+'，可手动修改';
+  }
+ }).catch(()=>{if(hint){hint.hidden=false;hint.textContent='官方价获取失败，可以手动填写。'}});
+}
+el('msrpAuto').onclick=autoFetchMsrp;
 function drawLinks(){
  const list=el('linkList');list.replaceChildren();
  linkDrafts.forEach((l,i)=>{
@@ -1090,8 +1120,10 @@ function editRecord(c,wish){
   el('pickPhysical').onclick=()=>showChoices(t('实体版本'),presets.map(p=>({value:p.name,label:p.name})),
    el('physicalEdition').value,name=>{el('physicalEdition').value=name},el('pickPhysical'));
  }
- el('edition').onchange=()=>{el('physicalEdition').value='';pickEdition(el('market').value)};el('market').onchange=pickRegion;
+ el('edition').onchange=()=>{el('physicalEdition').value='';pickEdition(el('market').value);autoFetchMsrp()};el('market').onchange=pickRegion;
  pickEdition(c.region);
+ msrpAutoValue='';
+ if(!existing)autoFetchMsrp();
  const isSteam=(c.platform||selectedRelease.platform)==='Steam';
  const formats=new Set(Object.values(selectedRelease.variants||{}).flat().map(v=>v.format));
  const digitalOnly=!isSteam&&formats.size>0&&[...formats].every(f=>f==='gameKey');
@@ -1104,7 +1136,7 @@ function editRecord(c,wish){
  if(digitalOnly)el('printed').placeholder='数字版无需卡带编号';
  if(isSteam)el('printed').placeholder='Steam 无卡带编号';
  dlg.showModal();dlg.scrollTop=0;
- dlg.querySelector('form').onsubmit=e=>{
+ dlg.querySelector('form').onsubmit=async e=>{
   e.preventDefault();
   try{
   const release=el('edition').value,region=el('market').value;
@@ -1147,9 +1179,28 @@ function editRecord(c,wish){
    if(links.length)entry.links=links;else delete entry.links;
    const tags=[...new Set(tagDrafts.map(s=>s.trim()).filter(Boolean))];
    if(tags.length)entry.tags=tags;else delete entry.tags;
+  let expenseNotice='';
+  if(!wish&&entry.acquired&&(entry.paid||entry.msrp)){
+   const moneyText=String(entry.paid||entry.msrp||'');
+   const parts=moneyText.split(' ');
+   const value=Number(parts[1]);
+   const canWrite=entry.expenseId||!existing||existing.wish;
+   if(canWrite&&Number.isFinite(value)&&value>0){
+    const rel=catalog.get(release)||{};
+    const platformName=entry.platform||rel.platform||(rel.gen?'NS'+rel.gen:'');
+    const payload={date:entry.acquired,kind:'购买',platform:platformName,
+     title:(rel.name||c.title||'').trim(),amount:value,currency:parts[0]||entry.currency,
+     note:['陈列架自动导入',entry.paid?'':'按官方价',entry.region,entry.physicalEdition].filter(Boolean).join(' · ')};
+    try{
+     const saved=await VaultExpenses.save(payload,entry.expenseId);
+     if(saved&&saved.expense&&saved.expense.id)entry.expenseId=saved.expense.id;
+    }catch(err){expenseNotice='收藏已保存，但消费记录导入失败：'+(err&&err.message||err)}
+   }
+  }
   if(!persist(existing?records.map(r=>r.id===existing.id?entry:r):[...records,entry]))return;
   resetShelfFaces();
   dlg.close();el('directory').close();
+  if(expenseNotice)notice(expenseNotice);
   state.selected=entry.id;state.gen=0;
   if(state.detail){openDetail(cardBy(entry.id),false);return}
   state.tab=wish?'wish':'shelf';render();el('pages').scrollTop=0;
