@@ -43,6 +43,7 @@ function post(url, headers, body) {
 let stashed = false;
 let taskTitle = '';
 let branch = '';
+let startBranch = '';
 let t0 = Date.now();
 
 function report(status, summary, mrUrl, blockers) {
@@ -54,8 +55,9 @@ function report(status, summary, mrUrl, blockers) {
 }
 
 function cleanup() {
-  try { gitOk('checkout', 'master'); } catch { /* ignore */ }
-  if (stashed) { try { git('stash', 'pop'); log('stash restored'); } catch (e) { log(`stash pop failed: ${e.message}`); } }
+  const back = startBranch || 'master';
+  try { gitOk('checkout', back); } catch { /* ignore */ }
+  if (stashed) { try { git('stash', 'pop'); log(`stash restored on ${back}`); } catch (e) { log(`stash pop failed: ${e.message}`); } }
 }
 
 function crash(err) {
@@ -87,6 +89,7 @@ fs.writeFileSync(taskSnap, taskText);
 log(`task: ${taskTitle} -> ${branch}`);
 
 // ---- git prepare ----
+startBranch = gitOk('rev-parse', '--abbrev-ref', 'HEAD') || 'master';
 if (!gitOk('remote', 'get-url', 'gitea')) git('remote', 'add', 'gitea', GIT_URL);
 git('fetch', 'gitea');
 if (git('status', '--porcelain')) { git('stash', 'push', '-u', '-m', `auto-stash before ${branch}`); stashed = true; log('stashed dirty tree'); }
