@@ -488,7 +488,7 @@ function ensureFaceViewer(face,card,angle){
  face.__card=card;face.__ready=false;face.__angle=angle;
  const holder=face.__holder;
  face.classList.toggle('steam-shelf',platformOf(card)==='Steam');
- if(platformOf(card)==='Steam'){try{holder.replaceChildren(steamThumb(card,false,true))}catch{}face.__ready=true;return}
+ if(platformOf(card)==='Steam'){try{holder.replaceChildren(steamThumb(card,localStorage.getItem('vault-banner')!=='false',true))}catch{}face.__ready=true;return}
  if(noWebGL()){face2dFallback(face,card);return}
  loadViewer().then(async()=>{
   if(face.__card!==card)return;
@@ -736,7 +736,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=324';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=325';
  const pageList=!cal&&(state.tab==='wish'||state.tab==='expenses');
  const pgMain=document.querySelector('#pages main');
  if(pgMain)pgMain.classList.toggle('page-list',pageList);
@@ -1174,7 +1174,7 @@ async function openDetail(c,push=true,keepView=false){
  }
  el('steamPack').hidden=true;el('flat').hidden=false;
  const stage=el('model'), poster=el('flat'), spec=faceSpec(c);
- if(platformOf(c)==='Steam'){viewer?.close();stage.classList.remove('model-ready');poster.replaceChildren(steamThumb(c,false,true));el('hint').textContent=t('Steam 游戏');return}
+ if(platformOf(c)==='Steam'){viewer?.close();stage.classList.remove('model-ready');poster.replaceChildren(steamThumb(c,localStorage.getItem('vault-banner')!=='false',true));el('hint').textContent=t('Steam 游戏');return}
  viewer?.close();
  stage.classList.remove('model-ready');
  poster.replaceChildren();
@@ -1297,7 +1297,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=324';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=325';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
