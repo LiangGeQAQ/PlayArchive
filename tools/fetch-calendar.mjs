@@ -123,7 +123,7 @@ function nintendoEuropeEvents() {
 }
 
 function steamSearch(start, filter, sort = 'Released_DESC') {
-  const url = `https://store.steampowered.com/search/results/?query&start=${start}&count=100&dynamic_data=&sort_by=${sort}&snr=1_7_7_230_7&filter=${filter}&infinite=1&cc=us&l=english`;
+  const url = `https://store.steampowered.com/search/results/?query&start=${start}&count=100&dynamic_data=&sort_by=${sort}&snr=1_7_7_230_7&filter=${filter}&supportedlang=schinese&infinite=1&cc=us&l=english`;
   const raw = curl(url);
   try {
     const html = String(JSON.parse(raw).results_html || '');

@@ -19,6 +19,36 @@ let steamStatus = { count: 0, error: '' };
 let pendingSteamRefresh = false;
 const STEAM_CACHE_KEY = 'cv-steam-calendar-v1';
 const CALENDAR_CACHE_KEY = 'cv-calendar-cache-v1';
+const ZH_NAME_MAP = new Map();
+const ZH_ID_MAP = new Map();
+let zhReady = false;
+const hasHan = (s) => /[\u3400-\u9fff]/.test(String(s || ''));
+const normTitle = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）\[\]™®]+/g, '');
+async function loadZhNames() {
+  if (zhReady) return;
+  zhReady = true;
+  try {
+    const r = await fetch('library/releases.json', { cache: 'force-cache' });
+    const rels = await r.json();
+    for (const rel of rels) {
+      const zh = String(rel.name || '').trim();
+      if (!hasHan(zh)) continue;
+      if (rel.id) ZH_ID_MAP.set(rel.id, zh);
+      for (const x of [rel.name, rel.english, ...(Object.values(rel.titles || {})), ...(rel.searchNames || [])]) {
+        const k = normTitle(x);
+        if (k) ZH_NAME_MAP.set(k, zh);
+      }
+    }
+  } catch { /* 目录不可用时保留原文，界面上会说明 */ }
+}
+function localizeEvent(e) {
+  const zh = ZH_ID_MAP.get(e.release || '') || ZH_NAME_MAP.get(normTitle(e.title)) || (hasHan(e.title) ? e.title : '');
+  if (!zh) {
+    // Steam 查询已带 supportedlang=schinese，保留英文标题作为兜底；NS 无中文名则过滤。
+    return e.platform === 'steam' ? { ...e, titleZh: '' } : null;
+  }
+  return { ...e, title: zh, titleZh: zh };
+}
 const parentFetch = () => {
   try { return (window.parent && window.parent.__cvFetchText) || null; } catch { return null; }
 };
@@ -276,7 +306,8 @@ async function load() {
         pendingSteamRefresh = true;
       }
     }
-    events = Array.isArray(d.events) ? d.events : [];
+    await loadZhNames();
+    events = (Array.isArray(d.events) ? d.events : []).map(localizeEvent).filter(Boolean);
     if (!events.length) {
       $('layout').classList.remove('skeleton');$('layout').hidden=true;
       $('msg').hidden=false;$('msg').textContent = '还没有发售数据。';
@@ -348,8 +379,8 @@ async function loadOfflineSteamEvents() {
   if (typeof fetchText !== 'function') return [];
   const base = '&infinite=1&cc=us&l=english';
   const urls = [
-    'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_DESC&snr=1_7_7_230_7&filter=released' + base,
-    'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_DESC&snr=1_7_7_230_7&filter=comingsoon' + base,
+    'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_DESC&snr=1_7_7_230_7&filter=released&supportedlang=schinese' + base,
+    'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_ASC&snr=1_7_7_230_7&filter=comingsoon&supportedlang=schinese' + base,
   ];
   const seen = new Set();
   const events = [];
