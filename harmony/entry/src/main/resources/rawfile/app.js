@@ -1643,6 +1643,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
  const load=async(reset)=>{
   const q=(el('saveGame').textContent||'').trim();const box=el(resultsId);
   if(!q){el('saveError').textContent='先选择游戏再搜索';return}
+  if(!VaultLibrary.online()){el('saveError').textContent='离线模式暂不支持自动找封面，连接服务器或手动填写图片 URL';box.hidden=true;return}
   if(reset)page=0;
   box.hidden=false;if(reset)box.textContent='正在搜索…';
   try{

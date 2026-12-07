@@ -14,6 +14,17 @@ function load(url){
  if(images.size>28)images.delete(images.keys().next().value);
  return ready;
 }
+// 离线壳：断开前预取的封面/卡面图按 URL 索引（vault-offline-covers-v1），命中时直接取 dataURL
+const offlineResolve=url=>{try{return window.VaultOfflineCover?window.VaultOfflineCover.resolve(url):url}catch{return url}};
+function loadArt(url,fallback){
+ const hit=offlineResolve(url);
+ if(hit!==url)return load(hit);
+ return load(url).catch(error=>{
+  if(!fallback)throw error;
+  const alt=offlineResolve(fallback);
+  return alt!==fallback?load(alt):Promise.reject(error);
+ });
+}
 // Apply a small edge correction only to low-resolution print artwork, before the text layer.
 function coverDetailFilter() {
  const id='vault-cover-detail';
@@ -65,11 +76,13 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
   const [shell,image]=await Promise.all([
    // 离线壳 / 断网时封面可能 404，加载失败降级为「无图卡面」而不是整卡空白
    art.whole&&path?null:load(base+'shell'+release.gen+'.webp').catch(()=>null),
-   release.custom?.cover?load('data:image/jpeg;base64,'+release.custom.cover).catch(()=>null)
-    :path?load(base+(thumbnail?'thumbs/':'')+path)
-      // 缩略图缺失（如离线壳 thumbs 不全）时回退原图，避免整卡空白
-      .catch(err=>thumbnail?load(base+path).catch(()=>null):null)
-    :null
+    release.custom?.cover?load('data:image/jpeg;base64,'+release.custom.cover).catch(()=>null)
+     :path?(thumbnail
+       // 离线壳缩略图缺失时依次回退：缓存缩略图 → 缓存原图 → 线上原图
+       ?loadArt(base+'thumbs/'+path,base+path).catch(()=>loadArt(base+path)).catch(()=>null)
+       // 大图优先原图（命中缓存直接用），缺图时退回缓存里可能存在的缩略图
+       :loadArt(base+path,base+'thumbs/'+path).catch(()=>null))
+     :null
   ]);
  const canvas=document.createElement('canvas');
  // Preserve the native sticker resolution through subsequent 3D transforms.
