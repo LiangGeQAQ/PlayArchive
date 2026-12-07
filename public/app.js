@@ -12,6 +12,7 @@ localize();
 const el = id => document.getElementById(id);
 const glyphs = {
   more:'<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>',
+  filter:'<path d="M4 5h16l-6.4 7.2V19l-3.2-1.6v-5.2L4 5Z"/>',
   globe:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
   sound:'<path d="M4 9h4l5-4v14l-5-4H4zM17 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   export:'<path d="M12 15V3m-4 4 4-4 4 4M4 14v6h16v-6"/>',
@@ -171,7 +172,7 @@ function syncLibrary(){
 syncLibrary();
 loadRates();
 const names={shelf:'陈列架',wish:'心愿单',expenses:'消费记录',timeline:'发售时间线'};
-const state={tab:'shelf',gen:0,platforms:new Set((()=>{try{return JSON.parse(localStorage.getItem('vault-platforms')||'[]')}catch{return []}})()),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null,favOnly:localStorage.getItem('cv-fav-filter')==='true',wishView:'wish'};
+const state={tab:'shelf',gen:0,platforms:new Set(),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null,favOnly:false,recentOnly:false,wishView:'wish'};
 let favPinOn=localStorage.getItem('cv-pin-favorites')!=='false',favExpanded=false;
 const platformOf=c=>c.platform||('NS'+c.generation);
 const PLATFORM_ICONS={NS1:'icons/platform-ns1.png',NS2:'icons/platform-ns2.png',PS5:'icons/platform-playstation.svg',PS:'icons/platform-playstation.svg',PLAYSTATION:'icons/platform-playstation.svg',STEAM:'icons/platform-steam.svg',EPIC:'icons/platform-epicgames.svg',EPICGAMES:'icons/platform-epicgames.svg',WEGAME:'icons/platform-wegame.svg',TENCENT:'icons/platform-wegame.svg',MIHOYO:'icons/platform-mihoyo.svg'};
@@ -285,7 +286,12 @@ const market=c=>{const steam=platformOf(c)==='Steam';const map=steam?accountRegi
 const pool=()=>state.tab==='shelf'?owned:state.tab==='wish'?wishes:cards;
 let wishTags=new Set();
 const priceCache=new Map();
-const filtered=()=>pool().filter(c=>(!state.platforms.size||state.platforms.has(platformOf(c)))&&(!state.favOnly||c.favorite));
+function isRecent(c){
+ const bought=c.acquired?Date.parse(String(c.acquired)):NaN;
+ const since=Number.isFinite(bought)?bought:Number(c.addedAt);
+ return Number.isFinite(since)&&since<=Date.now()&&Date.now()-since<30*864e5;
+}
+const filtered=()=>pool().filter(c=>(!state.platforms.size||state.platforms.has(platformOf(c)))&&(!state.favOnly||c.favorite)&&(state.tab!=='shelf'||!state.recentOnly||isRecent(c)));
 function sameVersion(r,c){
  const rp=r.platform||catalog.get(r.release)?.platform||'';
  const cp=c.platform||catalog.get(c.release)?.platform||'';
@@ -655,7 +661,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=287';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=288';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -699,16 +705,19 @@ function render(){
   else{el('items').textContent=t('无匹配结果');indexCards=null}
 
   el('indexTitle').textContent=t('收藏索引');
-  const all=btn(state.platforms.size?'':'on',t('全部'),()=>{state.platforms.clear();savePlatforms();render()});all.setAttribute('aria-pressed',String(!state.platforms.size));
-  const picked=[...state.platforms];
-  const pf=btn('platform-filter'+(picked.length?' on':''),t('平台')+(picked.length?' · '+picked.length:''),openPlatformPicker);pf.setAttribute('aria-pressed',String(!!picked.length));
-  const favBtn=btn('fav-filter'+(state.favOnly?' on':''),icon('star'),()=>{state.favOnly=!state.favOnly;localStorage.setItem('cv-fav-filter',String(state.favOnly));render()});
-  favBtn.title=t('只看收藏');favBtn.setAttribute('aria-label',t('只看收藏'));favBtn.setAttribute('aria-pressed',String(state.favOnly));
+  const activeGroups=(state.recentOnly?1:0)+(state.favOnly?1:0)+(state.platforms.size?1:0);
+  const filterBtn=btn('filter-btn'+(activeGroups?' on':''),icon('filter')+(activeGroups?'<span class="filter-badge">'+activeGroups+'</span>':''),openFilterPanel);
+  filterBtn.title=t('筛选');filterBtn.setAttribute('aria-label',t('筛选'));filterBtn.setAttribute('aria-pressed',String(!!activeGroups));
+  const chips=[];
+  if(state.recentOnly)chips.push({label:t('近期入库'),clear:()=>{state.recentOnly=false;render()}});
+  if(state.favOnly)chips.push({label:t('只看收藏'),clear:()=>{state.favOnly=false;render()}});
+  for(const p of [...state.platforms])chips.push({label:p,clear:()=>{state.platforms.delete(p);render()}});
+  const chipEls=chips.map(x=>{const b=btn('filter-chip on',x.label,x.clear);b.title=x.label;b.setAttribute('aria-label',x.label);return b});
   const pinBtn=btn('pin-toggle'+(favPinOn?' on':''),icon('pin'),()=>{favPinOn=!favPinOn;localStorage.setItem('cv-pin-favorites',String(favPinOn));favExpanded=false;render()});
   pinBtn.title=t('收藏置顶');pinBtn.setAttribute('aria-label',t('收藏置顶'));pinBtn.setAttribute('aria-pressed',String(favPinOn));
   const favTotal=filtered().filter(c=>c.favorite).length;
   const moreBtn=favPinOn&&favTotal>6?btn('more-favs',favExpanded?t('收起置顶收藏'):t('更多收藏')+' · '+(favTotal-6),()=>{favExpanded=!favExpanded;render()}):null;
-  el('filters').replaceChildren(...[all,pf,favBtn,pinBtn,moreBtn,viewBtn].filter(Boolean));
+  el('filters').replaceChildren(...[filterBtn,...chipEls,pinBtn,moreBtn,viewBtn].filter(Boolean));
   if(c&&(indexCards!==shelfCards||indexFan!==state.fan||indexView!==viewSize)){
    indexCards=shelfCards;indexFan=state.fan;indexView=viewSize;
    if(viewSize==='large'){el('items').className='cardgrid';pageRows(el('items'),items,c=>row(c,true,choose))}
@@ -871,6 +880,52 @@ function openPlatformPicker(){
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();
  dlg.querySelector('[data-clear]').onclick=()=>{for(const cb of box.querySelectorAll('input'))cb.checked=false};
  dlg.querySelector('[data-ok]').onclick=()=>{state.platforms=new Set([...box.querySelectorAll('input:checked')].map(cb=>cb.value));savePlatforms();dlg.close();render()};
+ dlg.addEventListener('close',()=>dlg.remove());
+}
+function openFilterPanel(){
+ const allPlatforms=[...new Set(cards.map(platformOf))].sort((a,b)=>String(a).localeCompare(String(b)));
+ const staged={platforms:new Set(state.platforms),recent:state.recentOnly,fav:state.favOnly};
+ const dlg=document.createElement('dialog');dlg.className='sheet filter-sheet';
+ dlg.innerHTML='<div class="section"><h2>'+t('筛选')+'</h2><button type="button" class="icon" data-close aria-label="'+t('关闭')+'">×</button></div>'
+  +'<div class="filter-body"><div class="filter-group"><h3>'+t('筛选范围')+'</h3><div class="filter-options" data-range></div></div>'
+  +'<div class="filter-group"><h3>'+t('平台')+'</h3><div class="filter-platforms" data-platforms></div></div></div>'
+  +'<div class="actions filter-actions"><button type="button" class="action-chip" data-reset>'+t('重置')+'</button><span></span><button type="button" class="action-chip" data-cancel>'+t('取消')+'</button><button type="button" class="action-chip" data-ok>'+t('完成')+'</button></div>';
+ document.body.append(dlg);dlg.showModal();
+ const range=dlg.querySelector('[data-range]'),box=dlg.querySelector('[data-platforms]');
+ const mk=(label,cls,fn)=>{const b=document.createElement('button');b.type='button';b.className='filter-option'+(cls?' '+cls:'');b.textContent=label;b.onclick=fn;return b};
+ const allBtn=mk(t('全部'),'filter-master',()=>{staged.platforms.clear();sync()});
+ const recentBtn=mk(t('近期入库'),'',()=>{staged.recent=!staged.recent;sync()});
+ const favBtn=mk(t('只看收藏'),'',()=>{staged.fav=!staged.fav;sync()});
+ range.append(allBtn,recentBtn,favBtn);
+ const checks=[];
+ if(!allPlatforms.length){const p=document.createElement('p');p.className='note';p.textContent=t('暂无平台');box.append(p)}
+ for(const p of allPlatforms){
+  const label=document.createElement('label');label.className='filter-platform';
+  const cb=document.createElement('input');cb.type='checkbox';cb.value=p;
+  cb.onchange=()=>{
+   if(staged.platforms.size===0)staged.platforms=new Set(allPlatforms);
+   if(cb.checked)staged.platforms.add(p);else staged.platforms.delete(p);
+   if(staged.platforms.size===0||staged.platforms.size===allPlatforms.length)staged.platforms.clear();
+   sync();
+  };
+  const span=document.createElement('span');span.textContent=p;
+  label.append(cb,span);box.append(label);checks.push({p,cb});
+ }
+ function sync(){
+  const allOn=staged.platforms.size===0||staged.platforms.size===allPlatforms.length;
+  allBtn.classList.toggle('on',allOn);allBtn.setAttribute('aria-pressed',String(allOn));
+  for(const {p,cb} of checks)cb.checked=allOn||staged.platforms.has(p);
+  recentBtn.classList.toggle('on',staged.recent);recentBtn.setAttribute('aria-pressed',String(staged.recent));
+  favBtn.classList.toggle('on',staged.fav);favBtn.setAttribute('aria-pressed',String(staged.fav));
+ }
+ sync();
+ dlg.querySelector('[data-close]').onclick=()=>dlg.close();
+ dlg.querySelector('[data-cancel]').onclick=()=>dlg.close();
+ dlg.querySelector('[data-reset]').onclick=()=>{staged.platforms.clear();staged.recent=false;staged.fav=false;sync()};
+ dlg.querySelector('[data-ok]').onclick=()=>{
+  state.platforms=new Set(staged.platforms);state.recentOnly=staged.recent;state.favOnly=staged.fav;
+  dlg.close();render();
+ };
  dlg.addEventListener('close',()=>dlg.remove());
 }
 async function openDetail(c,push=true,keepView=false){
@@ -1103,7 +1158,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=287';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=288';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();

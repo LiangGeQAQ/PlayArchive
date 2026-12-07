@@ -249,3 +249,23 @@ html.dark .fav-toggle.on{color:#e8b84b}
 .fav-group{margin:0 0 18px}
 .fav-group h3{margin:0 0 10px;font-size:15px;color:var(--text)}
 .more-favs{font-size:12px}
+/* 统一筛选入口与筛选弹层 */
+.filter-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:44px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);cursor:pointer}
+.filter-btn.on{background:var(--selected);border-color:var(--active);color:var(--active)}
+.filter-btn svg{width:20px;height:20px}
+.filter-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--active);color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700}
+.filter-sheet{width:min(92vw,560px);max-height:88dvh;overflow:auto}
+.filter-body{padding:0 18px 6px;display:grid;gap:18px}
+.filter-group h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+.filter-options{display:flex;flex-wrap:wrap;gap:8px}
+.filter-option{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--field);color:var(--text);font:inherit;font-size:14px;cursor:pointer}
+.filter-option.on{background:var(--selected);border-color:var(--active);color:var(--active);font-weight:600}
+.filter-platforms{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.filter-platform{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field);font-size:13px;cursor:pointer}
+.filter-platform input{width:18px;height:18px;accent-color:var(--active)}
+.filter-actions{display:flex;align-items:center;gap:10px;padding:14px 18px 18px;border-top:1px solid var(--line)}
+.filter-actions span{flex:1}
+.filter-actions [data-ok]{background:var(--active);color:#fff;border-color:var(--active);font-weight:600}
+@media(max-width:480px){.filter-platforms{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#filters .filter-btn{font-size:14px;border-radius:999px;color:var(--text);background:var(--surface)}
+#filters .filter-btn.on{background:var(--selected);border-color:var(--active);color:var(--active)}
