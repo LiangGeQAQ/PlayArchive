@@ -538,7 +538,8 @@ function applyWishPrice(c,price){
  const pt=node.querySelector('.price-tag'),lt=node.querySelector('.low-tag');if(!pt)return;
  if(!(price.current>0)){pt.textContent='免费';pt.hidden=false;return}
  const off=price.initial>0?Math.round((1-price.current/price.initial)*100):0;
- pt.textContent='¥'+price.current+(off>0?'  -'+off+'%':'');pt.hidden=false;
+ const pref=price.currency&&price.currency!=='CNY'?price.currency+' ':'¥';
+ pt.textContent=pref+price.current+(off>0?'  -'+off+'%':'');pt.hidden=false;
  if(price.isLowest&&lt)lt.hidden=false;
 }
 function wishPrice(c){
@@ -1040,26 +1041,32 @@ function autoFetchMsrp(){
  const hint=el('msrpHint');
  const isSteam=editingSteam||release.platform==='Steam';
  const q=String(release.english||release.name||'').trim();
+ const alt=String(release.name||'').trim();
+ const trad=String((release.titles&&release.titles['zh-Hant'])||'').trim();
  const appid=(release.custom&&release.custom.appid)||'';
  if(!q&&!appid)return;
  if(hint){hint.hidden=false;hint.textContent='正在获取官方价…'}
  const params=new URLSearchParams({name:q,platform:isSteam?'steam':'ns'});
+ if(alt&&alt!==q)params.set('alt',alt);
+ if(trad&&trad!==q)params.set('trad',trad);
  if(appid)params.set('appid',appid);
  fetch('/api/price?'+params.toString(),{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
   const price=d&&d.price;
-  const value=price?Number(Number(price.initial)>0?price.initial:price.current):0;
+  const off=price&&price.official;
+  const value=Number(off?off.amount:(price?Number(price.initial)>0?price.initial:price.current:0));
+  const currency=String((off&&off.currency)||(price&&price.currency)||'CNY').toUpperCase();
   if(!price||!(value>0)){if(hint){hint.hidden=false;hint.textContent='没查到官方价，可以手动填写。'}return}
   const cur=el('msrp').value.trim();
   if(!cur||cur===msrpAutoValue){
-   el('msrp').value=String(Math.round(value*100)/100);
-   el('msrpCurrency').value='CNY';
+   el('msrp').value=String(value);
+   el('msrpCurrency').value=currency;
    updateMsrpCurrency();
    msrpAutoValue=el('msrp').value;
   }
   if(hint){
    const region=price.regionName?price.regionName+' eShop ':'';
-   const original=price.originalAmount?price.originalAmount+'（≈ CNY '+value+'）':'CNY '+value;
-   hint.textContent='官方价 '+region+original+'，可手动修改';
+   const sale=price.sale&&Number(price.sale.amount)>0&&Number(price.sale.amount)<value?('，现售 '+price.sale.currency+' '+price.sale.amount):'';
+   hint.textContent='官方价 '+region+currency+' '+value+sale+'，可手动修改';
   }
  }).catch(()=>{if(hint){hint.hidden=false;hint.textContent='官方价获取失败，可以手动填写。'}});
 }

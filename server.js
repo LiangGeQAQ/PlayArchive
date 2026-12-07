@@ -258,6 +258,59 @@ const zlib = require('zlib');
 const TEXT_EXTS = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.txt'];
 const gzipCache = new Map();
 const priceCache = new Map();
+
+// ---- Nintendo HK eShop 官方价（按地区挂牌价，不做汇率换算） ----
+const hkSearchCache = new Map();
+const hkPriceCache = new Map();
+function curlOut(args) {
+  return new Promise((resolve) => {
+    execFile('curl', args, { timeout: 20000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => resolve(err ? null : stdout));
+  });
+}
+const nintendoNorm = (v) => String(v || '').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）【】\[\]]+/g, '');
+async function nintendoHkPrice(title) {
+  const q = String(title || '').trim();
+  if (!q) return null;
+  const cached = hkSearchCache.get(q);
+  if (cached && Date.now() - cached.t < 6 * 3600 * 1000) return cached.v;
+  const searchUrl = 'http://127.0.0.1:8899/search?q=' + encodeURIComponent('site:ec.nintendo.com/HK/zh/titles ' + q) + '&format=json';
+  const raw = await curlOut(['-s', '--max-time', '30', searchUrl]);
+  let hit = null;
+  try {
+    const j = JSON.parse(raw || '{}');
+    for (const r of (j.results || [])) {
+      const m = String(r.url || '').match(/ec\.nintendo\.com\/HK\/zh\/titles\/(\d+)/);
+      if (m) { hit = { id: m[1], name: String(r.title || '').replace(/｜.*$/, '').trim() }; break; }
+    }
+  } catch { /* ignore */ }
+  if (!hit) { hkSearchCache.set(q, { t: Date.now(), v: null }); return null; }
+  const pk = hit.id;
+  const pc = hkPriceCache.get(pk);
+  if (pc && Date.now() - pc.t < 6 * 3600 * 1000) { hkSearchCache.set(q, { t: Date.now(), v: pc.v }); return pc.v; }
+  const parse = (txt, country, regionName) => {
+    try {
+      const j = JSON.parse(txt);
+      const x = j && j.prices && j.prices[0];
+      if (!x || x.sales_status === 'not_found' || !x.regular_price) return null;
+      const amount = Number(x.regular_price.raw_value);
+      if (!Number.isFinite(amount) || amount <= 0) return null;
+      const currency = x.regular_price.currency;
+      const saleRaw = x.sale_price && x.sale_price.raw_value;
+      return {
+        name: hit.name || q, platform: 'switch', currency, region: country, regionName,
+        current: amount, initial: amount,
+        official: { amount, currency, text: x.regular_price.amount },
+        sale: saleRaw ? { amount: Number(saleRaw), currency, text: x.sale_price.amount } : null,
+        discount: 0, isLowest: false, lowest: 0, source: 'Nintendo ' + regionName + ' eShop',
+      };
+    } catch { return null; }
+  };
+  const cn = parse(await curlOut(['-s', '--max-time', '10', `https://api.ec.nintendo.com/v1/price?country=CN&lang=zh&ids=${hit.id}`]), 'CN', '国区');
+  const hk = cn || parse(await curlOut(['-s', '--max-time', '10', `https://api.ec.nintendo.com/v1/price?country=HK&lang=zh&ids=${hit.id}`]), 'HK', '香港');
+  if (hk) hkPriceCache.set(pk, { t: Date.now(), v: hk });
+  hkSearchCache.set(q, { t: Date.now(), v: hk });
+  return hk;
+}
 function gzipFile(filePath, key) {
   let entry = gzipCache.get(key);
   if (!entry) {
@@ -690,10 +743,26 @@ async function handleApi(req, res, url) {
     const q = String(searchParams.get('name') || '').trim().slice(0, 80);
     const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
     const wantPlatform = String(searchParams.get('platform') || '').toLowerCase();
+    const alt = String(searchParams.get('alt') || '').trim().slice(0, 80);
+    const trad = String(searchParams.get('trad') || '').trim().slice(0, 80);
     if (!q && !appid) return sendJSON(res, 200, { price: null });
-    const cacheKey = q + '|' + appid + '|' + wantPlatform;
+    const cacheKey = q + '|' + appid + '|' + wantPlatform + '|' + alt + '|' + trad;
     const hit = priceCache.get(cacheKey);
     if (hit && Date.now() - hit.t < 6 * 3600 * 1000) return sendJSON(res, 200, hit.v);
+    // NS：优先国区/港区官方挂牌价（不换算）；查不到再退回小黑盒日本区原币价
+    if (wantPlatform === 'ns') {
+      const cands = [q, alt, trad, String(q).replace(/\s+Deluxe$/i, '')]
+        .map((x) => String(x || '').trim()).filter((x, i, a) => x && a.indexOf(x) === i);
+      for (const cand of cands) {
+        const hk = await nintendoHkPrice(cand);
+        if (hk) {
+          const v = { price: hk };
+          priceCache.set(cacheKey, { t: Date.now(), v });
+          if (priceCache.size > 300) priceCache.delete(priceCache.keys().next().value);
+          return sendJSON(res, 200, v);
+        }
+      }
+    }
     try {
       const raw = await new Promise((resolve, reject) => {
         execFile(process.env.HEYBOX_CLI || '/root/.local/bin/xiaoheihe-cli', ['-f', 'json', 'search', '--type', 'game', q], { timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
@@ -749,14 +818,16 @@ async function handleApi(req, res, url) {
           else if (/₩/.test(originalAmount)) originalCurrency = 'KRW';
           else if (/円/.test(originalAmount)) originalCurrency = 'JPY';
           else if (/\$/.test(originalAmount)) originalCurrency = 'USD';
-          v = { price: {
-            name: g.name, appid: null, platform: 'switch', currency: 'CNY',
-            current: Number(sw.current) || 0,
-            initial: Number(sw.initial || sw.current) || 0,
-            region: String(sw.region || ''), regionName: String(sw.region_name || ''),
-            originalAmount, originalValue: Number.isFinite(originalValue) ? originalValue : 0, originalCurrency,
-            discount: Number(sw.discount) || 0, isLowest: !!sw.is_lowest, lowest: Number(sw.lowest_price) || 0,
-          } };
+          if (Number.isFinite(originalValue) && originalValue > 0) {
+            v = { price: {
+              name: g.name, appid: null, platform: 'switch', currency: originalCurrency || 'JPY',
+              current: originalValue, initial: originalValue,
+              region: String(sw.region || 'JP'), regionName: String(sw.region_name || '日本'),
+              official: { amount: originalValue, currency: originalCurrency || 'JPY', text: originalAmount },
+              sale: null, discount: Number(sw.discount) || 0, isLowest: !!sw.is_lowest, lowest: Number(sw.lowest_price) || 0,
+              source: 'Nintendo ' + String(sw.region_name || '日本') + ' eShop',
+            } };
+          }
         } else if (p.current != null) {
           const hb = g.heybox_price || {};
           const current = Number(p.current != null ? p.current : Number(hb.cost_coin || 0) / 100);
@@ -766,7 +837,8 @@ async function handleApi(req, res, url) {
           v = { price: {
             name: g.name, appid: g.steam_appid || null, platform: 'steam', currency: 'CNY',
             current, initial, lowest, discount: Number(p.discount || 0), isLowest,
-            region: '', regionName: '', originalAmount: '', originalValue: 0, originalCurrency: '',
+            region: 'CN', regionName: '国区', official: { amount: initial, currency: 'CNY', text: 'CNY ' + initial }, sale: null,
+            source: 'Steam 国区',
           } };
         }
       }
@@ -994,6 +1066,15 @@ async function handleApi(req, res, url) {
 refreshOfficialCalendar();
 setInterval(refreshOfficialCalendar, 6 * 60 * 60 * 1000).unref();
 const server = http.createServer(async (req, res) => {
+  const startedAt = Date.now();
+  const route = String(req.url || '/').split('?')[0];
+  if (route === '/' || route.startsWith('/api/')) {
+    const ip = clientIp(req);
+    const ua = String(req.headers['user-agent'] || '').slice(0, 60);
+    res.on('finish', () => {
+      console.log(`[access] ${new Date().toISOString()} ${ip} ${req.method} ${route} ${res.statusCode} ${Date.now() - startedAt}ms ${ua}`);
+    });
+  }
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (req.method === 'OPTIONS') {
