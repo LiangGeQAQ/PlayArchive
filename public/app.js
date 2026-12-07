@@ -531,7 +531,7 @@ function wishPrice(c){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=278';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=279';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -900,7 +900,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=278';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=279';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1184,7 +1184,7 @@ function editRecord(c,wish){
    const moneyText=String(entry.paid||entry.msrp||'');
    const parts=moneyText.split(' ');
    const value=Number(parts[1]);
-   const canWrite=entry.expenseId||!existing||existing.wish;
+   const canWrite=true; // 有日期+金额就写消费；entry.expenseId 存在时走更新，不会重复
    if(canWrite&&Number.isFinite(value)&&value>0){
     const rel=catalog.get(release)||{};
     const platformName=entry.platform||rel.platform||(rel.gen?'NS'+rel.gen:'');

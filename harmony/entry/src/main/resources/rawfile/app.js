@@ -1184,7 +1184,7 @@ function editRecord(c,wish){
    const moneyText=String(entry.paid||entry.msrp||'');
    const parts=moneyText.split(' ');
    const value=Number(parts[1]);
-   const canWrite=entry.expenseId||!existing||existing.wish;
+   const canWrite=true; // 有日期+金额就写消费；entry.expenseId 存在时走更新，不会重复
    if(canWrite&&Number.isFinite(value)&&value>0){
     const rel=catalog.get(release)||{};
     const platformName=entry.platform||rel.platform||(rel.gen?'NS'+rel.gen:'');
