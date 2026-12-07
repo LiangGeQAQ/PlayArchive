@@ -113,7 +113,10 @@ function makeCard(release,region=''){
   aliases:r.terms,generation:r.gen,platform:r.platform||undefined,date:r.dates[dataMarket(region)]||'—'};
 }
 const sortKeys={added:'添加时间',price:'价格（按币种）',purchased:'购买时间',name:'名称'};
-let sort=localStorage.getItem('sort-key')||'added',dir=Number(localStorage.getItem('sort-dir'))||1;
+let sort=localStorage.getItem('sort-key')||'added';
+const _dirSaved=Number(localStorage.getItem('sort-dir'));
+const _dirExplicit=localStorage.getItem('sort-dir-explicit')==='1';
+let dir=_dirExplicit&&Number.isFinite(_dirSaved)&&_dirSaved!==0?_dirSaved:((sort==='added'||sort==='purchased')?-1:1);
 const viewSizes=['large','medium','small'];
 let viewSize=viewSizes.includes(localStorage.getItem('vault-view-size'))?localStorage.getItem('vault-view-size'):'medium';
 const viewLabels={large:'大图',medium:'适中',small:'紧凑'};
@@ -1711,9 +1714,10 @@ el('saveForm').addEventListener('close',()=>{
 function showSort(){
  const rows=Object.entries(sortKeys).map(([key,label])=>{
   const row=document.createElement('div');
-  for(const [text,sign] of [[t(label),1],['↑',1],['↓',-1]]){
+  const defSign=(key==='added'||key==='purchased')?-1:1;
+  for(const [text,sign] of [[t(label),defSign],['↑',1],['↓',-1]]){
    const b=textButton(text,()=>{
-    sort=key;dir=sign;localStorage.setItem('sort-key',key);localStorage.setItem('sort-dir',String(sign));
+    sort=key;dir=sign;localStorage.setItem('sort-key',key);localStorage.setItem('sort-dir',String(sign));localStorage.setItem('sort-dir-explicit','1');
     syncLibrary();el('ordering').close();render();
    });
    b.classList.toggle('on',key===sort&&(text===t(label)||dir===sign));
