@@ -725,13 +725,26 @@ async function handleApi(req, res, url) {
     try {
       const q = searchParams.get('q');
       const relId = searchParams.get('release') || '';
+      const appidParam = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
       let alt = '';
+      let officialArt = '';
       try {
         const rels = JSON.parse(fs.readFileSync(path.join(__dirname, 'public/library/releases.json'), 'utf8'));
         const hit = rels.find((r) => r.id === relId);
-        if (hit) alt = hit.english || '';
+        if (hit) {
+          alt = hit.english || '';
+          officialArt = hit.original || Object.values(hit.regional || {}).map((x) => x && x.original).find(Boolean) || '';
+        }
       } catch {}
-      const results = await searchCovers(q, searchParams.get('kind') === 'cart' ? 'cart' : 'box', Math.max(0, Number(searchParams.get('page')) || 0), ['strict','loose','off'].includes(searchParams.get('filter')) ? searchParams.get('filter') : 'loose', alt, String(searchParams.get('platform')||'ns').toLowerCase());
+      let results = await searchCovers(q, searchParams.get('kind') === 'cart' ? 'cart' : 'box', Math.max(0, Number(searchParams.get('page')) || 0), ['strict','loose','off'].includes(searchParams.get('filter')) ? searchParams.get('filter') : 'loose', alt, String(searchParams.get('platform')||'ns').toLowerCase());
+      // 第一张始终优先官网/本地官方封面；没有官方图才用搜索结果占位
+      if (officialArt) {
+        const officialUrl = '/library/' + String(officialArt).replace(/^\/+/, '');
+        results = [{ url: officialUrl, thumb: officialUrl, title: '官方封面', pageUrl: '', official: true }, ...results.filter((r) => r.url !== officialUrl)];
+      } else if (appidParam) {
+        const officialUrl = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' + appidParam + '/library_600x900.jpg';
+        results = [{ url: officialUrl, thumb: officialUrl, title: '官方封面', pageUrl: 'https://store.steampowered.com/app/' + appidParam + '/', official: true }, ...results.filter((r) => r.url !== officialUrl)];
+      }
       return sendJSON(res, 200, { results });
     } catch (err) {
       return sendJSON(res, err.status || 502, { error: err.message || '图源不可用' });
