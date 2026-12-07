@@ -87,7 +87,7 @@ function parseSteamSearch(raw) {
       if (year < now - 2 || year > now + 6) continue;
       events.push({
         platform: 'steam', id: 'steam' + m[3], appid: m[3], title: title.trim(),
-        date: dt.toISOString().slice(0, 10),
+        date: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`,
         cover: img ? img.replace(/^http:/, 'https:') : '',
         url: 'https://store.steampowered.com/app/' + m[3] + '/',
       });

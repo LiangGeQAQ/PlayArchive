@@ -252,7 +252,7 @@ async function load() {
   try {
     let d;
     try {
-      const r = await fetch('/api/calendar', { credentials: 'same-origin' });
+      const r = await fetch('/api/calendar?t=' + Date.now(), { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || '加载失败');
       d = await r.json();
     } catch (serverErr) {
@@ -331,7 +331,7 @@ function parseSteamSearch(raw) {
       if (year < now - 2 || year > now + 6) continue;
       events.push({
         platform: 'steam', id: 'steam' + m[3], appid: m[3], title: title.trim(),
-        date: dt.toISOString().slice(0, 10),
+        date: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`,
         cover: img ? img.replace(/^http:/, 'https:') : '',
         url: 'https://store.steampowered.com/app/' + m[3] + '/',
       });
