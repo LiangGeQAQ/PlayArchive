@@ -83,8 +83,8 @@ const stamp = `${ts.getFullYear()}${String(ts.getMonth() + 1).padStart(2, '0')}$
 const slugSrc = taskTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'task'; // 分支名仅 ASCII，避免编码问题
 const slug = `${slugSrc.slice(0, 30)}-${createHash('md5').update(taskText).digest('hex').slice(0, 5)}`;
 branch = `agent/${stamp}-${slug}`;
-// 快照到仓库外，避免 stash -u 收走 task.md
-const taskSnap = path.join(os.tmpdir(), `agent-task-${stamp}-${slug}.md`);
+// 快照必须放在 --dir 内（deveco -f 不支持目录外文件），且需被 git 忽略
+const taskSnap = path.join(DIR, 'task-snapshot.md');
 fs.writeFileSync(taskSnap, taskText);
 log(`task: ${taskTitle} -> ${branch}`);
 
@@ -120,7 +120,7 @@ log(`spawning deveco: node "${DEVECO_JS}" run --auto --dir <repo> ...`);
 const dev = spawnSync(NODE_EXE, devArgs, { cwd: ROOT, encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024, timeout: 90 * 60 * 1000 });
 const devCode = dev.status;
 log(`deveco exited code=${devCode} in ${Math.round((Date.now() - t0) / 1000)}s err=${dev.error ? dev.error.message : 'none'}`);
-if (dev.error) log(`deveco stderr: ${(dev.stderr || '').slice(-1500)}`);
+if (devCode !== 0) log(`deveco stderr tail: ${(dev.stderr || '').slice(-800)}`);
 const summaryTail = (dev.stdout || '').trim().split(/\r?\n/).slice(-40).join('\n');
 
 // ---- commit leftovers (agent may forget) ----
