@@ -726,7 +726,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=303';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=304';
  const pageList=!cal&&(state.tab==='wish'||state.tab==='expenses');
  const pgMain=document.querySelector('#pages main');
  if(pgMain)pgMain.classList.toggle('page-list',pageList);
@@ -1280,7 +1280,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=303';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=304';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
