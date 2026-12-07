@@ -44,6 +44,26 @@ function persist(next){
  try{VaultLibrary.entryReady?.()}catch{}
  records.splice(0,records.length,...next);syncLibrary();document.dispatchEvent(new Event('vault-sync-dirty'));return true
 }
+async function mergeLatestForSave(base, entry){
+ try{
+  if(!VaultLibrary.online())return null;
+  const r=await fetch('/api/vault',{credentials:'same-origin',cache:'no-store'});
+  if(!r.ok)return null;
+  const latest=await r.json();
+  if(!Array.isArray(latest))return null;
+  const cur=latest.find(x=>x&&x.id===entry.id);
+  const merged={...entry};
+  if(cur&&base){
+   for(const k of Object.keys(cur)){
+    if(!(k in base)||JSON.stringify(base[k])===JSON.stringify(entry[k]))merged[k]=cur[k];
+   }
+  }
+  if(entry.expenseId)merged.expenseId=entry.expenseId;
+  const out=latest.map(x=>x&&x.id===entry.id?merged:x);
+  if(!cur)out.push(merged);
+  return out;
+ }catch{return null}
+}
 const records=saved?JSON.parse(saved):[];
 if(!Array.isArray(records))throw new Error('Invalid library');
 const migrated=records.some(r=>!r.id);
@@ -1197,7 +1217,8 @@ function editRecord(c,wish){
     }catch(err){expenseNotice='收藏已保存，但消费记录导入失败：'+(err&&err.message||err)}
    }
   }
-  if(!persist(existing?records.map(r=>r.id===existing.id?entry:r):[...records,entry]))return;
+  const mergedRecords=await mergeLatestForSave(existing||null,entry);
+  if(!persist(mergedRecords||(existing?records.map(r=>r.id===existing.id?entry:r):[...records,entry])))return;
   resetShelfFaces();
   dlg.close();el('directory').close();
   if(expenseNotice)notice(expenseNotice);

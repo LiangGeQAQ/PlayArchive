@@ -44,6 +44,26 @@ function persist(next){
  try{VaultLibrary.entryReady?.()}catch{}
  records.splice(0,records.length,...next);syncLibrary();document.dispatchEvent(new Event('vault-sync-dirty'));return true
 }
+async function mergeLatestForSave(base, entry){
+ try{
+  if(!VaultLibrary.online())return null;
+  const r=await fetch('/api/vault',{credentials:'same-origin',cache:'no-store'});
+  if(!r.ok)return null;
+  const latest=await r.json();
+  if(!Array.isArray(latest))return null;
+  const cur=latest.find(x=>x&&x.id===entry.id);
+  const merged={...entry};
+  if(cur&&base){
+   for(const k of Object.keys(cur)){
+    if(!(k in base)||JSON.stringify(base[k])===JSON.stringify(entry[k]))merged[k]=cur[k];
+   }
+  }
+  if(entry.expenseId)merged.expenseId=entry.expenseId;
+  const out=latest.map(x=>x&&x.id===entry.id?merged:x);
+  if(!cur)out.push(merged);
+  return out;
+ }catch{return null}
+}
 const records=saved?JSON.parse(saved):[];
 if(!Array.isArray(records))throw new Error('Invalid library');
 const migrated=records.some(r=>!r.id);
@@ -531,7 +551,7 @@ function wishPrice(c){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=279';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=280';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -900,7 +920,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=279';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=280';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1197,7 +1217,8 @@ function editRecord(c,wish){
     }catch(err){expenseNotice='收藏已保存，但消费记录导入失败：'+(err&&err.message||err)}
    }
   }
-  if(!persist(existing?records.map(r=>r.id===existing.id?entry:r):[...records,entry]))return;
+  const mergedRecords=await mergeLatestForSave(existing||null,entry);
+  if(!persist(mergedRecords||(existing?records.map(r=>r.id===existing.id?entry:r):[...records,entry])))return;
   resetShelfFaces();
   dlg.close();el('directory').close();
   if(expenseNotice)notice(expenseNotice);
