@@ -289,3 +289,6 @@ html.dark .fav-toggle.on{color:#e8b84b}
 #detailTools .fav-head.on{color:#a3720a}
 #detailTools .fav-head.on svg{fill:currentColor}
 html.dark #detailTools .fav-head.on{color:#e8b84b}
+#nav button.on{color:var(--green);font-weight:700}
+#nav button.on span,#nav button.on span svg{color:var(--green)}
+html.dark #nav button.on{color:var(--green)}
