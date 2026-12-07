@@ -734,7 +734,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=313';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=314';
  const pageList=!cal&&(state.tab==='wish'||state.tab==='expenses');
  const pgMain=document.querySelector('#pages main');
  if(pgMain)pgMain.classList.toggle('page-list',pageList);
@@ -1288,7 +1288,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=313';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=314';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1996,6 +1996,8 @@ function backToPreferences(){
  el('chooseLanguage').focus();
 }
 el('settingsBtn').onclick=openPreferences;
+const gitRepoBtn=el('gitRepo');
+if(gitRepoBtn)gitRepoBtn.onclick=()=>openExternalUrl('http://192.168.71.107:3000/LiliaW/cartridge-vault');
 if(el('detailBanner'))el('detailBanner').onclick=()=>{const on=localStorage.getItem('vault-banner')!=='false';localStorage.setItem('vault-banner',String(!on));el('detailBanner').setAttribute('aria-pressed',String(!on));resetShelfFaces();if(state.detail){const dc=cardBy(state.detail);if(dc)openDetail(dc,false,true)}el('calendar').contentWindow?.refreshCovers?.()};
 el('brandHome').onclick=()=>{
  const home=state.tab==='shelf'&&!state.search&&!state.detail;
