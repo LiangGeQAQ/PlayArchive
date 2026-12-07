@@ -277,9 +277,10 @@ async function steamTexture(card,width){
  // 卡包内部错落：先画 3 张略偏移的内卡边缘，再盖主封面
  for(let i=3;i>=1;i--){x.beginPath();x.roundRect(49+i*3,72+i*3,576,804,27);x.fillStyle=i===3?'#0b1420':i===2?'#162736':'#22384a';x.fill();x.strokeStyle='rgba(255,255,255,.18)';x.lineWidth=1;x.stroke()}
  x.save();x.beginPath();x.roundRect(58,81,556,784,24);x.clip();x.fillStyle='#101b26';x.fillRect(58,81,556,784);
- if(src){try{const im=await loadArtImage(src);if(im.naturalWidth>im.naturalHeight){if(crop){drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}else{drawCropped(x,im,null,58,81,556,196)}}else{drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}}catch{}}
+ let wideCover=false;
+ if(src){try{const im=await loadArtImage(src);wideCover=im.naturalWidth>im.naturalHeight;if(wideCover){if(crop){drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}else{drawCropped(x,im,null,58,81,556,196)}}else{drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}}catch{}}
  x.restore();
- if(localStorage.getItem('vault-banner')!=='false'){
+ if(!wideCover&&localStorage.getItem('vault-banner')!=='false'){
   x.save();x.beginPath();x.roundRect(58,81,556,196,[24,24,0,0]);x.clip();x.fillStyle='#1b6ec2';x.fillRect(58,81,556,196);
    try{const logo=await loadArtImage('icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);
    x.font='800 48px system-ui,sans-serif';x.textBaseline='middle';x.textAlign='left';const tw=x.measureText('STEAM').width;const ih=76,iw=ih*logo.naturalWidth/logo.naturalHeight,gap=16,total=iw+gap+tw,left=336-total/2;
@@ -733,7 +734,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=309';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=310';
  const pageList=!cal&&(state.tab==='wish'||state.tab==='expenses');
  const pgMain=document.querySelector('#pages main');
  if(pgMain)pgMain.classList.toggle('page-list',pageList);
@@ -1287,7 +1288,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=309';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=310';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
