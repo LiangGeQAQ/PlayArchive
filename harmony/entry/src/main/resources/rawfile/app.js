@@ -773,7 +773,7 @@ async function openDetail(c,push=true,keepView=false){
    const meta=document.createElement('span');meta.className='dlc-meta';
    const bits=[];if(d.kind)bits.push(kindLabel[d.kind]||d.kind);
    if(d.date)bits.push(d.date);
-   if(d.bundled)bits.push('随本体购买');else if(d.amount)bits.push((d.currency||'CNY')+' '+d.amount);
+   if(d.bundled)bits.push('随本体购买');else if(d.amount)bits.push((d.currency||'CNY')+' '+d.amount);else bits.push('价格见消费记录');
    meta.textContent=bits.join(' · ');
    row.append(name,meta);sec.append(row);
   }
