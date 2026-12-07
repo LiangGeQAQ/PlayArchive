@@ -277,7 +277,7 @@ async function steamTexture(card,width){
  // 卡包内部错落：先画 3 张略偏移的内卡边缘，再盖主封面
  for(let i=3;i>=1;i--){x.beginPath();x.roundRect(49+i*3,72+i*3,576,804,27);x.fillStyle=i===3?'#0b1420':i===2?'#162736':'#22384a';x.fill();x.strokeStyle='rgba(255,255,255,.18)';x.lineWidth=1;x.stroke()}
  x.save();x.beginPath();x.roundRect(58,81,556,784,24);x.clip();x.fillStyle='#101b26';x.fillRect(58,81,556,784);
- if(src){try{const im=await loadArtImage(src);if(!crop&&im.naturalWidth>im.naturalHeight){drawCropped(x,im,null,58,81,556,196)}else{drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}}catch{}}
+ if(src){try{const im=await loadArtImage(src);if(im.naturalWidth>im.naturalHeight){if(crop){const sc=Math.min(556/im.naturalWidth,784/im.naturalHeight),iw=im.naturalWidth*sc,ih=im.naturalHeight*sc;x.drawImage(im,58+(556-iw)/2,81+(784-ih)/2,iw,ih)}else{drawCropped(x,im,null,58,81,556,196)}}else{drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}}catch{}}
  x.restore();
  if(localStorage.getItem('vault-banner')!=='false'){
   x.save();x.beginPath();x.roundRect(58,81,556,196,[24,24,0,0]);x.clip();x.fillStyle='#1b6ec2';x.fillRect(58,81,556,196);
