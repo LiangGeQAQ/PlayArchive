@@ -781,7 +781,7 @@ function render(){
  if(state.tab==='expenses'){renderExpenses();return}
   const items=shelfOrder(filtered()),c=items.find(c=>c.id===state.selected)||items[0];
  shelfItems=items;
-  if(!owned.length){el('columns').hidden=true;el('other').hidden=false;el('other').textContent=t('点击＋添加卡带');return}
+   if(!owned.length){el('columns').hidden=true;el('other').hidden=false;const empty=document.createElement('div');empty.className='empty-state';const p=document.createElement('p');p.textContent=t('点击＋添加卡带');empty.append(p);el('other').replaceChildren(empty);return}
   el('showcase').hidden=!c;
   if(c){state.selected=c.id;shelf(items,c)}
   else{el('items').textContent=t('无匹配结果');indexCards=null}
