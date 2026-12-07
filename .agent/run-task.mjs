@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync, spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -10,6 +10,7 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(DIR);
 const TASK = path.join(ROOT, 'task.md');
 const RESULT = path.join(ROOT, 'result.md');
+const WATCH_LOG = path.join(DIR, 'watch.log');
 
 // ---- config ----
 const cfg = {};
@@ -20,9 +21,10 @@ for (const line of fs.readFileSync(path.join(DIR, 'config.env'), 'utf8').split(/
 const GITEA = `${cfg.GITEA_URL}/api/v1/repos/${cfg.GITEA_OWNER}/${cfg.GITEA_REPO}`;
 const GIT_URL = `${cfg.GITEA_URL}/${cfg.GITEA_OWNER}/${cfg.GITEA_REPO}.git`;
 const PUSH_URL = `${cfg.GITEA_URL.replace(/^https?:\/\//, (p) => p + cfg.GITEA_OWNER + ':' + cfg.GITEA_TOKEN + '@')}/${cfg.GITEA_OWNER}/${cfg.GITEA_REPO}.git`;
+const NODE_EXE = cfg.NODE_EXE || process.execPath;
+const DEVECO_JS = cfg.DEVECO_JS || 'C:\\Program Files\\Huawei\\DevEco Studio\\tools\\node\\node_modules\\@deveco\\deveco-code\\bin\\deveco';
 
-const WATCH_LOG = path.join(DIR, 'watch.log');
-function log(msg) { fs.appendFileSync(WATCH_LOG, `[run-task ${new Date().toISOString()}] ${msg}\n`); }
+function log(msg) { try { fs.appendFileSync(WATCH_LOG, `[run-task ${new Date().toISOString()}] ${msg}\n`); } catch { /* ignore */ } }
 function git(...args) {
   const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', shell: false });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${(r.stderr || r.stdout || '').trim()}`);
@@ -32,26 +34,61 @@ function gitOk(...args) {
   const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', shell: false });
   return r.status === 0 ? (r.stdout || '').trim() : null;
 }
+function post(url, headers, body) {
+  return spawnSync('curl.exe', ['-s', '-X', 'POST', url, ...headers, '-d', body],
+    { encoding: 'utf8', shell: false, timeout: 60_000 });
+}
 
-// ---- task ----
+// ---- 状态（崩溃清理用） ----
+let stashed = false;
+let taskTitle = '';
+let branch = '';
+let t0 = Date.now();
+
+function report(status, summary, mrUrl, blockers) {
+  try {
+    const payload = { task: taskTitle, status, summary: (summary || '').slice(-2000), branch, mr: mrUrl || '', tests: '', blockers: blockers || '' };
+    post(cfg.REPORT_URL, ['-H', `Authorization: Bearer ${cfg.REPORT_TOKEN}`, '-H', 'Content-Type: application/json'], JSON.stringify(payload));
+    log('report posted');
+  } catch (e) { log(`report failed: ${e.message}`); }
+}
+
+function cleanup() {
+  try { gitOk('checkout', 'master'); } catch { /* ignore */ }
+  if (stashed) { try { git('stash', 'pop'); log('stash restored'); } catch (e) { log(`stash pop failed: ${e.message}`); } }
+}
+
+function crash(err) {
+  log(`CRASH: ${err && err.stack ? err.stack : err}`);
+  try {
+    fs.writeFileSync(RESULT, `# ${taskTitle || 'task'}\n\n- 状态: failed\n- 分支: ${branch || '（未创建）'}\n\n## 错误\n\n${err && err.message ? err.message : String(err)}\n`);
+  } catch { /* ignore */ }
+  report('failed', '', '', `crash: ${err && err.message ? err.message : String(err)}`);
+  cleanup();
+}
+process.on('uncaughtException', (e) => { crash(e); process.exit(1); });
+process.on('unhandledRejection', (e) => { crash(e); process.exit(1); });
+
+// ---- 主流程 ----
+log('=== task run start ===');
 if (!fs.existsSync(TASK) || !fs.readFileSync(TASK, 'utf8').trim()) {
   log('task.md missing/empty, exit'); process.exit(0);
 }
 const taskText = fs.readFileSync(TASK, 'utf8');
-const taskTitle = (taskText.split(/\r?\n/).find((l) => l.trim()) || 'task').replace(/^#+\s*/, '').trim().slice(0, 60);
+taskTitle = (taskText.split(/\r?\n/).find((l) => l.trim()) || 'task').replace(/^#+\s*/, '').trim().slice(0, 60);
 const ts = new Date();
 const stamp = `${ts.getFullYear()}${String(ts.getMonth() + 1).padStart(2, '0')}${String(ts.getDate()).padStart(2, '0')}-${String(ts.getHours()).padStart(2, '0')}${String(ts.getMinutes()).padStart(2, '0')}`;
-const slugSrc = taskTitle.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-').replace(/^-|-$/g, '') || 'task';
-const slug = `${slugSrc.slice(0, 20)}-${createHash('md5').update(taskText).digest('hex').slice(0, 5)}`;
-const branch = `agent/${stamp}-${slug}`;
+const slugSrc = taskTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'task'; // 分支名仅 ASCII，避免编码问题
+const slug = `${slugSrc.slice(0, 30)}-${createHash('md5').update(taskText).digest('hex').slice(0, 5)}`;
+branch = `agent/${stamp}-${slug}`;
 // 快照到仓库外，避免 stash -u 收走 task.md
 const taskSnap = path.join(os.tmpdir(), `agent-task-${stamp}-${slug}.md`);
 fs.writeFileSync(taskSnap, taskText);
+log(`task: ${taskTitle} -> ${branch}`);
 
 // ---- git prepare ----
 if (!gitOk('remote', 'get-url', 'gitea')) git('remote', 'add', 'gitea', GIT_URL);
 git('fetch', 'gitea');
-let stashed = false;
 if (git('status', '--porcelain')) { git('stash', 'push', '-u', '-m', `auto-stash before ${branch}`); stashed = true; log('stashed dirty tree'); }
 git('checkout', 'master');
 if (gitOk('rev-parse', '--verify', 'gitea/master')) git('reset', '--hard', 'gitea/master');
@@ -62,75 +99,63 @@ log(`on branch ${branch}`);
 if (!gitOk('check-ignore', path.join(DIR, 'config.env'))) {
   throw new Error('SAFETY: .agent/config.env is NOT gitignored — refusing to continue');
 }
+if (!fs.existsSync(path.join(DIR, 'prompt.md'))) {
+  throw new Error('SAFETY: .agent/prompt.md missing on this branch — infra commit not on master?');
+}
 
-// ---- run deveco headless ----
+// ---- run deveco headless（node 直调 JS 入口，绕开 cmd 引号） ----
 const msg = [
   '你是自动化任务 agent。严格按以下步骤执行：',
-  '1. 先读 .agent/prompt.md（开发规则与安全规则），必须遵守其中“硬性安全规则”。',
+  '1. 先读 .agent/prompt.md（开发规则与安全规则），必须遵守其中"硬性安全规则"。',
   '2. 再读附上的任务文件（本次任务需求，只读，不许改；仓库内 task.md 不要动）。',
   '3. 在当前分支完成开发、自测（按 prompt.md 的验证要求），并 git add -A && git commit（提交信息中文简短）。不要 push，不要合并，不要动 master。',
   '4. 完成后输出一段简洁总结：做了什么、测试结果、有无阻塞。',
 ].join('\n');
-const args = ['run', '--auto', '--dir', ROOT, '--title', `agent: ${taskTitle}`, '-f', path.join(DIR, 'prompt.md'), '-f', taskSnap, msg];
-log(`deveco ${args.slice(0, 3).join(' ')} ...`);
-const t0 = Date.now();
-const dev = spawnSync(cfg.DEVECO_BIN, args, { cwd: ROOT, encoding: 'utf8', shell: true, maxBuffer: 64 * 1024 * 1024, timeout: 90 * 60 * 1000 });
-const devOut = `${dev.stdout || ''}\n${dev.stderr || ''}`;
+const devArgs = [DEVECO_JS, 'run', '--auto', '--dir', ROOT, '--title', `agent: ${taskTitle}`,
+  '-f', path.join(DIR, 'prompt.md'), '-f', taskSnap, msg];
+log(`spawning deveco: node "${DEVECO_JS}" run --auto --dir <repo> ...`);
+const dev = spawnSync(NODE_EXE, devArgs, { cwd: ROOT, encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024, timeout: 90 * 60 * 1000 });
 const devCode = dev.status;
-log(`deveco exited code=${devCode} in ${Math.round((Date.now() - t0) / 1000)}s`);
+log(`deveco exited code=${devCode} in ${Math.round((Date.now() - t0) / 1000)}s err=${dev.error ? dev.error.message : 'none'}`);
+if (dev.error) log(`deveco stderr: ${(dev.stderr || '').slice(-1500)}`);
 const summaryTail = (dev.stdout || '').trim().split(/\r?\n/).slice(-40).join('\n');
 
 // ---- commit leftovers (agent may forget) ----
-const committed = gitOk('status', '--porcelain');
-if (committed) {
+if (gitOk('status', '--porcelain')) {
   try { git('add', '-A'); git('commit', '-m', `agent: ${taskTitle}`); log('committed leftover changes'); }
   catch (e) { log(`commit leftover failed: ${e.message}`); }
 }
 
 // ---- push + MR ----
 let mrUrl = '';
-const pushOk = gitOk('push', PUSH_URL, `HEAD:refs/heads/${branch}`);
-if (pushOk !== null) {
+const pushOut = gitOk('push', PUSH_URL, `HEAD:refs/heads/${branch}`);
+if (pushOut !== null) {
   log('pushed');
-  const r = spawnSync('curl', ['-s', '-X', 'POST', `${GITEA}/pulls`,
-    '-H', `Authorization: token ${cfg.GITEA_TOKEN}`, '-H', 'Content-Type: application/json',
-    '-d', JSON.stringify({ title: `[agent] ${taskTitle}`, head: branch, base: 'master' })],
-    { encoding: 'utf8', shell: true, timeout: 60_000 });
+  const r = post(`${GITEA}/pulls`, ['-H', `Authorization: token ${cfg.GITEA_TOKEN}`, '-H', 'Content-Type: application/json'],
+    JSON.stringify({ title: `[agent] ${taskTitle}`, head: branch, base: 'master' }));
   try { mrUrl = (JSON.parse(r.stdout || '{}').html_url) || ''; } catch { /* ignore */ }
   log(`MR: ${mrUrl || (r.stdout || '').slice(0, 200)}`);
 } else {
-  log('push failed (see above)');
+  log('push failed');
 }
 
 // ---- result.md ----
-const status = (devCode === 0 && pushOk !== null) ? 'done' : 'failed';
-const resultMd = [
+const status = (devCode === 0 && pushOut !== null) ? 'done' : 'failed';
+fs.writeFileSync(RESULT, [
   `# ${taskTitle}`, '',
   `- 状态: ${status}`,
   `- 分支: ${branch}`,
   `- MR: ${mrUrl || '（未创建）'}`,
   `- 耗时: ${Math.round((Date.now() - t0) / 1000)}s`, '',
   '## 执行总结', '', summaryTail || '（无输出）', '',
-].join('\n');
-fs.writeFileSync(RESULT, resultMd);
+].join('\n'));
 log(`result.md written (${status})`);
 
 // ---- report ----
-const payload = {
-  task: taskTitle, status,
-  summary: summaryTail.slice(-2000),
-  branch, mr: mrUrl,
-  tests: '',
-  blockers: status === 'failed' ? `deveco exit=${devCode}${pushOk === null ? '; push failed' : ''}` : '',
-};
-spawnSync('curl', ['-s', '-X', 'POST', cfg.REPORT_URL,
-  '-H', `Authorization: Bearer ${cfg.REPORT_TOKEN}`, '-H', 'Content-Type: application/json',
-  '-d', JSON.stringify(payload)],
-  { encoding: 'utf8', shell: true, timeout: 30_000 });
-log('report posted');
+report(status, summaryTail, mrUrl, status === 'failed' ? `deveco exit=${devCode}${pushOut === null ? '; push failed' : ''}` : '');
 
-// ---- restore stash (back on master first) ----
-try { git('checkout', 'master'); } catch (e) { log(`checkout master failed: ${e.message}`); }
-if (stashed) { try { git('stash', 'pop'); log('stash restored'); } catch (e) { log(`stash pop failed: ${e.message}`); } }
+// ---- restore ----
+cleanup();
 try { fs.rmSync(taskSnap); } catch { /* ignore */ }
+log('=== task run end ===');
 process.exit(status === 'done' ? 0 : 1);
