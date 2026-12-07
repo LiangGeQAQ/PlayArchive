@@ -1072,7 +1072,13 @@ function detailActions(c){
 }
 el('currency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
 el('msrpCurrency').replaceChildren(...currencies.map(currency=>new Option(currency,currency)));
-if(el('releaseAuto'))el('releaseAuto').onclick=()=>{const rel=catalog.get(el('edition')?.value);const region=el('market')?.value;let d='';if(rel){d=rel.releaseDate||((rel.dates&&(rel.dates[dataMarket(region)]||Object.values(rel.dates).find(Boolean)))||'')}if(d){el('releaseDate').value=String(d).slice(0,10);el('saveError').textContent=''}else{notice('没有查到这款游戏的发售日期，请手动填写。')}};
+if(el('releaseAuto'))el('releaseAuto').onclick=async()=>{
+ const rel=catalog.get(el('edition')?.value);const region=el('market')?.value;let d='';
+ if(rel){d=rel.releaseDate||((rel.dates&&(rel.dates[dataMarket(region)]||Object.values(rel.dates).find(Boolean)))||'')}
+ if(!d&&editingSteam&&rel?.custom?.appid){try{const r=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.releaseDate)d=j.releaseDate}catch{}}
+ if(!d&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}}catch{}}
+ if(d){el('releaseDate').value=String(d).slice(0,10);el('saveError').textContent=''}else{notice('没有查到这款游戏的发售日期，请手动填写。')}
+};
 const syncEdition=styleSelect(el('edition'),t('卡带世代'));
 const syncMarket=styleSelect(el('market'),()=>editingSteam?'账号地区':'卡带地区');
 const syncCurrency=styleSelect(el('currency'),t('币种'));
@@ -1206,6 +1212,7 @@ function editRecord(c,wish){
  }
  el('edition').onchange=()=>{el('physicalEdition').value='';pickEdition(el('market').value);autoFetchMsrp()};el('market').onchange=pickRegion;
  pickEdition(c.region);
+ if(editingSteam&&!c.region){el('market').value='CHN'}
  msrpAutoValue='';
  if(!existing)autoFetchMsrp();
  const isSteam=(c.platform||selectedRelease.platform)==='Steam';
