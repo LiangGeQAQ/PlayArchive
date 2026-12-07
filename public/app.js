@@ -177,7 +177,19 @@ let favPinOn=localStorage.getItem('cv-pin-favorites')!=='false',favExpanded=fals
 let shelfItems=[],sortHintTimer=0,layoutSwap=localStorage.getItem('cv-layout-swap')==='1';
 const pinyinCollator=new Intl.Collator('zh-Hans-CN',{usage:'sort'});
 const PINYIN_ANCHORS=[['A','阿'],['B','八'],['C','擦'],['D','搭'],['E','蛾'],['F','发'],['G','噶'],['H','哈'],['J','击'],['K','喀'],['L','拉'],['M','妈'],['N','拿'],['O','哦'],['P','趴'],['Q','期'],['R','然'],['S','撒'],['T','塔'],['W','挖'],['X','昔'],['Y','压'],['Z','匝']];
-function sortInitial(text){const c=[...String(text||'').normalize('NFKC')][0]||'';if(/^[A-Za-z]$/.test(c))return c.toUpperCase();if(!c)return '#';let best='#';for(const [letter,anchor] of PINYIN_ANCHORS){if(pinyinCollator.compare(c,anchor)>=0)best=letter}return best}
+function sortInitial(text){
+ const chars=[...String(text||'').normalize('NFKC')];
+ for(const c of chars){
+  if(/^[A-Za-z]$/.test(c))return c.toUpperCase();
+  if(/^[0-9]$/.test(c))return '#';
+  if(/^[\u3400-\u4dbf\u4e00-\u9fff]$/.test(c)){
+   let best='#';
+   for(const [letter,anchor] of PINYIN_ANCHORS){if(pinyinCollator.compare(c,anchor)>=0)best=letter}
+   return best;
+  }
+ }
+ return '#';
+}
 function monthLabel(ts){const d=new Date(Number(ts));if(!Number.isFinite(d.getTime()))return '未填';return d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')}
 function priceBucket(card){const paid=String(card.paid||'').trim();if(!paid)return '未填';const [cur,val]=paid.split(' ');const n=Number(val);if(!Number.isFinite(n))return paid;const max=n<100?100:n<300?300:n<500?500:null;return cur+' '+(max?('0-'+max):'500+')}
 function sortHintLabel(card){const key=sort;if(key==='name')return sortInitial(card.title);if(key==='added')return monthLabel(card.addedAt);if(key==='purchased')return card.acquired?String(card.acquired).slice(0,7).replace('-','.'):'未填';if(key==='price')return priceBucket(card);return sortInitial(card.title)}
@@ -691,7 +703,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=293';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=294';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -1193,7 +1205,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=293';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=294';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
