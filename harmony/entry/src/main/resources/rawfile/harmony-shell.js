@@ -35,6 +35,13 @@
       } catch (e) { /* ignore */ }
       return false;
     },
+    /** 应用版本号（app.json5 的 versionName）；非鸿蒙或读取失败返回空串 */
+    appVersion: function () {
+      try {
+        if (native && typeof native.appVersion === 'function') return String(native.appVersion() || '');
+      } catch (e) { /* ignore */ }
+      return '';
+    },
     /** 读壳侧同步暂存；非鸿蒙环境恒为空串 */
     readStash: function () {
       try {

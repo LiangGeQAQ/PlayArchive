@@ -1,6 +1,6 @@
 import { preferences } from '@kit.ArkData';
 import { webview } from '@kit.ArkWeb';
-import { common } from '@kit.AbilityKit';
+import { common, bundleManager } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
@@ -66,6 +66,16 @@ class HarmonyShellProxy {
   /** 导出文本到用户选择的位置（系统保存对话框；WebView 内 a[download] 无反应） */
   saveFile(name: string, content: string): void {
     this.saveFileFn(name, content);
+  }
+
+  /** 应用版本号（AppScope/app.json5 的 versionName，随发布版本自动更新） */
+  appVersion(): string {
+    try {
+      const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      return String(info.versionName || '');
+    } catch (err) {
+      return '';
+    }
   }
 
   /** 已配置服务器地址（离线壳按需从服务器现拉封面等资源用；未配置返回空串） */
@@ -667,7 +677,7 @@ struct Index {
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion'],
         controller: this.controller
       })
       .onPageBegin(() => {
@@ -730,7 +740,7 @@ struct Index {
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion'],
         controller: this.controller
       })
       .onInterceptRequest((event: OnInterceptRequestEvent) => {

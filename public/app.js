@@ -107,6 +107,17 @@ for(const record of records){
  record.id??=crypto.randomUUID().toUpperCase();
 }
 if(migrated&&!VaultLibrary.write(JSON.stringify(records)))throw new Error('Migration failed');
+/* 联网后壳桥把内联 dataURL 封面转存成 /uploads 地址：同步更新内存里的记录并重绘 */
+document.addEventListener('vault-images-migrated',e=>{
+ const pairs=e&&e.detail&&Array.isArray(e.detail.pairs)?e.detail.pairs:[];
+ if(!pairs.length)return;
+ for(const rec of records)for(const key of ['boxImage','cartImage']){
+  if(typeof rec[key]!=='string')continue;
+  const hit=pairs.find(p=>p.old===rec[key]);
+  if(hit)rec[key]=hit.now;
+ }
+ syncLibrary();render();
+});
 const dataMarket=region=>['HK','TW'].includes(region)?'CHT':region;
 function makeCard(release,region=''){
  const r=catalog.get(release);
@@ -1787,10 +1798,21 @@ bindCoverSearch('coverSearchBox','boxResults','boxImage','box','moreBox');
 el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage',editingSteam?'auto':'3 / 4',editingSteam)};
 
 window.showRelease=(release,region)=>{if(catalog.has(release))openDetail(makeCard(release,region))};
+/* dataURL → Blob：CSP connect-src 不含 data:（fetch(dataURL) 会被拦），手动 base64 解码 */
+function dataUrlBlob(v){
+ const m=/^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(String(v||''));
+ if(!m)return null;
+ try{
+  const bin=atob(m[2]);
+  const bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return new Blob([bytes],{type:m[1]});
+ }catch{return null}
+}
 async function imageCoverData(url){
  if(!url)return '';
  let blob;
- if(/^data:/.test(url)){blob=await(await fetch(url)).blob()}
+ if(/^data:/.test(url)){blob=dataUrlBlob(url);if(!blob)throw Error('cover')}
  else if(/^https?:/i.test(url)&&!VaultLibrary.online()&&window.HarmonyShell&&typeof window.HarmonyShell.fetchImage==='function'){blob=await(await shellFetchImage(url)).blob()}
  else{const src=/^https?:/i.test(url)?('/api/image-proxy?url='+encodeURIComponent(url)):url;const r=await fetch(src,{credentials:'same-origin'});if(!r.ok)throw Error('cover');blob=await r.blob()}
  const bmp=await createImageBitmap(blob);
