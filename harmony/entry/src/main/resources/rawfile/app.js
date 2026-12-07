@@ -280,7 +280,7 @@ async function steamTexture(card,width){
  let wideCover=false;
  if(src){try{const im=await loadArtImage(src);wideCover=im.naturalWidth>im.naturalHeight;if(wideCover){if(crop){drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}else{drawCropped(x,im,null,58,81+(784-196)/2,556,196)}}else{drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}}catch{}}
  x.restore();
- if((!wideCover||crop)&&localStorage.getItem('vault-banner')!=='false'){
+ if(localStorage.getItem('vault-banner')!=='false'){
   x.save();x.beginPath();x.roundRect(58,81,556,196,[24,24,0,0]);x.clip();x.fillStyle='#1b6ec2';x.fillRect(58,81,556,196);
    try{const logo=await loadArtImage('icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);
    x.font='800 48px system-ui,sans-serif';x.textBaseline='middle';x.textAlign='left';const tw=x.measureText('STEAM').width;const ih=76,iw=ih*logo.naturalWidth/logo.naturalHeight,gap=16,total=iw+gap+tw,left=336-total/2;

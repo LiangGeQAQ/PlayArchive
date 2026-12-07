@@ -415,5 +415,5 @@ html.dark .release-price-src{color:#7f958a}
 .steam-thumb.cover-mask{background:linear-gradient(180deg,#162331,#0d141b)}
 .steam-thumb.cover-tile img,.steam-thumb.cover-mask img,.steam-card.cover-tile .steam-cover,.steam-card.cover-mask .steam-cover{object-position:center center!important}
 .steam-card.cover-mask .steam-cover{inset:auto 4px!important;top:50%!important;transform:translateY(-50%)!important;width:calc(100% - 8px)!important;height:30%!important;object-fit:cover!important;border-radius:5px;z-index:2}
-.steam-card.cover-mask .steam-banner{display:none}
+.steam-card.cover-mask .steam-banner{display:flex}
 .steam-card.cover-tile .steam-cover{inset:0!important;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center center!important}
