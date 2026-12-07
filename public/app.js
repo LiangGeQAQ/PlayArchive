@@ -706,7 +706,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=296';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=297';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -1208,7 +1208,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=296';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=297';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1289,13 +1289,17 @@ function detailActions(c){
  const saved=cardBy(c.id),actions=el('actions'),menu=el('detailMenu');
  closeDetailMenu();menu.replaceChildren();
  const favOn=!!saved?.favorite;
- const favBtn=document.createElement('button');favBtn.type='button';
- favBtn.className='fav-toggle'+(favOn?' on':'');
- favBtn.innerHTML=icon('star')+'<span>'+(favOn?t('已收藏'):t('收藏'))+'</span>';
- favBtn.setAttribute('aria-pressed',String(favOn));
- favBtn.setAttribute('aria-label',favOn?t('取消收藏'):t('收藏'));
- favBtn.onclick=()=>{if(favBtn.disabled)return;favBtn.disabled=true;Promise.resolve(toggleFavorite(c)).finally(()=>{favBtn.disabled=false})};
- actions.replaceChildren(favBtn);
+ const favHead=el('detailFav');
+ if(favHead){
+  favHead.hidden=!saved;
+  favHead.className='icon fav-head'+(favOn?' on':'');
+  favHead.setAttribute('aria-pressed',String(favOn));
+  favHead.title=favOn?t('取消收藏'):t('收藏');
+  favHead.setAttribute('aria-label',favOn?t('取消收藏'):t('收藏'));
+  favHead.onclick=()=>{if(favHead.disabled)return;favHead.disabled=true;Promise.resolve(toggleFavorite(c)).finally(()=>{favHead.disabled=false})};
+ }
+ actions.replaceChildren();
+ actions.hidden=!!saved;
  el('detailTools').hidden=false;
  const db=el('detailBanner');if(db){db.setAttribute('aria-pressed',String(localStorage.getItem('vault-banner')!=='false'))}
  const editBtn=el('detailEdit'),removeBtn=el('detailRemove');editBtn.hidden=removeBtn.hidden=!saved;
@@ -1307,6 +1311,7 @@ function detailActions(c){
  editBtn.onclick=saved?()=>editRecord(c,saved.wish):null;removeBtn.onclick=saved?openRemove:null;
  const acquire=el('acquireWish');acquire.hidden=!saved?.wish;acquire.textContent='移到陈列架';
  acquire.onclick=saved?.wish?()=>editRecord(c,false):null;
+ if(!saved)actions.hidden=false;
  if(!saved)actions.append(textButton('加入陈列架（已拥有）',()=>editRecord(c,false)));
  if(!saved)actions.append(textButton(t('加入心愿单'),()=>editRecord(c,true)));
  el('detailMore').hidden=!menu.children.length;

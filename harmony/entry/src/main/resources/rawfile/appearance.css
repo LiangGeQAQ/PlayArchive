@@ -286,3 +286,6 @@ html.dark .fav-toggle.on{color:#e8b84b}
  #frame.swap #library{grid-area:1/2}
  #frame.swap #showcase{grid-area:1/1}
 }
+#detailTools .fav-head.on{color:#a3720a}
+#detailTools .fav-head.on svg{fill:currentColor}
+html.dark #detailTools .fav-head.on{color:#e8b84b}
