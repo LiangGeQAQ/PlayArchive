@@ -23,3 +23,6 @@ tools/memory-mcp/.token
 
 # NSVault library assets (generated/downloaded, not in git)
 public/library/
+
+task.md
+result.md
