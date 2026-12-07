@@ -408,7 +408,7 @@ html.dark .release-price-src{color:#7f958a}
 
 #hdrCoverMode,#detailCoverMode{color:var(--muted)}
 #hdrCoverMode[aria-pressed=true],#detailCoverMode[aria-pressed=true]{background:var(--selected);color:var(--active)}
-.steam-thumb.cover-tile img{object-fit:contain!important;object-position:center center!important;inset:4px!important;width:calc(100% - 8px)!important;height:calc(100% - 8px)!important;border-radius:5px;background:transparent}
+.steam-thumb.cover-tile img{object-fit:cover!important;object-position:center center!important;inset:4px!important;width:calc(100% - 8px)!important;height:calc(100% - 8px)!important;border-radius:5px}
 .steam-thumb.cover-tile::before{content:""!important;display:block!important;position:absolute;inset:0;background:var(--cover) center/cover no-repeat;filter:blur(18px) brightness(.55) saturate(1.1);transform:scale(1.15);z-index:0;pointer-events:none}
 .steam-thumb.cover-mask img{object-fit:cover!important;inset:4px 4px auto!important;width:calc(100% - 8px)!important;height:32%!important;border-radius:5px;z-index:1}
 .steam-thumb.cover-mask::before{display:none!important}
@@ -416,4 +416,4 @@ html.dark .release-price-src{color:#7f958a}
 .steam-thumb.cover-tile img,.steam-thumb.cover-mask img,.steam-card.cover-tile .steam-cover,.steam-card.cover-mask .steam-cover{object-position:center center!important}
 .steam-card.cover-mask .steam-cover{inset:4px 4px auto!important;width:calc(100% - 8px)!important;height:30%!important;object-fit:cover!important;border-radius:5px;z-index:2}
 .steam-card.cover-mask .steam-banner{display:none}
-.steam-card.cover-tile .steam-cover{inset:0!important;width:100%!important;height:100%!important;object-fit:contain!important;object-position:center center!important}
+.steam-card.cover-tile .steam-cover{inset:0!important;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center center!important}
