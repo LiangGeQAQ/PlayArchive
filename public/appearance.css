@@ -206,7 +206,7 @@ html:root #removeForm #removeYes {background:#a42939;color:white}
 .detail-title-row h1 {min-width:0;overflow-wrap:anywhere}
 #acquireWish {flex:none;min-height:40px;padding:6px 12px;border-radius:10px;color:var(--page);background:var(--active);font-weight:600}
 
-/* 陈列架悬停倾斜：给整个卡带（含外壳/倒影）加一点缓动，避免突变 */
+/* 藏室悬停倾斜：给整个卡带（含外壳/倒影）加一点缓动，避免突变 */
 .face.tilting{transition:transform 90ms linear}
 @media (prefers-reduced-motion:reduce){.face.tilting{transition:none}}
 
@@ -422,8 +422,8 @@ html.dark .release-price-src{color:#7f958a}
 html.dark .git-url{color:#9fb3a6}
 
 /* ===== 月/年柱状图（横轴在色块外） ===== */
-.exp-bars{display:flex;align-items:flex-end;gap:6px;height:150px;padding:6px 4px 0}
-.exp-bar-col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;min-width:0}
+.exp-bars{display:flex;align-items:flex-end;gap:6px;min-height:150px;padding:4px 0 0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.exp-bar-col{flex:1 1 0;min-width:24px;height:144px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
 .exp-bar{width:100%;max-width:44px;border:0;border-radius:6px 6px 2px 2px;padding:0;cursor:pointer;background:#edf2ec}
 .exp-bar[data-l="1"]{background:#cfe4d5}.exp-bar[data-l="2"]{background:#9ec9ac}.exp-bar[data-l="3"]{background:#5f9c74}.exp-bar[data-l="4"]{background:#2f6b4a}
 .exp-bar.sel{outline:2px solid #1f5c40;outline-offset:2px}
@@ -448,7 +448,7 @@ html.dark .exp-bar[data-l="3"]{background:#6da37e}html.dark .exp-bar[data-l="4"]
 /* 头部/详情图标统一居中与高亮与封面模式一致 */
 #hdrBanner,#hdrFan,#hdrCoverMode,#hdrRefresh,#detailBanner,#detailCoverMode,#detailRefresh{display:inline-flex!important;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:14px}
 #hdrBanner svg,#hdrFan svg,#hdrRefresh svg,#detailBanner svg,#detailRefresh svg{display:block;margin:0 auto}
-/* 陈列架筛选图标统一 44×44 居中 */
+/* 藏室筛选图标统一 44×44 居中 */
 .chips .fav-filter,.chips .pin-toggle,.chips #viewBtn,.chips .more-favs{display:inline-flex!important;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;padding:0}
 .chips .more-favs{width:auto;padding:0 10px}
 /* 收藏页分组标题与上方操作栏留白 */
@@ -457,3 +457,15 @@ html.dark .exp-bar[data-l="3"]{background:#6da37e}html.dark .exp-bar[data-l="4"]
 /* 心愿单/消费记录：与发售时间线一致——外层 #EBF0EB 边距，内层纸色通高（滚动到底不截断） */
 #pages.page-list{background:#EBF0EB}
 main.page-list{background:#fafbf7;min-height:100%}
+
+/* 窄屏防溢出：热图容器不撑破页面 */
+.expenses{min-width:0;max-width:100%}
+.expense-toolbar{flex-wrap:wrap}
+.exp-heat{min-width:0;max-width:100%}
+/* 藏室行标题颜色与其他页面一致 */
+.row,.row .copy b{color:var(--text)}
+
+/* 防止内容（底部导航等）最小宽度撑宽整页，导致窄屏被裁切 */
+#app{grid-template-columns:minmax(0,1fr)}
+#pages,header,nav{min-width:0}
+nav button{min-width:0;flex:1 1 0;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

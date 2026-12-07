@@ -92,7 +92,7 @@ if a not in s:
 open(p,'w').write(s.replace(a,b))
 PYEOF
 
-# 网页端修补 5：reflection 选项，仅陈列架开启倒影，详情页保持无倒影。
+# 网页端修补 5：reflection 选项，仅藏室开启倒影，详情页保持无倒影。
 python3 - "$VIEWER" <<'PYEOF'
 import sys
 p=sys.argv[1]

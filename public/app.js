@@ -188,7 +188,7 @@ const pinyinCollator=new Intl.Collator('zh-Hans-CN',{usage:'sort'});
 const PINYIN_ANCHORS=[['A','阿'],['B','八'],['C','擦'],['D','搭'],['E','蛾'],['F','发'],['G','噶'],['H','哈'],['J','击'],['K','喀'],['L','拉'],['M','妈'],['N','拿'],['O','哦'],['P','趴'],['Q','期'],['R','然'],['S','撒'],['T','塔'],['W','挖'],['X','昔'],['Y','压'],['Z','匝']];
 syncLibrary();
 loadRates();
-const names={shelf:'陈列架',wish:'心愿单',expenses:'消费记录',timeline:'发售时间线'};
+const names={shelf:'藏室',wish:'心愿单',expenses:'消费记录',timeline:'发售时间线'};
 const state={tab:'shelf',gen:0,platforms:new Set(),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null,favOnly:false,recentOnly:false,wishView:'wish'};
 let favPinOn=localStorage.getItem('cv-pin-favorites')!=='false',favExpanded=false;
 let shelfItems=[],sortHintTimer=0,layoutSwap=localStorage.getItem('cv-layout-swap')==='1';
@@ -736,14 +736,14 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=318';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=319';
  const pageList=!cal&&(state.tab==='wish'||state.tab==='expenses');
  const pgMain=document.querySelector('#pages main');
  if(pgMain)pgMain.classList.toggle('page-list',pageList);
  el('pages').classList.toggle('page-list',pageList);
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
- el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
+ el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的藏室':names[state.tab]);
  el('count').textContent=t('记录数')+' · '+pool().length;
  if(state.tab==='shelf')renderCount();
  const isShelf=!state.search&&state.tab==='shelf';
@@ -865,8 +865,8 @@ async function renderExpenses(){
    let bars='';
    for(const [y,sum] of sums){
     const sel=expenseFilter.year===String(y);
-    const pct=sum>0?Math.max(4,Math.round(sum/max*100)):2;
-    bars+='<div class="exp-bar-col"><button type="button" class="exp-bar'+(sel?' sel':'')+'" data-l="'+lvOf(sum,max)+'" data-xv-year="'+y+'" style="height:'+pct+'%" title="'+y+' 年 '+(sum?('¥'+sum.toFixed(2)):'无记录')+'"></button><span>'+y+'</span></div>';
+    const px=sum>0?Math.max(6,Math.round(Math.sqrt(sum/max)*124)):3;
+    bars+='<div class="exp-bar-col"><button type="button" class="exp-bar'+(sel?' sel':'')+'" data-l="'+lvOf(sum,max)+'" data-xv-year="'+y+'" style="height:'+px+'px" title="'+y+' 年 '+(sum?('¥'+sum.toFixed(2)):'无记录')+'"></button><span>'+y+'</span></div>';
    }
    heat='<div class="exp-heat"><h3><span>年度消费对比</span><span>合计 '+moneyText(total)+'</span></h3><div class="exp-bars">'+bars+'</div></div>';
   }else if(heatView==='month'){
@@ -877,8 +877,8 @@ async function renderExpenses(){
    for(let m=1;m<=12;m++){
     const mm=String(m).padStart(2,'0'),v=ms[m-1];
     const sel=expenseFilter.year===heatYear&&expenseFilter.month===mm;
-    const pct=v>0?Math.max(4,Math.round(v/max*100)):2;
-    bars+='<div class="exp-bar-col"><button type="button" class="exp-bar'+(sel?' sel':'')+'" data-l="'+lvOf(v,max)+'" data-xv-month="'+mm+'" style="height:'+pct+'%" title="'+heatYear+'-'+mm+' '+(v?('¥'+v.toFixed(2)):'无记录')+'"></button><span>'+m+'月</span></div>';
+    const px=v>0?Math.max(6,Math.round(Math.sqrt(v/max)*124)):3;
+    bars+='<div class="exp-bar-col"><button type="button" class="exp-bar'+(sel?' sel':'')+'" data-l="'+lvOf(v,max)+'" data-xv-month="'+mm+'" style="height:'+px+'px" title="'+heatYear+'-'+mm+' '+(v?('¥'+v.toFixed(2)):'无记录')+'"></button><span>'+m+'月</span></div>';
    }
    heat='<div class="exp-heat"><h3><span>'+heatYear+' 年月度合计</span><span>合计 '+moneyText(total)+'</span></h3><div class="exp-bars">'+bars+'</div></div>';
   }else{
@@ -1295,7 +1295,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=318';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=319';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1397,10 +1397,10 @@ function detailActions(c){
   el('removeYes').onclick=()=>{if(!persist(records.filter(r=>r.id!==c.id)))return;el('removeForm').close();history.back()};
  };
  editBtn.onclick=saved?()=>editRecord(c,saved.wish):null;removeBtn.onclick=saved?openRemove:null;
- const acquire=el('acquireWish');acquire.hidden=!saved?.wish;acquire.textContent='移到陈列架';
+ const acquire=el('acquireWish');acquire.hidden=!saved?.wish;acquire.textContent='移到藏室';
  acquire.onclick=saved?.wish?()=>editRecord(c,false):null;
  if(!saved)actions.hidden=false;
- if(!saved)actions.append(textButton('加入陈列架（已拥有）',()=>editRecord(c,false)));
+ if(!saved)actions.append(textButton('加入藏室（已拥有）',()=>editRecord(c,false)));
  if(!saved)actions.append(textButton(t('加入心愿单'),()=>editRecord(c,true)));
  el('detailMore').hidden=!menu.children.length;
  if(!saved)return;
@@ -1507,7 +1507,7 @@ function editRecord(c,wish){
  const editions=selectedRelease.custom?[selectedRelease]:(games.get(selectedRelease.game)?.editions||[selectedRelease]);
  const dlg=el('saveForm'),field=wish?'target':'paid';
  const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
- el('saveTitle').textContent=existing?(converting?'移到陈列架':'编辑'):(wish?'加入心愿单':'记录到陈列架');
+ el('saveTitle').textContent=existing?(converting?'移到藏室':'编辑'):(wish?'加入心愿单':'记录到藏室');
  el('saveGame').textContent=c.title;el('amountLabel').textContent=t(wish?'目标价':'入手价');
   el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
   const [msrpCurrency,msrpAmount]=(existing?.msrp||((existing?.currency||currency||defaultCurrency)+' ')).split(' ');
@@ -1579,7 +1579,7 @@ function editRecord(c,wish){
     const rp=r.platform||catalog.get(r.release)?.platform||'';
     return rp===platformOfRelease&&(r.region||'')===region&&physicalEditionKey(r.physicalEdition)===physicalEditionKey(physicalEdition);
    });
-   if(dup){el('saveError').textContent=(dup.wish?t('已在心愿单中：'):t('已在陈列架中：'))+(dup.custom?.name||catalog.get(dup.release)?.name||'');return}
+   if(dup){el('saveError').textContent=(dup.wish?t('已在心愿单中：'):t('已在藏室中：'))+(dup.custom?.name||catalog.get(dup.release)?.name||'');return}
   }
   const entry={...existing,id:existing?.id||crypto.randomUUID().toUpperCase(),release,region,wish,
    currency:el('currency').value,printedCode:el('printed').value.trim().toUpperCase()};
@@ -1621,7 +1621,7 @@ function editRecord(c,wish){
     const platformName=entry.platform||rel.platform||(rel.gen?'NS'+rel.gen:'');
     const payload={date:entry.acquired,kind:'购买',platform:platformName,
      title:(rel.name||c.title||'').trim(),amount:value,currency:parts[0]||entry.currency,
-     note:['陈列架自动导入',entry.paid?'':'按官方价',entry.region,entry.physicalEdition].filter(Boolean).join(' · ')};
+     note:['藏室自动导入',entry.paid?'':'按官方价',entry.region,entry.physicalEdition].filter(Boolean).join(' · ')};
     try{
      const saved=await VaultExpenses.save(payload,entry.expenseId);
      if(saved&&saved.expense&&saved.expense.id)entry.expenseId=saved.expense.id;
@@ -2305,7 +2305,7 @@ async function openReleaseDetail(p) {
     const wishBtn = document.createElement('button');
     wishBtn.type = 'button';
     wishBtn.className = 'action-chip';
-    if (saved && !saved.wish) { wishBtn.textContent = t('已在陈列架'); wishBtn.disabled = true; }
+    if (saved && !saved.wish) { wishBtn.textContent = t('已在藏室'); wishBtn.disabled = true; }
     else if (saved && saved.wish) { wishBtn.textContent = t('已在心愿单'); wishBtn.disabled = true; }
     else {
       wishBtn.textContent = t('加入心愿单');
@@ -2327,9 +2327,9 @@ async function openReleaseDetail(p) {
     const todayKey = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
     const released = !date || date <= todayKey;
     if (!released) { moveBtn.textContent = t('未发售'); moveBtn.disabled = true; }
-    else if (saved && !saved.wish) { moveBtn.textContent = t('已在陈列架'); moveBtn.disabled = true; }
+    else if (saved && !saved.wish) { moveBtn.textContent = t('已在藏室'); moveBtn.disabled = true; }
     else {
-      moveBtn.textContent = t('移入陈列架');
+      moveBtn.textContent = t('移入藏室');
       moveBtn.onclick = () => {
         closeReleasePage();
         history.replaceState({ screen: 'timeline' }, '', location.pathname);

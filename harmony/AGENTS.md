@@ -30,7 +30,7 @@ entry/src/main/ets/
 - **离线模式**：Web 加载 `http://127.0.0.1:5050/index.html`，`onInterceptRequest` 从 rawfile 同步供资源。**必须用 http 假源**：`resource://rawfile` 下 origin 为 null，`<script type="module">` 会被 CORS 拦死、`fetch()` 直接不支持该 scheme
 - **onInterceptRequest 返回 null 的实际行为是丢弃请求而非放行**（真机 netstat 实测：无任何 TCP 连接、页面永久转圈）——所以拦截器只挂在离线分支，在线分支绝不挂
 - **离线壳数据**：网页 `vault-bridge.js` 的 `VaultLibrary.load()` 失败（拦截 404）→ 兜底 `localStorage['vault-library-v1']`；「更多→刷新」`location.reload()` 一个动作覆盖「在线重拉 / 离线重渲」两种语义
-- **WebGL 降级**：部分模拟器/设备的 ArkWeb 禁 WebGL（console 报 `disabled by enterprise policy or commandline switch`）。`app.js` 的 `noWebGL()` 启动时探测一次，不可用则陈列架走 `face2dFallback()`（paintFace 2D 卡面 + mirror2d 倒影），详情页跳过 viewer.js 直接 2D 正面（提示「当前设备显示卡带正面」），viewer 初始化抛错也有同样 catch 兜底
+- **WebGL 降级**：部分模拟器/设备的 ArkWeb 禁 WebGL（console 报 `disabled by enterprise policy or commandline switch`）。`app.js` 的 `noWebGL()` 启动时探测一次，不可用则藏室走 `face2dFallback()`（paintFace 2D 卡面 + mirror2d 倒影），详情页跳过 viewer.js 直接 2D 正面（提示「当前设备显示卡带正面」），viewer 初始化抛错也有同样 catch 兜底
 - **缩略图兜底**：`card-face.js` 的 paintFace 缩略图（thumbs/）404 时回退原图，离线壳样例素材 thumbs 不全不会导致卡面空白
 - **桥接契约**：`public/harmony-shell.js` 定义 `window.CVShell`；ArkTS 侧 `javaScriptProxy` 注册 `HarmonyShell`（方法：`openSettings` / `offlinePrepared` / `readStash` / `clearStash` / `mergeStashed`），网页菜单「连接服务器」仅注入时显示
 - 返回键：先 `accessBackward()` 回退网页历史，退到头再退出
