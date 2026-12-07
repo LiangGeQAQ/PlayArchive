@@ -21,6 +21,7 @@ const glyphs = {
   refresh:'<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/>',
   settings:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7"/>',
   banner:'<rect x="3" y="5" width="18" height="9" rx="2"/><path d="M3 18h18"/>',
+  layers:'<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
   check:'<path d="m5 12 4 4L19 6"/>',
   cards:'<rect x="7" y="3" width="12" height="17" rx="3"/><path d="M4 7v12a4 4 0 0 0 4 4M10 6h6M11 16h4"/>',
   palette:'<path d="M21 11c0 3-2 4-4 4h-2c-1 0-2 1-1 2 1 2 0 4-3 4a9 9 0 1 1 10-10Z"/><path d="M7 9h.1M11 6h.1M16 8h.1" stroke-width="3"/>',
@@ -265,7 +266,7 @@ async function steamTexture(card,width){
  // 卡包内部错落：先画 3 张略偏移的内卡边缘，再盖主封面
  for(let i=3;i>=1;i--){x.beginPath();x.roundRect(49+i*3,72+i*3,576,804,27);x.fillStyle=i===3?'#0b1420':i===2?'#162736':'#22384a';x.fill();x.strokeStyle='rgba(255,255,255,.18)';x.lineWidth=1;x.stroke()}
  x.save();x.beginPath();x.roundRect(58,81,556,784,24);x.clip();x.fillStyle='#101b26';x.fillRect(58,81,556,784);
- if(src){try{const im=await loadArtImage(src);drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}catch{}}
+ if(src){try{const im=await loadArtImage(src);if(!crop&&im.naturalWidth>im.naturalHeight){drawCropped(x,im,null,58,81,556,196)}else{drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784)}}catch{}}
  x.restore();
  if(localStorage.getItem('vault-banner')!=='false'){
   x.save();x.beginPath();x.roundRect(58,81,556,196,[24,24,0,0]);x.clip();x.fillStyle='#1b6ec2';x.fillRect(58,81,556,196);
@@ -361,8 +362,8 @@ function makeSteamCard(c,depth=24,banner=localStorage.getItem('vault-banner')!==
  return node;
 }
 function steamThumb(c,banner=false,threeD=false){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);if(src)s.style.setProperty('--cover','url("'+src.replace(/"/g,'%22')+'")');
- if(threeD){s.classList.add('steam-3d');s.append(makeSteamCard(c,24,banner));if(src){const r=document.createElement('img');r.className='steam-reflection';r.src=src;r.alt='';s.append(r)}return s}
- if(src){const im=document.createElement('img');im.src=src;im.alt='';const mark=()=>{try{s.classList.toggle('wide-cover',im.naturalWidth>0&&im.naturalWidth/im.naturalHeight<1)}catch{}};im.onload=mark;if(im.complete)mark();s.append(im);const gl=document.createElement('span');gl.className='steam-gloss';s.append(gl)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
+ if(threeD){s.classList.add('steam-3d');const card=makeSteamCard(c,24,banner);s.append(card);if(src){const probe=new Image();probe.onload=()=>{try{const wide=probe.naturalWidth>0&&probe.naturalWidth/probe.naturalHeight<1;if(wide){s.classList.add('wide-cover');card.classList.add(crop?'cover-tile':'cover-mask')}}catch{}};probe.src=src;const r=document.createElement('img');r.className='steam-reflection';r.src=src;r.alt='';s.append(r)}return s}
+ if(src){const im=document.createElement('img');im.src=src;im.alt='';const mark=()=>{try{const wide=im.naturalWidth>0&&im.naturalWidth/im.naturalHeight<1;s.classList.toggle('wide-cover',wide);s.classList.toggle('cover-tile',wide&&crop);s.classList.toggle('cover-mask',wide&&!crop)}catch{}};im.onload=mark;if(im.complete)mark();s.append(im);const gl=document.createElement('span');gl.className='steam-gloss';s.append(gl)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
 function cardFace(c,small){return platformOf(c)==='Steam'?steamThumb(c,false):faceElement({...faceSpec(c),banner:false},small)}
 function isReleased(c){
  const n=new Date(),today=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
@@ -1308,6 +1309,7 @@ function detailActions(c){
  const saved=cardBy(c.id),actions=el('actions'),menu=el('detailMenu');
  closeDetailMenu();menu.replaceChildren();
  const favOn=!!saved?.favorite;
+ syncCoverModeButtons();
  const favHead=el('detailFav');
  if(favHead){
   favHead.hidden=!saved;
@@ -1819,12 +1821,23 @@ if(sessionStorage.getItem('reopen-preferences')){
  openPreferences();
 }
 el('sounds').checked=localStorage.getItem('vault-sounds')==='true';
-el('coverMode').textContent=t(crop?'平铺':'蒙层');
+function syncCoverModeButtons(){
+ const label=t(crop?'封面：平铺':'封面：蒙层');
+ for(const id of ['hdrCoverMode','detailCoverMode']){const b=el(id);if(!b)continue;b.setAttribute('aria-pressed',String(crop));b.title=label;b.setAttribute('aria-label',label)}
+ if(el('coverMode'))el('coverMode').textContent=t(crop?'平铺':'蒙层');
+}
+function applyCoverMode(next){
+ crop=!!next;localStorage.setItem('vault-cover-layout',crop?'crop':'overlay');
+ syncCoverModeButtons();shelfFan=null;indexCards=null;render();
+ if(state.detail){const dc=cardBy(state.detail);if(dc)openDetail(dc,false,true)}
+ el('calendar').contentWindow?.refreshCovers?.();
+}
+function toggleCoverMode(){applyCoverMode(!crop)}
+syncCoverModeButtons();
+if(el('hdrCoverMode'))el('hdrCoverMode').onclick=toggleCoverMode;
+if(el('detailCoverMode'))el('detailCoverMode').onclick=toggleCoverMode;
 if(el('layoutSwap'))el('layoutSwap').onclick=()=>{layoutSwap=!layoutSwap;localStorage.setItem('cv-layout-swap',layoutSwap?'1':'0');applyLayout()};
-el('coverLayout').onclick=()=>{
- crop=!crop;localStorage.setItem('vault-cover-layout',crop?'crop':'overlay');el('coverMode').textContent=t(crop?'平铺':'蒙层');
- shelfFan=null;indexCards=null;render();el('calendar').contentWindow?.refreshCovers?.();
-};
+if(el('coverLayout'))el('coverLayout').onclick=toggleCoverMode;
 el('customSounds').hidden=!el('sounds').checked;
 el('sounds').onchange=e=>{
  localStorage.setItem('vault-sounds',e.target.checked);el('customSounds').hidden=!e.target.checked;
