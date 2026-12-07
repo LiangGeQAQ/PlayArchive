@@ -162,14 +162,23 @@ function refreshNsLive() {
   try { fs.writeFileSync(NS_LIVE, JSON.stringify(next)); } catch {}
   return next;
 }
-function refreshOfficialCalendar() {
-  try {
-    const cache = readOfficialCalendar();
-    if (cache && Date.now() - Number(cache.at || 0) < 60 * 60 * 1000) return;
+let calendarRefreshTask = null;
+function runOfficialCalendarFetch() {
+  return new Promise((resolve) => {
     execFile('node', [path.join(__dirname, 'tools/fetch-calendar.mjs')], { cwd: __dirname, timeout: 5 * 60 * 1000 }, (err) => {
       if (err) console.error('[calendar] 官方数据刷新失败', err.message);
+      resolve(!err);
     });
+  });
+}
+function refreshOfficialCalendar(force = false) {
+  if (calendarRefreshTask) return calendarRefreshTask;
+  try {
+    const cache = readOfficialCalendar();
+    if (!force && cache && Date.now() - Number(cache.at || 0) < 60 * 60 * 1000) return Promise.resolve(false);
   } catch {}
+  calendarRefreshTask = runOfficialCalendarFetch().finally(() => { calendarRefreshTask = null; });
+  return calendarRefreshTask;
 }
 
 const EXPENSE_FILE = path.join(store.DATA_DIR, 'expenses.json');
@@ -1031,6 +1040,16 @@ async function handleApi(req, res, url) {
 
   if (pathname === '/api/ns-catalog' && method === 'GET') {
     try { return sendJSON(res, 200, refreshNsLive()); } catch (err) { return sendJSON(res, 500, { error: err.message || 'NS 目录加载失败' }); }
+  }
+
+  if (pathname === '/api/calendar/refresh' && (method === 'POST' || method === 'GET')) {
+    try {
+      const ok = await refreshOfficialCalendar(true);
+      const data = readOfficialCalendar();
+      return sendJSON(res, ok ? 200 : 502, { ok, at: Number(data && data.at) || 0 });
+    } catch (err) {
+      return sendJSON(res, 502, { ok: false, error: err.message || '刷新失败' });
+    }
   }
 
   if (pathname === '/api/calendar' && method === 'GET') {
