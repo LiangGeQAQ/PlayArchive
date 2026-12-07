@@ -739,6 +739,28 @@ async function handleApi(req, res, url) {
   }
 
 
+  if (pathname === '/api/release-date' && method === 'GET') {
+    const name = String(searchParams.get('name') || '').trim().slice(0, 80);
+    if (!name) return sendJSON(res, 400, { error: '缺少游戏名' });
+    try {
+      const raw = await new Promise((resolve, reject) => {
+        execFile(process.env.HEYBOX_CLI || '/root/.local/bin/xiaoheihe-cli', ['-f', 'json', 'search', '--type', 'game', name], { timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+      });
+      const data = JSON.parse(raw);
+      const games = (data && data.data && data.data.result && data.data.result.games) || [];
+      const norm = (v) => String(v || '').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）]+/g, '');
+      const qn = norm(name);
+      const notDlc = (g) => !/DLC|扩展|升級|升级|通行证|Season Pass|\bPass\b|Soundtrack|原声|OST/i.test(String(g.name || ''));
+      const pool = games.filter(notDlc);
+      const hit = games.find((g) => norm(g.name) === qn) || pool[0] || games[0];
+      let date = String((hit && hit.release_date) || '');
+      let m = /^(\d{4})年(\d{1,2})月(\d{1,2})日/.exec(date);
+      if (m) date = `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
+      else date = (date.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
+      return sendJSON(res, 200, { date, name: hit ? hit.name : '' });
+    } catch { return sendJSON(res, 200, { date: '' }); }
+  }
+
   if (pathname === '/api/price' && method === 'GET') {
     const q = String(searchParams.get('name') || '').trim().slice(0, 80);
     const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
