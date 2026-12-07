@@ -135,6 +135,22 @@ function steamEvents() {
 
 const nintendo = nintendoEvents();
 const steam = steamEvents();
+// 网络抖动时 comingsoon 可能整批为空；不要用不完整的新数据覆盖已有的近期/未来条目。
+let previous = null;
+try { previous = JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch {}
+const mergeEvents = (fresh, old, keyOf) => {
+  const out = [...fresh];
+  const seen = new Set(fresh.map(keyOf));
+  for (const e of old || []) {
+    const key = keyOf(e);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(e);
+  }
+  return out;
+};
+const mergedNintendo = mergeEvents(nintendo, previous && previous.nintendo, (e) => e.id || e.title + '|' + e.date);
+const mergedSteam = mergeEvents(steam, previous && previous.steam, (e) => e.appid || e.id || e.title + '|' + e.date);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
-fs.writeFileSync(OUT, JSON.stringify({ at: Date.now(), nintendo, steam }, null, 2));
-console.log(JSON.stringify({ nintendo: nintendo.length, steam: steam.length, out: OUT }));
+fs.writeFileSync(OUT, JSON.stringify({ at: Date.now(), nintendo: mergedNintendo, steam: mergedSteam }, null, 2));
+console.log(JSON.stringify({ nintendo: mergedNintendo.length, steam: mergedSteam.length, freshNintendo: nintendo.length, freshSteam: steam.length, out: OUT }));
