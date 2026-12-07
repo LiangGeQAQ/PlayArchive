@@ -230,7 +230,7 @@ html.dark .platform-filter.on{background:#304a3b;border-color:#415248}
 .dlc-meta{color:var(--muted);font-size:12px;white-space:nowrap}
 
 /* ===== 收藏（favorite） ===== */
-.fav-badge{position:absolute;top:2px;right:2px;z-index:5;display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer}
+.fav-badge{position:absolute;top:2px;right:2px;z-index:3;display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer}
 .fav-badge>i{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:rgba(255,255,255,.94);color:#d99a06;box-shadow:0 1px 4px rgba(6,20,32,.2)}
 .fav-badge svg{width:14px;height:14px;fill:currentColor;stroke:none}
 .fav-badge:focus-visible>i{outline:2px solid #155947;outline-offset:1px}
@@ -487,3 +487,8 @@ header.tools-collapsed .hdr-extra{display:none!important}
 #appMenu button{display:flex!important;align-items:center;gap:10px;line-height:1}
 #appMenu button svg{display:block;width:18px;height:18px;flex:none}
 #appMenu .menu-brand+button{margin-top:2px}
+
+/* 项目仓库行：名称不换行，压缩地址空间 */
+#gitRepo{display:flex;align-items:center;gap:8px}
+#gitRepo span{white-space:nowrap;flex:none}
+#gitRepo .git-url{flex:1 1 0;min-width:0;max-width:none;margin-left:4px;text-align:right}
