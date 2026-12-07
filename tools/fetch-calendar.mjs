@@ -124,8 +124,8 @@ function nintendoEuropeEvents() {
   } catch { return []; }
 }
 
-function steamSearch(start, filter, sort = 'Released_DESC') {
-  const url = `https://store.steampowered.com/search/results/?query&start=${start}&count=100&dynamic_data=&sort_by=${sort}&snr=1_7_7_230_7&filter=${filter}&supportedlang=schinese&infinite=1&cc=us&l=english`;
+function steamSearch(start, filter, sort = 'Released_DESC', lang = 'schinese') {
+  const url = `https://store.steampowered.com/search/results/?query&start=${start}&count=100&dynamic_data=&sort_by=${sort}&snr=1_7_7_230_7&filter=${filter}&supportedlang=${lang}&infinite=1&cc=us&l=english`;
   const raw = curl(url);
   try {
     const html = String(JSON.parse(raw).results_html || '');
@@ -158,14 +158,16 @@ function steamSearch(start, filter, sort = 'Released_DESC') {
 function steamEvents() {
   const seen = new Set();
   const out = [];
-  for (const filter of ['released', 'comingsoon']) {
-    const sort = filter === 'comingsoon' ? 'Released_ASC' : 'Released_DESC';
-    const limit = filter === 'comingsoon' ? 1200 : 300;
-    for (let start = 0; start < limit; start += 100) {
-      for (const e of steamSearch(start, filter, sort)) {
-        if (seen.has(e.appid)) continue;
-        seen.add(e.appid);
-        out.push(e);
+  for (const lang of ['schinese', 'tchinese']) {
+    for (const filter of ['released', 'comingsoon']) {
+      const sort = filter === 'comingsoon' ? 'Released_ASC' : 'Released_DESC';
+      const limit = filter === 'comingsoon' ? 1200 : 300;
+      for (let start = 0; start < limit; start += 100) {
+        for (const e of steamSearch(start, filter, sort, lang)) {
+          if (seen.has(e.appid)) continue;
+          seen.add(e.appid);
+          out.push(e);
+        }
       }
     }
   }

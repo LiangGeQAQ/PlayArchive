@@ -380,7 +380,9 @@ async function loadOfflineSteamEvents() {
   const base = '&infinite=1&cc=us&l=english';
   const urls = [
     'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_DESC&snr=1_7_7_230_7&filter=released&supportedlang=schinese' + base,
+    'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_DESC&snr=1_7_7_230_7&filter=released&supportedlang=tchinese' + base,
     'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_ASC&snr=1_7_7_230_7&filter=comingsoon&supportedlang=schinese' + base,
+    'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_ASC&snr=1_7_7_230_7&filter=comingsoon&supportedlang=tchinese' + base,
   ];
   const seen = new Set();
   const events = [];
