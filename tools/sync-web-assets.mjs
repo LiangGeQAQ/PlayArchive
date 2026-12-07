@@ -27,6 +27,13 @@ const walk = (dir, base = '') => readdirSync(dir).flatMap((e) => {
 });
 
 const files = walk(publicDir).filter((f) => !excluded(f.rel));
+// 先算总量再动输出目录：超限时直接退出，避免把已有 rawfile 清空后留下半成品
+const total = files.reduce((n, f) => n + statSync(f.full).size, 0);
+if (total > SIZE_LIMIT) {
+  console.error(`ASSERT FAIL: source ${(total / 1048576).toFixed(1)} MB exceeds ${SIZE_LIMIT / 1048576} MB budget (output untouched)`);
+  console.error('  离线壳无需全量素材包，请裁剪 public/library/art 等大目录后重试');
+  process.exit(1);
+}
 if (existsSync(outDir)) rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
@@ -50,13 +57,7 @@ for (const f of files.filter((x) => TEXT_EXT.some((e) => x.rel.toLowerCase().end
   if (/['"(]\/icons\//.test(s)) bad.push(f.rel + ": '/icons/' absolute");
   if (/url\((['"]?)\/(?!\/)/.test(s)) bad.push(f.rel + ': url(/ absolute');
 }
-const total = files.reduce((n, f) => n + statSync(join(outDir, f.rel)).size, 0);
 console.log(`synced ${files.length} files, ${(total / 1048576).toFixed(1)} MB -> ${outDir}`);
-if (total > SIZE_LIMIT) {
-  console.error(`ASSERT FAIL: rawfile ${(total / 1048576).toFixed(1)} MB exceeds ${SIZE_LIMIT / 1048576} MB budget`);
-  console.error('  离线壳无需全量素材包，请裁剪 public/library/art 等大目录后重试');
-  process.exit(1);
-}
 if (bad.length) {
   console.error('ASSERT FAIL:');
   bad.forEach((b) => console.error('  ' + b));
