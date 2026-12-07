@@ -197,6 +197,10 @@
   window.VaultOfflineCover = {
     resolve(url) {
       if (typeof url !== 'string' || !url) return url;
+      try {
+        const cached = window.VaultAssetCache && window.VaultAssetCache.get(url);
+        if (typeof cached === 'string' && cached) return cached;
+      } catch { /* ignore */ }
       const hit = offlineCovers.map[url];
       return typeof hit === 'string' && hit ? hit : url;
     },
@@ -236,7 +240,17 @@
             budget -= data.length;
           } catch { /* 单张失败跳过 */ }
         }
-        payload = JSON.stringify({ kind: 'offline', base: text, covers });
+        /* 发售时间线：断开时把服务器 /api/calendar（与在线版同一份官方数据）随快照带进离线壳，
+         * 离线优先显示这份快照，网络可达时再直连官方商店刷新。 */
+        let calendar = [];
+        try {
+          const res = await fetch('/api/calendar', { credentials: 'same-origin', cache: 'no-store' });
+          if (res.ok) {
+            const d = await res.json();
+            if (Array.isArray(d && d.events)) calendar = d.events;
+          }
+        } catch { /* 失败则不带 */ }
+        payload = JSON.stringify({ kind: 'offline', base: text, covers, calendar });
       }
     } catch { /* 失败则空载荷，壳按无快照处理 */ }
     try { native.offlinePrepared(payload); } catch { /* ignore */ }
@@ -265,6 +279,12 @@
           installOfflineCovers(st.covers);
         } catch { /* ignore quota */ }
       }
+      /* 发售时间线快照（/api/calendar 同一份官方数据），离线页优先使用 */
+      if (Array.isArray(st.calendar) && st.calendar.length) {
+        try {
+          localStorage.setItem('cv-calendar-cache-v1', JSON.stringify({ at: Date.now(), events: st.calendar }));
+        } catch { /* ignore quota */ }
+      }
       clearShellStash();
       return mergedText;
     }
@@ -289,7 +309,7 @@
   }
 
   /* 测试与诊断入口 */
-  window.VaultSyncTest = { parseArray, mergeDisconnect, mergeReconnect };
+  window.VaultSyncTest = { parseArray, mergeDisconnect, mergeReconnect, migrateInlineImages };
 
   const api = {
     async session() {
@@ -405,6 +425,7 @@
       try { localStorage.setItem(STORAGE_KEY, finalText); } catch { /* ignore quota */ }
     }
     state.booted = true;
+    setTimeout(() => { migrateInlineImages().catch(() => {}); }, 1500);
     return state.json;
   }
 
@@ -417,6 +438,54 @@
     pending = json;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => flush(false), 120);
+  }
+
+  /* dataURL → Blob：CSP connect-src 不含 data:（fetch(dataURL) 会被拦），手动 base64 解码 */
+  function dataUrlToBlob(v) {
+    const m = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(v);
+    if (!m) return null;
+    try {
+      const bin = atob(m[2]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: m[1] });
+    } catch { return null; }
+  }
+
+  /* 离线新增/修改的封面是 data:image 内联在记录里：联网后转存服务器 /uploads 并回写字段，
+   * 避免整库 JSON 携带大段 base64。逐张上传，成功后立即落盘并 PUT；失败保留 dataURL 下次重试。 */
+  async function migrateInlineImages() {
+    if (!state.online) return;
+    const text = state.json != null ? state.json : localStorage.getItem(STORAGE_KEY);
+    if (typeof text !== 'string' || text.indexOf('"data:image/') < 0) return;
+    const arr = parseArray(text);
+    const pairs = [];
+    for (const rec of arr) {
+      if (!rec || typeof rec !== 'object') continue;
+      for (const key of ['boxImage', 'cartImage']) {
+        const v = rec[key];
+        if (typeof v !== 'string' || v.indexOf('data:image/') !== 0) continue;
+        try {
+          const blob = dataUrlToBlob(v);
+          if (!blob || blob.size === 0) continue;
+          const fd = new FormData();
+          fd.append('file', blob, 'cover.jpg');
+          const res = await fetch('/api/upload', { method: 'POST', body: fd, credentials: 'same-origin' });
+          if (!res.ok) continue;
+          const d = await res.json().catch(() => null);
+          const url = d && d.urls && d.urls[0];
+          if (!url) continue;
+          pairs.push({ old: v, now: url });
+          rec[key] = url;
+        } catch { /* 单张失败跳过 */ }
+      }
+    }
+    if (!pairs.length) return;
+    const updated = JSON.stringify(arr);
+    state.json = updated;
+    try { localStorage.setItem(STORAGE_KEY, updated); } catch { /* quota */ }
+    try { await api.save(updated, false); } catch { /* 下次普通保存会带上 */ }
+    try { document.dispatchEvent(new CustomEvent('vault-images-migrated', { detail: { pairs } })); } catch { /* ignore */ }
   }
 
   function flush(keepalive) {
@@ -676,7 +745,17 @@
   setInterval(() => { flushQueue().catch(() => {}); }, 60000);
 
   window.VaultLibrary = {
-    version() { return '0.4.0-web.303'; },
+    version() {
+      /* 设置页展示发布版本号（app.json5 versionName），鸿蒙壳经桥读取；浏览器环境回退常量 */
+      try {
+        const cv = window.CVShell;
+        if (cv && typeof cv.appVersion === 'function') {
+          const v = String(cv.appVersion() || '');
+          if (v) return v;
+        }
+      } catch { /* ignore */ }
+      return '1.0.0';
+    },
     checkUpdate(auto) {
       if (typeof window.updateStatus === 'function') {
         setTimeout(() => window.updateStatus(JSON.stringify({ state: 'current' })), auto ? 600 : 300);
@@ -704,10 +783,16 @@
       if (url) window.open(url, '_blank', 'noopener');
     },
     exportFile(text) {
+      const name = 'playarchive-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      /* 鸿蒙壳内 a[download] 不触发下载：优先走壳的保存对话框 */
+      try {
+        const cv = window.CVShell;
+        if (cv && cv.isHarmony && typeof cv.saveFile === 'function' && cv.saveFile(name, text)) return;
+      } catch { /* fall through */ }
       const blob = new Blob([text], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'nsvault-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.download = name;
       document.body.append(a);
       a.click();
       a.remove();

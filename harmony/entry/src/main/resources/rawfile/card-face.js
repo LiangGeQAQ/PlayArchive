@@ -14,6 +14,36 @@ function load(url){
  if(images.size>28)images.delete(images.keys().next().value);
  return ready;
 }
+// 离线壳：封面/卡面图走本地缓存（LRU）；缓存没有且在线壳配了服务器地址时，
+// 现拉一次原图存入缓存，下次直接用——「用到才存」，不再断开时批量预取。
+const offlineResolve=url=>{try{return window.VaultOfflineCover?window.VaultOfflineCover.resolve(url):url}catch{return url}};
+const fillFailed=new Set();
+function fillFromServer(key){
+ if(fillFailed.has(key))return Promise.reject(Error('skip'));
+ const cv=window.CVShell;
+ const fetchImage=window.__cvFetchImage;
+ if(!cv||!cv.isHarmony||typeof fetchImage!=='function'||typeof cv.serverOrigin!=='function')return Promise.reject(Error('no-bridge'));
+ let origin='';
+ try{origin=String(cv.serverOrigin()||'')}catch{return Promise.reject(Error('no-origin'))}
+ if(!/^https?:\/\//i.test(origin))return Promise.reject(Error('no-origin'));
+ const abs=origin.replace(/\/+$/,'')+'/'+String(key).replace(/^\/+/,'');
+ return fetchImage(abs).then(data=>{
+  if(!data)throw Error('empty');
+  try{window.VaultAssetCache&&window.VaultAssetCache.put(key,data)}catch{}
+  return load(data);
+ }).catch(err=>{fillFailed.add(key);throw err});
+}
+function loadArt(url,fallback){
+ const hit=offlineResolve(url);
+ if(hit!==url)return load(hit);
+ return load(url).catch(error=>{
+  if(fallback){
+   const alt=offlineResolve(fallback);
+   if(alt!==fallback)return load(alt).catch(()=>fillFromServer(url));
+  }
+  return fillFromServer(url);
+ });
+}
 // Apply a small edge correction only to low-resolution print artwork, before the text layer.
 function coverDetailFilter() {
  const id='vault-cover-detail';
@@ -65,11 +95,13 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
   const [shell,image]=await Promise.all([
    // 离线壳 / 断网时封面可能 404，加载失败降级为「无图卡面」而不是整卡空白
    art.whole&&path?null:load(base+'shell'+release.gen+'.webp').catch(()=>null),
-   release.custom?.cover?load('data:image/jpeg;base64,'+release.custom.cover).catch(()=>null)
-    :path?load(base+(thumbnail?'thumbs/':'')+path)
-      // 缩略图缺失（如离线壳 thumbs 不全）时回退原图，避免整卡空白
-      .catch(err=>thumbnail?load(base+path).catch(()=>null):null)
-    :null
+    release.custom?.cover?load('data:image/jpeg;base64,'+release.custom.cover).catch(()=>null)
+     :path?(thumbnail
+       // 离线壳缩略图缺失时依次回退：缓存缩略图 → 缓存原图 → 线上原图
+       ?loadArt(base+'thumbs/'+path,base+path).catch(()=>loadArt(base+path)).catch(()=>null)
+       // 大图优先原图（命中缓存直接用），缺图时退回缓存里可能存在的缩略图
+       :loadArt(base+path,base+'thumbs/'+path).catch(()=>null))
+     :null
   ]);
  const canvas=document.createElement('canvas');
  // Preserve the native sticker resolution through subsequent 3D transforms.

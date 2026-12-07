@@ -18,6 +18,40 @@
     openSettings: function () {
       if (api.isHarmony) native.openSettings();
     },
+    /** 已配置的服务器地址（离线壳按需从服务器现拉封面等资源用）；未配置返回空串 */
+    serverOrigin: function () {
+      try {
+        if (native && typeof native.serverOrigin === 'function') return String(native.serverOrigin() || '');
+      } catch (e) { /* ignore */ }
+      return '';
+    },
+    /** 导出文本到用户选择的位置（系统保存对话框）；返回 false 表示当前环境不支持（退回浏览器下载） */
+    saveFile: function (name, content) {
+      try {
+        if (native && typeof native.saveFile === 'function') {
+          native.saveFile(String(name || ''), String(content || ''));
+          return true;
+        }
+      } catch (e) { /* ignore */ }
+      return false;
+    },
+    /** 用系统浏览器打开外链；返回 false 表示当前环境不支持（网页端自行新标签打开） */
+    openExternal: function (url) {
+      try {
+        if (native && typeof native.openExternal === 'function' && /^https?:\/\//i.test(String(url || ''))) {
+          native.openExternal(String(url));
+          return true;
+        }
+      } catch (e) { /* ignore */ }
+      return false;
+    },
+    /** 应用版本号（app.json5 的 versionName）；非鸿蒙或读取失败返回空串 */
+    appVersion: function () {
+      try {
+        if (native && typeof native.appVersion === 'function') return String(native.appVersion() || '');
+      } catch (e) { /* ignore */ }
+      return '';
+    },
     /** 读壳侧同步暂存；非鸿蒙环境恒为空串 */
     readStash: function () {
       try {

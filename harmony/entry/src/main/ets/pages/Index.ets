@@ -1,8 +1,8 @@
 import { preferences } from '@kit.ArkData';
 import { webview } from '@kit.ArkWeb';
-import { common } from '@kit.AbilityKit';
+import { common, bundleManager } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
-import { fileIo } from '@kit.CoreFileKit';
+import { fileIo, picker } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
 import { util, url as Url } from '@kit.ArkTS';
 import { SettingsDialog } from './SettingsDialog';
@@ -38,15 +38,23 @@ class HarmonyShellProxy {
   private offlinePreparedFn: (payload: string) => void = () => {};
   private netTextFn: (url: string, cbId: string) => void = () => {};
   private netImageFn: (url: string, cbId: string) => void = () => {};
+  private serverOriginFn: () => string = () => '';
+  private openExternalFn: (url: string) => void = () => {};
+  private saveFileFn: (name: string, content: string) => void = () => {};
   private stash: string = '';
 
   constructor(fn: () => void, stashPersist: (payload: string) => void, offlinePrepared: (payload: string) => void,
-    netText: (url: string, cbId: string) => void, netImage: (url: string, cbId: string) => void) {
+    netText: (url: string, cbId: string) => void, netImage: (url: string, cbId: string) => void,
+    serverOrigin: () => string = () => '', saveFile: (name: string, content: string) => void = () => {},
+    openExternal: (url: string) => void = () => {}) {
     this.openSettingsFn = fn;
     this.stashPersistFn = stashPersist;
     this.offlinePreparedFn = offlinePrepared;
     this.netTextFn = netText;
     this.netImageFn = netImage;
+    this.serverOriginFn = serverOrigin;
+    this.saveFileFn = saveFile;
+    this.openExternalFn = openExternal;
   }
 
   /** 启动时从文件恢复暂存（内存镜像供 readStash 同步读） */
@@ -56,6 +64,31 @@ class HarmonyShellProxy {
 
   openSettings(): void {
     this.openSettingsFn();
+  }
+
+  /** 导出文本到用户选择的位置（系统保存对话框；WebView 内 a[download] 无反应） */
+  saveFile(name: string, content: string): void {
+    this.saveFileFn(name, content);
+  }
+
+  /** 用系统浏览器打开外部链接（App 内 WebView 不跳转） */
+  openExternal(url: string): void {
+    this.openExternalFn(url);
+  }
+
+  /** 应用版本号（AppScope/app.json5 的 versionName，随发布版本自动更新） */
+  appVersion(): string {
+    try {
+      const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      return String(info.versionName || '');
+    } catch (err) {
+      return '';
+    }
+  }
+
+  /** 已配置服务器地址（离线壳按需从服务器现拉封面等资源用；未配置返回空串） */
+  serverOrigin(): string {
+    return this.serverOriginFn();
   }
 
   /** 在线页断开前快照回传（vault-bridge __vaultPrepareOffline 调用） */
@@ -115,6 +148,10 @@ struct Index {
     this.netFetchAsync(url, cbId, false);
   }, (url: string, cbId: string) => {
     this.netFetchAsync(url, cbId, true);
+  }, () => this.serverUrl, (name: string, content: string) => {
+    this.saveTextToUser(name, content);
+  }, (url: string) => {
+    this.openExternalUrl(url);
   });
   private stashPath: string = '';
   private prepTimer: number = -1;
@@ -224,6 +261,48 @@ struct Index {
     return '';
   }
 
+  /** 系统浏览器打开外链（发布/调试一致；非法 URL 忽略） */
+  private openExternalUrl(url: string): void {
+    if (!/^https?:\/\//i.test(url)) {
+      return;
+    }
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      ctx.startAbility({
+        action: 'ohos.want.action.viewData',
+        uri: url,
+        entities: ['entity.system.browsable']
+      }).catch(() => {
+        promptAction.showToast({ message: '无法打开链接' });
+      });
+    } catch (err) {
+      promptAction.showToast({ message: '无法打开链接' });
+    }
+  }
+
+  /** 导出文本到用户选择的位置（系统保存对话框）；WebView 内 a[download] 不触发下载 */
+  private async saveTextToUser(name: string, content: string): Promise<void> {
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      const options = new picker.DocumentSaveOptions();
+      options.newFileNames = [name.length > 0 ? name : 'playarchive-backup.json'];
+      const docPicker = new picker.DocumentViewPicker(ctx);
+      const uris = await docPicker.save(options);
+      if (uris.length === 0) {
+        return;
+      }
+      const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(file.fd, content);
+      } finally {
+        fileIo.closeSync(file);
+      }
+      promptAction.showToast({ message: '备份已导出' });
+    } catch (err) {
+      promptAction.showToast({ message: '导出已取消' });
+    }
+  }
+
   private async netFetchAsync(url: string, cbId: string, asImage: boolean): Promise<void> {
     const err = this.netAllowed(url);
     if (err.length > 0) {
@@ -232,8 +311,19 @@ struct Index {
     }
     const session = http.createHttp();
     try {
+      // 图源站/商店接口对无 UA 的请求会降级或拒绝：统一带浏览器 UA（与在线版服务端一致）
+      const headers: Record<string, string> = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+      };
+      if (asImage) {
+        headers['Accept'] = 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8';
+      } else {
+        headers['Accept'] = 'application/json,text/html,application/xhtml+xml,*/*;q=0.8';
+        headers['Accept-Language'] = 'zh-CN,zh;q=0.9,en;q=0.8';
+      }
       const resp = await session.request(url, {
         method: http.RequestMethod.GET,
+        header: headers,
         expectDataType: asImage ? http.HttpDataType.ARRAY_BUFFER : http.HttpDataType.STRING,
         connectTimeout: 8000,
         readTimeout: 15000
@@ -611,10 +701,12 @@ struct Index {
       .geolocationAccess(false)
       .multiWindowAccess(false)
       .zoomAccess(false)
+      .darkMode(WebDarkMode.Auto)
+      .forceDarkAccess(false)
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal'],
         controller: this.controller
       })
       .onPageBegin(() => {
@@ -672,10 +764,12 @@ struct Index {
       .geolocationAccess(false)
       .multiWindowAccess(false)
       .zoomAccess(false)
+      .darkMode(WebDarkMode.Auto)
+      .forceDarkAccess(false)
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal'],
         controller: this.controller
       })
       .onInterceptRequest((event: OnInterceptRequestEvent) => {
