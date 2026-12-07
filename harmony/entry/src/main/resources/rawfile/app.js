@@ -174,6 +174,13 @@ loadRates();
 const names={shelf:'陈列架',wish:'心愿单',expenses:'消费记录',timeline:'发售时间线'};
 const state={tab:'shelf',gen:0,platforms:new Set(),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null,favOnly:false,recentOnly:false,wishView:'wish'};
 let favPinOn=localStorage.getItem('cv-pin-favorites')!=='false',favExpanded=false;
+let shelfItems=[],sortHintTimer=0,layoutSwap=localStorage.getItem('cv-layout-swap')==='1';
+const pinyinCollator=new Intl.Collator('zh-Hans-CN',{usage:'sort'});
+const PINYIN_ANCHORS=[['A','阿'],['B','八'],['C','擦'],['D','搭'],['E','蛾'],['F','发'],['G','噶'],['H','哈'],['J','击'],['K','喀'],['L','拉'],['M','妈'],['N','拿'],['O','哦'],['P','趴'],['Q','期'],['R','然'],['S','撒'],['T','塔'],['W','挖'],['X','昔'],['Y','压'],['Z','匝']];
+function sortInitial(text){const c=[...String(text||'').normalize('NFKC')][0]||'';if(/^[A-Za-z]$/.test(c))return c.toUpperCase();if(!c)return '#';let best='#';for(const [letter,anchor] of PINYIN_ANCHORS){if(pinyinCollator.compare(c,anchor)>=0)best=letter}return best}
+function monthLabel(ts){const d=new Date(Number(ts));if(!Number.isFinite(d.getTime()))return '未填';return d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')}
+function priceBucket(card){const paid=String(card.paid||'').trim();if(!paid)return '未填';const [cur,val]=paid.split(' ');const n=Number(val);if(!Number.isFinite(n))return paid;const max=n<100?100:n<300?300:n<500?500:null;return cur+' '+(max?('0-'+max):'500+')}
+function sortHintLabel(card){const key=sort;if(key==='name')return sortInitial(card.title);if(key==='added')return monthLabel(card.addedAt);if(key==='purchased')return card.acquired?String(card.acquired).slice(0,7).replace('-','.'):'未填';if(key==='price')return priceBucket(card);return sortInitial(card.title)}
 const platformOf=c=>c.platform||('NS'+c.generation);
 const PLATFORM_ICONS={NS1:'icons/platform-ns1.png',NS2:'icons/platform-ns2.png',PS5:'icons/platform-playstation.svg',PS:'icons/platform-playstation.svg',PLAYSTATION:'icons/platform-playstation.svg',STEAM:'icons/platform-steam.svg',EPIC:'icons/platform-epicgames.svg',EPICGAMES:'icons/platform-epicgames.svg',WEGAME:'icons/platform-wegame.svg',TENCENT:'icons/platform-wegame.svg',MIHOYO:'icons/platform-mihoyo.svg'};
 const platformIcon=p=>PLATFORM_ICONS[String(p).toUpperCase()]||'';
@@ -580,6 +587,29 @@ function shelf(items,c){
  }
  updateCaption(index);measureRail();
 }
+function showSortHint(label,index,total){
+ let node=document.getElementById('sortHint');
+ if(!node){node=document.createElement('div');node.id='sortHint';node.className='sort-hint';node.innerHTML='<b></b><small></small>';document.body.append(node)}
+ node.querySelector('b').textContent=label;
+ node.querySelector('small').textContent=(index+1)+' / '+total;
+ node.classList.add('show');
+ clearTimeout(sortHintTimer);sortHintTimer=setTimeout(()=>node.classList.remove('show'),700);
+}
+function onShelfScroll(){
+ const list=el('items');
+ if(state.tab!=='shelf'||state.search||!shelfItems.length)return;
+ const rows=[...list.querySelectorAll('[data-card]')];
+ if(!rows.length)return;
+ const top=list.getBoundingClientRect().top+2;
+ const first=rows.find(node=>node.getBoundingClientRect().bottom>top)||rows[0];
+ const card=shelfItems.find(c=>c.id===first.dataset.card);
+ if(card)showSortHint(sortHintLabel(card),Math.max(0,shelfItems.indexOf(card)),shelfItems.length);
+ if(list.scrollTop+list.clientHeight>=list.scrollHeight-240){const more=list.querySelector('.more');if(more)more.click()}
+}
+function applyLayout(){
+ const frame=el('frame');if(frame)frame.classList.toggle('swap',layoutSwap);
+ const mode=el('layoutMode');if(mode)mode.textContent=t(layoutSwap?'左侧':'右侧');
+}
 function pageRows(list,values,makeRow){
  list.replaceChildren();let count=0;
  function append(){
@@ -699,6 +729,7 @@ function render(){
   }
  if(state.tab==='expenses'){renderExpenses();return}
   const items=shelfOrder(filtered()),c=items.find(c=>c.id===state.selected)||items[0];
+ shelfItems=items;
   if(!owned.length){el('columns').hidden=true;el('other').hidden=false;el('other').textContent=t('点击＋添加卡带');return}
   el('showcase').hidden=!c;
   if(c){state.selected=c.id;shelf(items,c)}
@@ -1751,6 +1782,7 @@ if(sessionStorage.getItem('reopen-preferences')){
 }
 el('sounds').checked=localStorage.getItem('vault-sounds')==='true';
 el('coverMode').textContent=t(crop?'平铺':'蒙层');
+if(el('layoutSwap'))el('layoutSwap').onclick=()=>{layoutSwap=!layoutSwap;localStorage.setItem('cv-layout-swap',layoutSwap?'1':'0');applyLayout()};
 el('coverLayout').onclick=()=>{
  crop=!crop;localStorage.setItem('vault-cover-layout',crop?'crop':'overlay');el('coverMode').textContent=t(crop?'平铺':'蒙层');
  shelfFan=null;indexCards=null;render();el('calendar').contentWindow?.refreshCovers?.();
@@ -1828,7 +1860,10 @@ function layout(){
  const next=innerWidth>=720 || (innerWidth>=480 && innerWidth>innerHeight);
  wide=next;
 }
-window.addEventListener('resize',layout);render();layout();
+window.addEventListener('resize',layout);
+el('items').addEventListener('scroll',onShelfScroll,{passive:true});
+applyLayout();
+render();layout();
 
 import('./update.js');
 
