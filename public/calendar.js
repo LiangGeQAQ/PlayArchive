@@ -142,7 +142,26 @@ function drawDay() {
     const item = document.createElement('button');
     item.className = 'item';
     item.type = 'button';
-    item.onclick = () => window.open(e.url, '_blank', 'noopener');
+    item.onclick = () => {
+      /* 点击缩略图不再直接跳官网：通知父页面打开发售详情（兜底仍在新标签打开） */
+      const payload = {
+        release: e.release || '',
+        platform: e.platform === 'steam' ? 'Steam' : 'NS' + (e.gen === 2 ? 2 : 1),
+        region: e.region || '',
+        date: e.date || '',
+        cover: e.cover || '',
+        url: e.url || '',
+        appid: e.appid || '',
+        title: e.title || '',
+      };
+      try {
+        if (window.parent && window.parent !== window && typeof window.parent.openReleaseDetail === 'function') {
+          window.parent.openReleaseDetail(payload);
+          return;
+        }
+      } catch { /* fall through */ }
+      window.open(e.url, '_blank', 'noopener');
+    };
     if (e.cover) {
       const img = document.createElement('img');
       img.alt = '';

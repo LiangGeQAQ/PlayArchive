@@ -343,7 +343,10 @@ async function toggleFavorite(c){
   if(!persist(merged||records.map(r=>r.id===existing.id?existing:r)))return;
   message=on?'已收藏':'已取消收藏';
  }else{
+  const relDef=catalog.get(c.release);
   const entry={id:c.id,release:c.release,region:c.region,wish:true,favorite:true,favoriteAt:Date.now(),currency:defaultCurrency,updatedAt:Date.now()};
+  if(relDef&&relDef.custom)entry.custom=relDef.custom;
+  if(relDef&&relDef.platform)entry.platform=relDef.platform;
   const merged=await mergeLatestForSave(null,entry);
   if(!persist(merged||[...records,entry]))return;
   message='已收藏，并加入心愿单';
@@ -812,6 +815,8 @@ function uiToast(msg){
 }
 let expenseFilter={year:'',month:'',day:''};
 let expenseSort='date-desc';
+const HEAT_VIEW_KEY='cv-heat-view';
+let heatView=['day','month','year'].includes(localStorage.getItem(HEAT_VIEW_KEY))?localStorage.getItem(HEAT_VIEW_KEY):'day';
 const expenseCmp={
  'date-desc':(a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||'')),
  'date-asc':(a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.createdAt||'').localeCompare(String(b.createdAt||'')),
@@ -837,22 +842,51 @@ async function renderExpenses(){
   const monthOpts='<option value="">全部月份</option>'+Array.from({length:12},(_,i)=>{const v=String(i+1).padStart(2,'0');return '<option value="'+v+'"'+(expenseFilter.month===v?' selected':'')+'>'+(i+1)+' 月</option>'}).join('');
   const dayOpts='<option value="">全部日期</option>'+Array.from({length:31},(_,i)=>{const v=String(i+1).padStart(2,'0');return '<option value="'+v+'"'+(expenseFilter.day===v?' selected':'')+'>'+(i+1)+' 日</option>'}).join('');
   const sortOpts=[['date-desc','时间：新→旧'],['date-asc','时间：旧→新'],['amount-desc','价格：高→低'],['amount-asc','价格：低→高']].map(([v,l])=>'<option value="'+v+'"'+(expenseSort===v?' selected':'')+'>'+l+'</option>').join('');
-  const byDate={};for(const x of all){const dt=String(x.date||'');if(dt.slice(0,4)===heatYear)byDate[dt]=(byDate[dt]||0)+Number(x.amount||0)}
-  const vals=Object.values(byDate);const max=Math.max(1,...vals);const heatSum=vals.reduce((a,b)=>a+b,0);
-  const lv=v=>v<=0?0:v>=max*.75?4:v>=max*.5?3:v>=max*.25?2:1;
-  let cells='';
-  for(let m=1;m<=12;m++){
-   cells+='<span class="exp-heat-m">'+m+'月</span>';
-   const days=new Date(Number(heatYear),m,0).getDate();
-   for(let day=1;day<=31;day++){
-    if(day>days){cells+='<span class="exp-heat-cell empty"></span>';continue}
-    const mm=String(m).padStart(2,'0'),dd=String(day).padStart(2,'0'),ds=heatYear+'-'+mm+'-'+dd,v=byDate[ds]||0;
-    const sel=expenseFilter.year===heatYear&&expenseFilter.month===mm&&expenseFilter.day===dd;
-    cells+='<button type="button" class="exp-heat-cell'+(sel?' sel':'')+'" data-l="'+lv(v)+'" data-date="'+ds+'" title="'+ds+' '+(v?('¥'+v.toFixed(2)):'无记录')+'"></button>';
+  /* 年视图/月视图使用 CNY 折算金额（与合计口径一致） */
+  const cnyOf=x=>{const v=convertCNY((x.currency||'CNY')+' '+Number(x.amount||0));return v==null?0:v};
+  const lvOf=(v,max)=>v<=0?0:v>=max*.75?4:v>=max*.5?3:v>=max*.25?2:1;
+  let heat='';
+  if(heatView==='year'){
+   const first=Number(years[years.length-1]||heatYear),last=Number(years[0]||heatYear);
+   const sums=[];for(let y=first;y<=last;y++){let sum=0;for(const x of all)if(String(x.date||'').slice(0,4)===String(y))sum+=cnyOf(x);sums.push([y,sum])}
+   const max=Math.max(1,...sums.map(v=>v[1]));const total=sums.reduce((a,b)=>a+b[1],0);
+   let yc='';
+   for(const [y,sum] of sums){
+    const sel=expenseFilter.year===String(y);
+    yc+='<button type="button" class="exp-heat-cell exp-heat-big'+(sel?' sel':'')+'" data-l="'+lvOf(sum,max)+'" data-xv-year="'+y+'" title="'+y+' 年 '+(sum?('¥'+sum.toFixed(2)):'无记录')+'">'+y+'</button>';
    }
+   heat='<div class="exp-heat"><h3><span>年度消费对比</span><span>合计 '+moneyText(total)+'</span></h3><div class="exp-heat-grid exp-heat-years"><span></span>'+yc+'</div></div>';
+  }else if(heatView==='month'){
+   const ms=new Array(12).fill(0);
+   for(const x of all){const dt=String(x.date||'');if(dt.slice(0,4)!==heatYear)continue;const m=Number(dt.slice(5,7));if(m>=1&&m<=12)ms[m-1]+=cnyOf(x)}
+   const max=Math.max(1,...ms);const total=ms.reduce((a,b)=>a+b,0);
+   let mc='';
+   for(let m=1;m<=12;m++){
+    const mm=String(m).padStart(2,'0'),sel=expenseFilter.year===heatYear&&expenseFilter.month===mm;
+    mc+='<button type="button" class="exp-heat-cell exp-heat-big'+(sel?' sel':'')+'" data-l="'+lvOf(ms[m-1],max)+'" data-xv-month="'+mm+'" title="'+heatYear+'-'+mm+' '+(ms[m-1]?('¥'+ms[m-1].toFixed(2)):'无记录')+'">'+m+'月</button>';
+   }
+   heat='<div class="exp-heat"><h3><span>'+heatYear+' 年月度合计</span><span>合计 '+moneyText(total)+'</span></h3><div class="exp-heat-grid exp-heat-months"><span></span>'+mc+'</div></div>';
+  }else{
+   const byDate={};for(const x of all){const dt=String(x.date||'');if(dt.slice(0,4)===heatYear)byDate[dt]=(byDate[dt]||0)+Number(x.amount||0)}
+   const vals=Object.values(byDate);const max=Math.max(1,...vals);const heatSum=vals.reduce((a,b)=>a+b,0);
+   const lv=v=>lvOf(v,max);
+   let cells='';
+   for(let m=1;m<=12;m++){
+    cells+='<span class="exp-heat-m">'+m+'月</span>';
+    const days=new Date(Number(heatYear),m,0).getDate();
+    for(let day=1;day<=31;day++){
+     if(day>days){cells+='<span class="exp-heat-cell empty"></span>';continue}
+     const mm=String(m).padStart(2,'0'),dd=String(day).padStart(2,'0'),ds=heatYear+'-'+mm+'-'+dd,v=byDate[ds]||0;
+     const sel=expenseFilter.year===heatYear&&expenseFilter.month===mm&&expenseFilter.day===dd;
+     cells+='<button type="button" class="exp-heat-cell'+(sel?' sel':'')+'" data-l="'+lv(v)+'" data-date="'+ds+'" title="'+ds+' '+(v?('¥'+v.toFixed(2)):'无记录')+'"></button>';
+    }
+   }
+   heat='<div class="exp-heat"><h3><span>'+heatYear+' 年消费热力图</span><span>合计 '+moneyText(heatSum)+'</span></h3><div class="exp-heat-grid"><span></span>'+Array.from({length:31},(_,i)=>'<span class="exp-heat-d">'+((i===0||(i+1)%5===0)?(i+1):'')+'</span>').join('')+cells+'</div></div>';
   }
-  const heat='<div class="exp-heat"><h3><span>'+heatYear+' 年消费热力图</span><span>合计 '+moneyText(heatSum)+'</span></h3><div class="exp-heat-grid"><span></span>'+Array.from({length:31},(_,i)=>'<span class="exp-heat-d">'+((i===0||(i+1)%5===0)?(i+1):'')+'</span>').join('')+cells+'</div></div>';
-  root.innerHTML='<div class="expense-toolbar"><label class="exp-filter">年<select id="expYear">'+yearOpts+'</select></label><label class="exp-filter">月<select id="expMonth">'+monthOpts+'</select></label><label class="exp-filter">日<select id="expDay">'+dayOpts+'</select></label><button type="button" class="action-chip" id="expAll">清除筛选</button><label class="exp-filter">排序<select id="expSort">'+sortOpts+'</select></label><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div>'+heat+'<div id="expenseList" class="expense-list"></div>';
+  const viewTabs='<div class="exp-heat-views" role="group" aria-label="热力图视图"><button type="button" data-hv="day"'+(heatView==='day'?' class="on"':'')+' aria-pressed="'+(heatView==='day')+'">日</button><button type="button" data-hv="month"'+(heatView==='month'?' class="on"':'')+' aria-pressed="'+(heatView==='month')+'">月</button><button type="button" data-hv="year"'+(heatView==='year'?' class="on"':'')+' aria-pressed="'+(heatView==='year')+'">年</button></div>';
+
+  heat=viewTabs+heat;
+  root.innerHTML='<div class="expense-toolbar"><label class="exp-filter">年<select id="expYear">'+yearOpts+'</select></label><label class="exp-filter">月<select id="expMonth">'+monthOpts+'</select></label><label class="exp-filter">日<select id="expDay">'+dayOpts+'</select></label><button type="button" class="action-chip" id="expAll">全部</button><label class="exp-filter">排序<select id="expSort">'+sortOpts+'</select></label><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div>'+heat+'<div id="expenseList" class="expense-list"></div>';
   el('expYear').onchange=e=>{expenseFilter.year=e.target.value;if(!expenseFilter.year){expenseFilter.month='';expenseFilter.day=''}renderExpenses()};
   el('expMonth').onchange=e=>{expenseFilter.month=e.target.value;renderExpenses()};
   el('expDay').onchange=e=>{expenseFilter.day=e.target.value;renderExpenses()};
@@ -860,6 +894,9 @@ async function renderExpenses(){
   el('expSort').onchange=e=>{expenseSort=e.target.value;renderExpenses()};
   el('addExpense').onclick=()=>openExpenseEditor();
   root.querySelectorAll('.exp-heat-cell[data-date]').forEach(btn=>{btn.onclick=()=>{const [y,m,day]=btn.dataset.date.split('-');expenseFilter={year:y,month:m,day};renderExpenses()}});
+  root.querySelectorAll('.exp-heat-views button').forEach(btn=>{btn.onclick=()=>{heatView=btn.dataset.hv;localStorage.setItem(HEAT_VIEW_KEY,heatView);renderExpenses()}});
+  root.querySelectorAll('.exp-heat-cell[data-xv-month]').forEach(btn=>{btn.onclick=()=>{expenseFilter={year:heatYear,month:btn.dataset.xvMonth,day:''};renderExpenses()}});
+  root.querySelectorAll('.exp-heat-cell[data-xv-year]').forEach(btn=>{btn.onclick=()=>{expenseFilter={year:btn.dataset.xvYear,month:'',day:''};renderExpenses()}});
   el('count').textContent='消费记录 · '+shown.length;
   const list=el('expenseList');
   if(!shown.length){const p=document.createElement('p');p.className='note expense-empty';p.textContent='该时间段暂无记录';list.append(p);return}
@@ -1171,6 +1208,7 @@ function closeDetail(){
  if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});else el('pages').querySelector('[data-card="'+state.selected+'"]')?.focus({preventScroll:true})
 }
 window.onpopstate=e=>{
+ if(releasePageEl){const rm=location.hash.match(/^#release-(.+)$/);if(!rm||decodeURIComponent(rm[1])!==releasePageKey)closeReleasePage();return}
  const m=location.hash.match(/^#card-(.+)$/);
  if(m){const c=cards.find(x=>x.id===m[1]);if(c){if(!state.detail)openDetail(c,false);else closeDetail();return}}
  if(state.detail)closeDetail();else if(state.search){state.search=false;state.query='';render();el('pages').scrollTop=scrollBeforeSearch;el('searchOpen').focus()}};
@@ -1668,11 +1706,12 @@ async function openCropEditor(inputId,aspect,allowSize=false){
  }
  zoom.value=String(Math.round(crop.zoom*100));
  zoom.oninput=()=>{crop.zoom=Number(zoom.value)/100;layout()};
- let drag=null;
- stage.addEventListener('pointerdown',e=>{e.preventDefault();drag={x:e.clientX,y:e.clientY,ox:crop.ox,oy:crop.oy};stage.setPointerCapture(e.pointerId)});
- stage.addEventListener('pointermove',e=>{if(!drag)return;const sw=stage.clientWidth,sh=stage.clientHeight;crop.ox=drag.ox+(e.clientX-drag.x)/sw;crop.oy=drag.oy+(e.clientY-drag.y)/sh;layout()});
- stage.addEventListener('pointerup',()=>{drag=null});
- stage.addEventListener('pointercancel',()=>{drag=null});
+ let drag=null,pinch=null;
+ const pointers=new Map();
+ stage.addEventListener('pointerdown',e=>{e.preventDefault();pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){const [a,b]=[...pointers.values()];drag=null;pinch={dist:Math.hypot(a.x-b.x,a.y-b.y),zoom:crop.zoom}}else if(pointers.size===1){drag={x:e.clientX,y:e.clientY,ox:crop.ox,oy:crop.oy};stage.setPointerCapture(e.pointerId)}});
+ stage.addEventListener('pointermove',e=>{if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch&&pointers.size>=2){const [a,b]=[...pointers.values()];const dist=Math.hypot(a.x-b.x,a.y-b.y);if(dist>0&&pinch.dist>0){crop.zoom=clampN(pinch.zoom*dist/pinch.dist,.25,3);zoom.value=String(Math.round(crop.zoom*100));layout()}return}if(!drag)return;const sw=stage.clientWidth,sh=stage.clientHeight;crop.ox=drag.ox+(e.clientX-drag.x)/sw;crop.oy=drag.oy+(e.clientY-drag.y)/sh;layout()});
+ stage.addEventListener('pointerup',e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;if(pointers.size===0)drag=null});
+ stage.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;if(pointers.size===0)drag=null});
  stage.addEventListener('wheel',e=>{e.preventDefault();const dir=e.deltaY<0?1:-1;crop.zoom=clampN(crop.zoom*(dir>0?1.1:0.9),.25,3);zoom.value=String(Math.round(crop.zoom*100));layout()},{passive:false});
  dlg.querySelector('[data-cancel]').onclick=()=>dlg.close();
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();
@@ -2048,6 +2087,375 @@ window.addEventListener('resize',layout);
 el('items').addEventListener('scroll',onShelfScroll,{passive:true});
 applyLayout();
 render();layout();
+
+
+/* ================= 发售详情页（Phase 3） ================= */
+const REGION_PRIORITY_KEYS = { ns: 'cv-region-priority-ns', steam: 'cv-region-priority-steam' };
+function regionPriority(platform) {
+  const isSteam = platform === 'Steam';
+  const key = isSteam ? REGION_PRIORITY_KEYS.steam : REGION_PRIORITY_KEYS.ns;
+  const valid = isSteam ? accountRegions : regions;
+  try {
+    const arr = JSON.parse(localStorage.getItem(key) || 'null');
+    if (Array.isArray(arr)) {
+      const out = [...new Set(arr.filter((r) => typeof r === 'string' && valid[r]))].slice(0, 3);
+      if (out.length) return out;
+    }
+  } catch { /* ignore */ }
+  return ['CHN', 'HK'];
+}
+function saveRegionPriority(platform, list) {
+  const key = platform === 'Steam' ? REGION_PRIORITY_KEYS.steam : REGION_PRIORITY_KEYS.ns;
+  try { localStorage.setItem(key, JSON.stringify(list)); } catch { /* ignore */ }
+}
+function openExternalUrl(url) {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
+  try {
+    if (window.CVShell && typeof window.CVShell.openExternal === 'function') { window.CVShell.openExternal(url); return; }
+  } catch { /* fall through */ }
+  window.open(url, '_blank', 'noopener');
+}
+let releasePageEl = null, releasePageKey = '';
+function closeReleasePage() {
+  if (!releasePageEl) return;
+  releasePageEl.remove();
+  releasePageEl = null;
+  releasePageKey = '';
+  if (returnFocus && returnFocus.isConnected) returnFocus.focus({ preventScroll: true });
+}
+window.openReleaseDetail = (payload) => openReleaseDetail(payload);
+async function openReleaseDetail(p) {
+  if (!p || typeof p !== 'object') return;
+  if (releasePageEl) closeReleasePage();
+  const releaseId = String(p.release || '');
+  let rel = releaseId ? catalog.get(releaseId) : null;
+  if (!rel && (p.appid || p.title)) {
+    /* 不在随包目录的 Steam 官方条目：临时注册自定义 release，供收藏/心愿单复用 */
+    rel = customRelease('custom-' + crypto.randomUUID(), 1, { name: String(p.title || 'Steam 游戏'), platform: 'Steam' });
+    if (p.appid) rel.custom.appid = String(p.appid);
+    catalog.set(rel.id, rel);
+  }
+  if (!rel) return;
+  const isSteam = String(p.platform || rel.platform || '') === 'Steam' || String(rel.platform || '') === 'Steam';
+  const gen = isSteam ? 0 : Number(rel.gen) === 2 ? 2 : 1;
+  const platform = isSteam ? 'Steam' : 'NS' + gen;
+  const region = String(p.region || '');
+  const date = String(p.date || '').slice(0, 10);
+  const titleText = (rel.custom && rel.custom.name) || gameTitle(rel) || String(p.title || '');
+  const englishText = !rel.custom && rel.english && rel.english !== titleText ? rel.english : '';
+  const cardLike = makeCard(rel.id, region);
+  const key = String(p.release || p.appid || titleText || '');
+  returnFocus = document.activeElement;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'release-page';
+  wrap.setAttribute('role', 'dialog');
+  wrap.setAttribute('aria-modal', 'true');
+  wrap.setAttribute('aria-label', t('发售详情'));
+
+  const head = document.createElement('div');
+  head.className = 'release-head';
+  const backBtn = btn('back', icon('back') + t('返回'), () => history.back());
+  backBtn.setAttribute('aria-label', t('返回'));
+  const h = document.createElement('h2');
+  h.textContent = t('发售详情');
+  head.append(backBtn, h);
+
+  const body = document.createElement('div');
+  body.className = 'release-body';
+
+  const coverWrap = document.createElement('div');
+  coverWrap.className = 'release-cover';
+  const coverUrl = String(p.cover || '');
+  if (coverUrl) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = artPreviewUrl(coverUrl);
+    img.onerror = () => { img.remove(); coverWrap.classList.add('empty'); };
+    coverWrap.append(img);
+  } else {
+    coverWrap.classList.add('empty');
+  }
+
+  const info = document.createElement('div');
+  info.className = 'release-info';
+  const title = document.createElement('h1');
+  title.textContent = titleText;
+  info.append(title);
+  if (englishText) {
+    const en = document.createElement('p');
+    en.className = 'release-english';
+    en.textContent = englishText;
+    info.append(en);
+  }
+  const facts = document.createElement('dl');
+  facts.className = 'release-facts';
+  for (const [k, v] of [
+    [t('平台'), platform],
+    [t('发售日'), date ? t(date) : t('暂无')],
+    [t('地区'), (isSteam ? accountRegions : regions)[region] ? t((isSteam ? accountRegions : regions)[region]) : (region || '—')],
+  ]) {
+    const row = document.createElement('div');
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = k;
+    dd.textContent = v;
+    row.append(dt, dd);
+    facts.append(row);
+  }
+  info.append(facts);
+
+  const priceBox = document.createElement('div');
+  priceBox.className = 'release-prices';
+  priceBox.setAttribute('aria-label', t('地区价格'));
+  info.append(priceBox);
+
+  const actionsRow = document.createElement('div');
+  actionsRow.className = 'release-actions';
+  info.append(actionsRow);
+
+  body.append(coverWrap, info);
+  wrap.append(head, body);
+  document.body.append(wrap);
+  releasePageEl = wrap;
+  releasePageKey = key;
+
+  rebuildReleaseActions();
+
+  function savedRecord() {
+    return records.find((r) => r.id === cardLike.id) || records.find((r) => sameVersion(r, cardLike));
+  }
+  function rebuildReleaseActions() {
+    actionsRow.replaceChildren();
+    const saved = savedRecord();
+    const favorite = !!(saved && saved.favorite);
+
+    const favBtn = document.createElement('button');
+    favBtn.type = 'button';
+    favBtn.className = 'action-chip fav-toggle' + (favorite ? ' on' : '');
+    favBtn.innerHTML = icon('star') + '<span>' + (favorite ? t('已收藏') : t('收藏')) + '</span>';
+    favBtn.setAttribute('aria-pressed', String(favorite));
+    favBtn.onclick = async () => {
+      favBtn.disabled = true;
+      await toggleFavorite(cardBy(cardLike.id) || cardLike);
+      rebuildReleaseActions();
+    };
+
+    const wishBtn = document.createElement('button');
+    wishBtn.type = 'button';
+    wishBtn.className = 'action-chip';
+    if (saved && !saved.wish) { wishBtn.textContent = t('已在陈列架'); wishBtn.disabled = true; }
+    else if (saved && saved.wish) { wishBtn.textContent = t('已在心愿单'); wishBtn.disabled = true; }
+    else {
+      wishBtn.textContent = t('加入心愿单');
+      wishBtn.onclick = async () => {
+        wishBtn.disabled = true;
+        const entry = { id: cardLike.id, release: rel.id, region, wish: true, currency: defaultCurrency, updatedAt: Date.now() };
+        if (rel.custom) { entry.custom = rel.custom; if (rel.platform) entry.platform = rel.platform; }
+        const merged = await mergeLatestForSave(null, entry);
+        if (!persist(merged || [...records, entry])) { wishBtn.disabled = false; return; }
+        uiToast(t('已加入心愿单'));
+        rebuildReleaseActions();
+      };
+    }
+
+    const moveBtn = document.createElement('button');
+    moveBtn.type = 'button';
+    moveBtn.className = 'action-chip';
+    const today = new Date();
+    const todayKey = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    const released = !date || date <= todayKey;
+    if (!released) { moveBtn.textContent = t('未发售'); moveBtn.disabled = true; }
+    else if (saved && !saved.wish) { moveBtn.textContent = t('已在陈列架'); moveBtn.disabled = true; }
+    else {
+      moveBtn.textContent = t('移入陈列架');
+      moveBtn.onclick = () => {
+        closeReleasePage();
+        history.replaceState({ screen: 'timeline' }, '', location.pathname);
+        editRecord(saved ? (cardBy(saved.id) || cardLike) : cardLike, false);
+      };
+    }
+
+    const siteBtn = document.createElement('button');
+    siteBtn.type = 'button';
+    siteBtn.className = 'action-chip';
+    const siteUrl = String(p.url || '');
+    if (/^https?:\/\//i.test(siteUrl)) {
+      siteBtn.textContent = isSteam ? t('Steam 商店') : t('官网');
+      siteBtn.onclick = () => openExternalUrl(siteUrl);
+    } else {
+      siteBtn.textContent = t('官网');
+      siteBtn.disabled = true;
+      siteBtn.classList.add('muted');
+    }
+
+    actionsRow.append(favBtn, wishBtn, moveBtn, siteBtn);
+    fillReleasePrices();
+  }
+  async function fillReleasePrices() {
+    const prio = regionPriority(platform);
+    const labels = isSteam ? accountRegions : regions;
+    const priceTitle = String(rel.custom ? rel.custom.name : (rel.english || rel.name || titleText));
+    const appid = (rel.custom && rel.custom.appid) || p.appid || '';
+    if (!VaultLibrary.online()) {
+      priceBox.replaceChildren(...prio.map((r) => priceLine(labels[r] || r, null)));
+      return;
+    }
+    priceBox.textContent = t('价格加载中…');
+    try {
+      const prices = await Promise.all(prio.map((r) => fetch('/api/price?name=' + encodeURIComponent(priceTitle) + '&platform=' + (isSteam ? 'steam' : 'ns') + (appid ? '&appid=' + encodeURIComponent(appid) : '') + '&region=' + encodeURIComponent(r), { credentials: 'same-origin' }).then((res) => res.json()).then((d) => d && d.price || null).catch(() => null)));
+      if (!releasePageEl) return;
+      priceBox.replaceChildren(...prio.map((r, i) => priceLine(labels[r] || r, prices[i])));
+    } catch (err) {
+      if (!releasePageEl) return;
+      priceBox.replaceChildren(...prio.map((r) => priceLine(labels[r] || r, null)));
+    }
+  }
+  function priceLine(label, price) {
+    const line = document.createElement('div');
+    line.className = 'release-price-line';
+    const name = document.createElement('span');
+    name.textContent = t(label);
+    const value = document.createElement('b');
+    if (price && Number(price.current) > 0) {
+      value.textContent = price.currency + ' ' + Math.round(Number(price.current)).toLocaleString(language);
+    } else {
+      value.textContent = t('暂无');
+      value.classList.add('muted');
+    }
+    line.append(name, value);
+    return line;
+  }
+
+  releaseRefreshPrices = fillReleasePrices;
+
+  /* 路由：返回键/系统返回先回到时间线 */
+  history.pushState({ screen: 'release' }, '', '#release-' + encodeURIComponent(key));
+
+
+
+}
+
+let releaseRefreshPrices = null;
+/* 地区价格优先级设置（需求 D） */
+function openRegionPriorityDialog(platformName, onSaved) {
+  const isSteamP = platformName === 'Steam';
+  const valid = isSteamP ? accountRegions : regions;
+  let list = regionPriority(platformName);
+  const dlg = document.createElement('dialog');
+  dlg.className = 'sheet region-priority-dialog';
+  dlg.innerHTML = '<div class="section"><h2>' + t('地区价格优先级') + ' · ' + platformName + '</h2><button type="button" class="icon" data-close aria-label="' + t('关闭') + '">×</button></div>' +
+    '<p class="note">' + t('最多选 3 个地区，顺序即发售详情页的价格展示顺序（至少保留 1 个）。') + '</p>' +
+    '<div class="region-pick-list"></div><p class="region-pick-error" role="alert"></p>' +
+    '<div class="actions"><button type="button" class="action-chip" data-cancel>' + t('取消') + '</button><button type="button" class="action-chip" data-save>' + t('保存') + '</button></div>';
+  document.body.append(dlg);
+  dlg.showModal();
+  const listBox = dlg.querySelector('.region-pick-list');
+  const errorBox = dlg.querySelector('.region-pick-error');
+  function draw() {
+    listBox.replaceChildren();
+    const all = Object.keys(valid);
+    for (const code of all) {
+      const row = document.createElement('div');
+      row.className = 'region-pick-row' + (list.includes(code) ? ' on' : '');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = list.includes(code);
+      cb.setAttribute('aria-label', t(valid[code]));
+      cb.onchange = () => {
+        errorBox.textContent = '';
+        if (cb.checked) {
+          if (list.length >= 3) { cb.checked = false; errorBox.textContent = t('最多选择 3 个地区'); return; }
+          list.push(code);
+        } else {
+          if (list.length <= 1) { cb.checked = true; errorBox.textContent = t('至少保留 1 个地区'); return; }
+          list = list.filter((x) => x !== code);
+        }
+        draw();
+      };
+      const label = document.createElement('span');
+      label.textContent = t(valid[code]);
+      const order = document.createElement('b');
+      order.className = 'region-order';
+      order.textContent = list.includes(code) ? String(list.indexOf(code) + 1) : '';
+      row.append(cb, label, order);
+      if (list.includes(code)) {
+        const up = document.createElement('button');
+        up.type = 'button';
+        up.className = 'region-move';
+        up.textContent = '▲';
+        up.setAttribute('aria-label', t('上移'));
+        up.onclick = () => {
+          const i = list.indexOf(code);
+          if (i > 0) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); }
+        };
+        const down = document.createElement('button');
+        down.type = 'button';
+        down.className = 'region-move';
+        down.textContent = '▼';
+        down.setAttribute('aria-label', t('下移'));
+        down.onclick = () => {
+          const i = list.indexOf(code);
+          if (i >= 0 && i < list.length - 1) { [list[i + 1], list[i]] = [list[i], list[i + 1]]; draw(); }
+        };
+        row.append(up, down);
+      }
+      /* 拖拽排序（鼠标拖拽 / 触屏按住拖动均可） */
+      row.draggable = true;
+      row.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', code); });
+      row.addEventListener('dragover', (e) => e.preventDefault());
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const from = e.dataTransfer.getData('text/plain');
+        if (!from || from === code) return;
+        list = list.filter((x) => x !== from);
+        list.splice(Math.max(0, list.indexOf(code)), 0, from);
+        draw();
+      });
+      listBox.append(row);
+    }
+  }
+  draw();
+  dlg.querySelector('[data-close]').onclick = () => dlg.close();
+  dlg.querySelector('[data-cancel]').onclick = () => dlg.close();
+  dlg.querySelector('[data-save]').onclick = () => {
+    saveRegionPriority(platformName, list);
+    dlg.close();
+    if (typeof onSaved === 'function') onSaved();
+    if (typeof releaseRefreshPrices === 'function') releaseRefreshPrices();
+  };
+  dlg.addEventListener('close', () => dlg.remove());
+}
+/* 设置页入口：地区价格优先级（NS / Steam） */
+(function bindRegionPriorityEntry() {
+  const host = el('prefsHome');
+  if (!host || el('regionPrioritySection')) return;
+  const h3 = document.createElement('h3');
+  h3.id = 'regionPrioritySection';
+  h3.textContent = t('地区价格优先级');
+  const group = document.createElement('div');
+  group.className = 'prefs-group';
+  for (const name of ['NS', 'Steam']) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'prefs-row region-priority-row';
+    const ic = document.createElement('i');
+    ic.innerHTML = icon('globe');
+    const label = document.createElement('span');
+    label.textContent = name;
+    const val = document.createElement('small');
+    const sync = () => {
+      const map = name === 'Steam' ? accountRegions : regions;
+      val.textContent = regionPriority(name).map((r) => t(map[r] || r)).join(' → ');
+    };
+    sync();
+    row.append(ic, label, val);
+    row.setAttribute('aria-label', t('地区价格优先级') + ' ' + name);
+    row.onclick = () => openRegionPriorityDialog(name, sync);
+    group.append(row);
+  }
+  host.append(h3, group);
+})();
 
 import('./update.js');
 

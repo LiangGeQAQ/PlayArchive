@@ -39,12 +39,14 @@ class HarmonyShellProxy {
   private netTextFn: (url: string, cbId: string) => void = () => {};
   private netImageFn: (url: string, cbId: string) => void = () => {};
   private serverOriginFn: () => string = () => '';
+  private openExternalFn: (url: string) => void = () => {};
   private saveFileFn: (name: string, content: string) => void = () => {};
   private stash: string = '';
 
   constructor(fn: () => void, stashPersist: (payload: string) => void, offlinePrepared: (payload: string) => void,
     netText: (url: string, cbId: string) => void, netImage: (url: string, cbId: string) => void,
-    serverOrigin: () => string = () => '', saveFile: (name: string, content: string) => void = () => {}) {
+    serverOrigin: () => string = () => '', saveFile: (name: string, content: string) => void = () => {},
+    openExternal: (url: string) => void = () => {}) {
     this.openSettingsFn = fn;
     this.stashPersistFn = stashPersist;
     this.offlinePreparedFn = offlinePrepared;
@@ -52,6 +54,7 @@ class HarmonyShellProxy {
     this.netImageFn = netImage;
     this.serverOriginFn = serverOrigin;
     this.saveFileFn = saveFile;
+    this.openExternalFn = openExternal;
   }
 
   /** 启动时从文件恢复暂存（内存镜像供 readStash 同步读） */
@@ -66,6 +69,11 @@ class HarmonyShellProxy {
   /** 导出文本到用户选择的位置（系统保存对话框；WebView 内 a[download] 无反应） */
   saveFile(name: string, content: string): void {
     this.saveFileFn(name, content);
+  }
+
+  /** 用系统浏览器打开外部链接（App 内 WebView 不跳转） */
+  openExternal(url: string): void {
+    this.openExternalFn(url);
   }
 
   /** 应用版本号（AppScope/app.json5 的 versionName，随发布版本自动更新） */
@@ -142,6 +150,8 @@ struct Index {
     this.netFetchAsync(url, cbId, true);
   }, () => this.serverUrl, (name: string, content: string) => {
     this.saveTextToUser(name, content);
+  }, (url: string) => {
+    this.openExternalUrl(url);
   });
   private stashPath: string = '';
   private prepTimer: number = -1;
@@ -249,6 +259,25 @@ struct Index {
       return '地址无效';
     }
     return '';
+  }
+
+  /** 系统浏览器打开外链（发布/调试一致；非法 URL 忽略） */
+  private openExternalUrl(url: string): void {
+    if (!/^https?:\/\//i.test(url)) {
+      return;
+    }
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      ctx.startAbility({
+        action: 'ohos.want.action.viewData',
+        uri: url,
+        entities: ['entity.system.browsable']
+      }).catch(() => {
+        promptAction.showToast({ message: '无法打开链接' });
+      });
+    } catch (err) {
+      promptAction.showToast({ message: '无法打开链接' });
+    }
   }
 
   /** 导出文本到用户选择的位置（系统保存对话框）；WebView 内 a[download] 不触发下载 */
@@ -677,7 +706,7 @@ struct Index {
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal'],
         controller: this.controller
       })
       .onPageBegin(() => {
@@ -740,7 +769,7 @@ struct Index {
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal'],
         controller: this.controller
       })
       .onInterceptRequest((event: OnInterceptRequestEvent) => {

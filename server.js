@@ -825,12 +825,57 @@ async function handleApi(req, res, url) {
     const q = String(searchParams.get('name') || '').trim().slice(0, 80);
     const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
     const wantPlatform = String(searchParams.get('platform') || '').toLowerCase();
+    const wantRegion = String(searchParams.get('region') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
     const alt = String(searchParams.get('alt') || '').trim().slice(0, 80);
     const trad = String(searchParams.get('trad') || '').trim().slice(0, 80);
     if (!q && !appid) return sendJSON(res, 200, { price: null });
     const cacheKey = q + '|' + appid + '|' + wantPlatform + '|' + alt + '|' + trad;
     const hit = priceCache.get(cacheKey);
     if (hit && Date.now() - hit.t < 6 * 3600 * 1000) return sendJSON(res, 200, hit.v);
+
+    /* 指定地区查价（发售详情页按地区优先级展示）：Steam 用 appdetails cc 映射；
+     * NS 仅有港区可靠公开价源（国区无公开接口，返回 null 由前端显示暂无，不编造）。 */
+    if (wantRegion) {
+      const cacheKeyR = cacheKey + '|' + wantRegion;
+      const hitR = priceCache.get(cacheKeyR);
+      if (hitR && Date.now() - hitR.t < 6 * 3600 * 1000) return sendJSON(res, 200, hitR.v);
+      const putR = (v) => {
+        priceCache.set(cacheKeyR, { t: Date.now(), v });
+        if (priceCache.size > 300) priceCache.delete(priceCache.keys().next().value);
+        return sendJSON(res, 200, v);
+      };
+      if (wantPlatform === 'steam') {
+        const ccMap = { CHN: 'cn', HK: 'hk', TW: 'tw', JPN: 'jp', KOR: 'kr', USA: 'us', EUR: 'de', ARG: 'ar', TR: 'tr', RUS: 'ru' };
+        const ccName = { cn: '国区', hk: '港区', tw: '台区', jp: '日区', kr: '韩区', us: '美区', de: '欧区', ar: '阿根廷区', tr: '土耳其区', ru: '俄区' };
+        const cc = ccMap[wantRegion];
+        if (!appid || !cc) return putR({ price: null });
+        try {
+          const raw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + appid + '&cc=' + cc + '&l=schinese&filters=price_overview');
+          const j = raw ? JSON.parse(raw) : null;
+          const data = j && j[appid] && j[appid].success ? j[appid].data : null;
+          const po = data && data.price_overview;
+          if (!po || !(po.final > 0)) return putR({ price: null });
+          return putR({ price: {
+            region: wantRegion, regionName: ccName[cc] || cc,
+            currency: po.currency, current: po.final / 100, initial: po.initial / 100,
+            discount: Number(po.discount_percent) || 0,
+          } });
+        } catch { return putR({ price: null }); }
+      }
+      if (wantPlatform === 'ns') {
+        if (wantRegion !== 'HK') return putR({ price: null });
+        try {
+          const hk = await nintendoHkPrice(q);
+          if (!hk) return putR({ price: null });
+          return putR({ price: {
+            region: wantRegion, regionName: hk.regionName || '港区',
+            currency: hk.currency, current: Number(hk.current) || Number(hk.initial) || 0,
+            initial: Number(hk.initial) || 0, discount: 0,
+          } });
+        } catch { return putR({ price: null }); }
+      }
+      return putR({ price: null });
+    }
     // NS：优先国区/港区官方挂牌价（不换算）；查不到再退回小黑盒日本区原币价
     if (wantPlatform === 'ns') {
       const cands = [q, alt, trad, String(q).replace(/\s+Deluxe$/i, '')]

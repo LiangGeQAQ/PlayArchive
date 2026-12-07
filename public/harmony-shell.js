@@ -35,6 +35,16 @@
       } catch (e) { /* ignore */ }
       return false;
     },
+    /** 用系统浏览器打开外链；返回 false 表示当前环境不支持（网页端自行新标签打开） */
+    openExternal: function (url) {
+      try {
+        if (native && typeof native.openExternal === 'function' && /^https?:\/\//i.test(String(url || ''))) {
+          native.openExternal(String(url));
+          return true;
+        }
+      } catch (e) { /* ignore */ }
+      return false;
+    },
     /** 应用版本号（app.json5 的 versionName）；非鸿蒙或读取失败返回空串 */
     appVersion: function () {
       try {
