@@ -1,5 +1,5 @@
 // Synced records can arrive in a different order on each device.
-export function compareCopies(a, b, field, direction, collator) {
+export function compareCopies(a, b, field, direction, collator, initialFn) {
   let order = 0;
   switch (field) {
     case 'added': {
@@ -21,9 +21,16 @@ export function compareCopies(a, b, field, direction, collator) {
       if (Boolean(a.acquired) !== Boolean(b.acquired)) return a.acquired ? -1 : 1;
       if (a.acquired !== b.acquired && a.acquired && b.acquired) order = a.acquired < b.acquired ? -1 : 1;
       break;
-    case 'name':
+    case 'name': {
+      if (initialFn) {
+        const rank = (x) => x === '#' ? 26 : Math.max(0, Math.min(25, String(x || '#').toUpperCase().charCodeAt(0) - 65));
+        const ra = rank(initialFn(a.title));
+        const rb = rank(initialFn(b.title));
+        if (ra !== rb) return direction * (ra - rb);
+      }
       order = collator.compare(a.title, b.title);
       break;
+    }
   }
   if (order) return direction * order;
   const left = a.id.toUpperCase(), right = b.id.toUpperCase();

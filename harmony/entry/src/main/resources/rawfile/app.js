@@ -167,16 +167,16 @@ function syncLibrary(){
   byGen.set(0,searchEntry(first,gameTitle(first),[...game.terms,...all]));
   personalDirectory.set(game,byGen);
  }
- owned.sort((a,b)=>compareCopies(a,b,sort,dir,collator));
+ owned.sort((a,b)=>compareCopies(a,b,sort,dir,collator,sortInitial));
 }
+const pinyinCollator=new Intl.Collator('zh-Hans-CN',{usage:'sort'});
+const PINYIN_ANCHORS=[['A','阿'],['B','八'],['C','擦'],['D','搭'],['E','蛾'],['F','发'],['G','噶'],['H','哈'],['J','击'],['K','喀'],['L','拉'],['M','妈'],['N','拿'],['O','哦'],['P','趴'],['Q','期'],['R','然'],['S','撒'],['T','塔'],['W','挖'],['X','昔'],['Y','压'],['Z','匝']];
 syncLibrary();
 loadRates();
 const names={shelf:'陈列架',wish:'心愿单',expenses:'消费记录',timeline:'发售时间线'};
 const state={tab:'shelf',gen:0,platforms:new Set(),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null,favOnly:false,recentOnly:false,wishView:'wish'};
 let favPinOn=localStorage.getItem('cv-pin-favorites')!=='false',favExpanded=false;
 let shelfItems=[],sortHintTimer=0,layoutSwap=localStorage.getItem('cv-layout-swap')==='1';
-const pinyinCollator=new Intl.Collator('zh-Hans-CN',{usage:'sort'});
-const PINYIN_ANCHORS=[['A','阿'],['B','八'],['C','擦'],['D','搭'],['E','蛾'],['F','发'],['G','噶'],['H','哈'],['J','击'],['K','喀'],['L','拉'],['M','妈'],['N','拿'],['O','哦'],['P','趴'],['Q','期'],['R','然'],['S','撒'],['T','塔'],['W','挖'],['X','昔'],['Y','压'],['Z','匝']];
 function sortInitial(text){
  const chars=[...String(text||'').normalize('NFKC')];
  for(const c of chars){
