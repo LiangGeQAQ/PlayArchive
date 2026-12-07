@@ -114,8 +114,8 @@ const msg = [
   '3. 在当前分支完成开发、自测（按 prompt.md 的验证要求），并 git add -A && git commit（提交信息中文简短）。不要 push，不要合并，不要动 master。',
   '4. 完成后输出一段简洁总结：做了什么、测试结果、有无阻塞。',
 ].join('\n');
-const devArgs = [DEVECO_JS, 'run', '--auto', '--dir', ROOT, '--title', `agent: ${taskTitle}`,
-  '-f', path.join(DIR, 'prompt.md'), '-f', taskSnap, msg];
+const devArgs = [DEVECO_JS, 'run', '--auto', '--dir', ROOT, msg, '--title', `agent: ${taskTitle}`,
+  '-f', path.join(DIR, 'prompt.md'), '-f', taskSnap];
 log(`spawning deveco: node "${DEVECO_JS}" run --auto --dir <repo> ...`);
 const dev = spawnSync(NODE_EXE, devArgs, { cwd: ROOT, encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024, timeout: 90 * 60 * 1000 });
 const devCode = dev.status;
