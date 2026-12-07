@@ -113,7 +113,10 @@ function makeCard(release,region=''){
   aliases:r.terms,generation:r.gen,platform:r.platform||undefined,date:r.dates[dataMarket(region)]||'—'};
 }
 const sortKeys={added:'添加时间',price:'价格（按币种）',purchased:'购买时间',name:'名称'};
-let sort=localStorage.getItem('sort-key')||'added',dir=Number(localStorage.getItem('sort-dir'))||1;
+let sort=localStorage.getItem('sort-key')||'added';
+const _dirSaved=Number(localStorage.getItem('sort-dir'));
+const _dirExplicit=localStorage.getItem('sort-dir-explicit')==='1';
+let dir=_dirExplicit&&Number.isFinite(_dirSaved)&&_dirSaved!==0?_dirSaved:((sort==='added'||sort==='purchased')?-1:1);
 const viewSizes=['large','medium','small'];
 let viewSize=viewSizes.includes(localStorage.getItem('vault-view-size'))?localStorage.getItem('vault-view-size'):'medium';
 const viewLabels={large:'大图',medium:'适中',small:'紧凑'};
@@ -703,7 +706,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=295';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=296';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -1205,7 +1208,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=295';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=296';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1711,9 +1714,10 @@ el('saveForm').addEventListener('close',()=>{
 function showSort(){
  const rows=Object.entries(sortKeys).map(([key,label])=>{
   const row=document.createElement('div');
-  for(const [text,sign] of [[t(label),1],['↑',1],['↓',-1]]){
+  const defSign=(key==='added'||key==='purchased')?-1:1;
+  for(const [text,sign] of [[t(label),defSign],['↑',1],['↓',-1]]){
    const b=textButton(text,()=>{
-    sort=key;dir=sign;localStorage.setItem('sort-key',key);localStorage.setItem('sort-dir',String(sign));
+    sort=key;dir=sign;localStorage.setItem('sort-key',key);localStorage.setItem('sort-dir',String(sign));localStorage.setItem('sort-dir-explicit','1');
     syncLibrary();el('ordering').close();render();
    });
    b.classList.toggle('on',key===sort&&(text===t(label)||dir===sign));
