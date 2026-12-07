@@ -473,6 +473,7 @@ function noWebGL(){
 // WebGL 不可用（如部分模拟器禁 GPU）或 viewer 初始化失败时，降级为 2D 卡面 + 倒影
 async function face2dFallback(face,card){
  try{
+  if(platformOf(card)==='Steam'){face.__holder.replaceChildren(steamThumb(card,localStorage.getItem('vault-banner')!=='false',true));face.__ready=true;return}
   const c=await paintFace(faceSpec(card),false,720);
   if(face.__card!==card)return;
   face.__holder.replaceChildren(c);
@@ -490,7 +491,6 @@ function ensureFaceViewer(face,card,angle){
  face.__card=card;face.__ready=false;face.__angle=angle;
  const holder=face.__holder;
  face.classList.toggle('steam-shelf',platformOf(card)==='Steam');
- if(platformOf(card)==='Steam'){try{holder.replaceChildren(steamThumb(card,localStorage.getItem('vault-banner')!=='false',true))}catch{}face.__ready=true;return}
  if(noWebGL()){face2dFallback(face,card);return}
  loadViewer().then(async()=>{
   if(face.__card!==card)return;
@@ -1176,8 +1176,7 @@ async function openDetail(c,push=true,keepView=false){
  }
  el('steamPack').hidden=true;el('flat').hidden=false;
  const stage=el('model'), poster=el('flat'), spec=faceSpec(c);
- if(platformOf(c)==='Steam'){viewer?.close();stage.classList.remove('model-ready');poster.replaceChildren(steamThumb(c,localStorage.getItem('vault-banner')!=='false',true));el('hint').textContent=t('Steam 游戏');return}
- viewer?.close();
+  viewer?.close();
  stage.classList.remove('model-ready');
  poster.replaceChildren();
  const selectedFace=shelfCards[shown]?.id===c.id ? faces.get(shown)?.querySelector('vault-face') : null;
