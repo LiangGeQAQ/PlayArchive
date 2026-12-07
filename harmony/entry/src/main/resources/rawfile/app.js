@@ -749,7 +749,12 @@ async function openDetail(c,push=true,keepView=false){
   if(c.physicalEdition)rows.push(['实体版本',c.physicalEdition]);
    if(!c.wish)rows.push(['入手价',c.paid],['购买日期',c.acquired],['购买渠道',c.source],['备注',c.note]);
    rows.push(['目标价',c.target]);
-   if(c.msrp)rows.push(['官方价',c.msrp]);
+   if(c.msrp){
+    const unit=String(c.msrp).split(' ')[0];
+    const cny=convertCNY(c.msrp);
+    const approx=ratesCache?.source==='fallback'?'约 ':'';
+    rows.push(['官方价',unit==='CNY'||cny==null?c.msrp:approx+'CNY '+Math.round(cny)+'（'+c.msrp+'）']);
+   }
  }
  if(!record || c.wish){const ov=cardBy(c.id)?.releaseDate;if(ov)rows.push(['发售日期',ov]);for(const [region,date] of Object.entries(catalog.get(c.release).dates))if(date!==ov)rows.push([regions[region]||region,date]);}
  el('fields').replaceChildren(...rows.map(([key,value])=>{
@@ -1064,9 +1069,13 @@ function autoFetchMsrp(){
    msrpAutoValue=el('msrp').value;
   }
   if(hint){
-   const region=price.regionName?price.regionName+' eShop ':'';
+   const region=price.regionName||'';
    const sale=price.sale&&Number(price.sale.amount)>0&&Number(price.sale.amount)<value?('，现售 '+price.sale.currency+' '+price.sale.amount):'';
-   hint.textContent='官方价 '+region+currency+' '+value+sale+'，可手动修改';
+   const cny=convertCNY(currency+' '+value);
+   const approx=ratesCache?.source==='fallback'?'约 ':'';
+   hint.textContent=(currency!=='CNY'&&cny!=null)
+    ? '官方价 ≈ '+approx+'CNY '+Math.round(cny)+'（'+currency+' '+value+' 原价'+(region?' · '+region:'')+'）'+sale+'，可手动修改'
+    : '官方价 '+currency+' '+value+(region?'（'+region+'）':'')+sale+'，可手动修改';
   }
  }).catch(()=>{if(hint){hint.hidden=false;hint.textContent='官方价获取失败，可以手动填写。'}});
 }
