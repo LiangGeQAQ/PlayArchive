@@ -107,6 +107,7 @@ function nintendoEuropeEvents() {
       const date = dates.find((x) => x >= from.slice(0, 10)) || dates[0];
       if (!title || !date) continue;
       const sys = (Array.isArray(d.system_type) ? d.system_type : []).join(' ');
+      const langs = (Array.isArray(d.language_availability) ? d.language_availability : []).join(' ').toLowerCase();
       out.push({
         platform: 'ns',
         id: 'ns-eu-' + (d.fs_id || title) + '-' + date,
@@ -116,6 +117,7 @@ function nintendoEuropeEvents() {
         cover: String(d.image_url || ''),
         url: /^https?:/i.test(d.url || '') ? d.url : 'https://www.nintendo.co.uk' + (d.url || '/'),
         source: 'nintendo-europe',
+        supportsZh: /chinese|中文|zh/i.test(langs),
       });
     }
     return out;
