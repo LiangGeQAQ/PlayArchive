@@ -368,16 +368,18 @@ function shelfOrder(list){
 }
 function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
  function steamCoverOf(c){return offlineCover(c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:''))}
+function coverWithProxy(img,url){try{if(url&&/^https?:/i.test(url)){img.addEventListener('error',()=>{if(img.dataset.proxy)return;img.dataset.proxy='1';img.src='/api/image-proxy?url='+encodeURIComponent(url);},{once:true})}}catch{}}
 function makeSteamCard(c,depth=24,banner=localStorage.getItem('vault-banner')!=='false'){
  const cover=steamCoverOf(c),half=depth/2;let layers='';
  for(let i=0;i<9;i++){const z=half-(depth*i/8);layers+='<div class="steam-layer" style="transform:translateZ('+z.toFixed(2)+'px)"></div>'}
  const node=document.createElement('div');node.className='steam-card';node.style.setProperty('--half',half+'px');
  node.innerHTML=layers+'<div class="steam-face steam-front"><img class="steam-cover" alt=""'+(cover?' src="'+cover+'"':' hidden')+'><div class="steam-shine"></div>'+(banner?'<div class="steam-banner"><span class="steam-banner-mark"></span><span>STEAM</span></div>':'')+'<div class="steam-rim"></div></div><div class="steam-face steam-back"><div class="steam-shine"></div><div class="steam-rim"></div><span class="steam-bigmark"></span><b>STEAM</b></div>';
+ const ci=node.querySelector('.steam-cover');if(ci)coverWithProxy(ci,cover);
  return node;
 }
 function steamThumb(c,banner=false,threeD=false){const s=document.createElement('span');s.className='steam-thumb';const src=steamCoverOf(c);if(src)s.style.setProperty('--cover','url("'+src.replace(/"/g,'%22')+'")');
  if(threeD){s.classList.add('steam-3d');const card=makeSteamCard(c,24,banner);s.append(card);if(src){const probe=new Image();probe.onload=()=>{try{const wide=probe.naturalWidth>0&&probe.naturalWidth/probe.naturalHeight>1.05;if(wide){s.classList.add('wide-cover');card.classList.add(crop?'cover-tile':'cover-mask')}}catch{}};probe.src=src;const r=document.createElement('img');r.className='steam-reflection';r.src=src;r.alt='';s.append(r)}return s}
- if(src){const im=document.createElement('img');im.src=src;im.alt='';const mark=()=>{try{const wide=im.naturalWidth>0&&im.naturalWidth/im.naturalHeight>1.05;s.classList.toggle('wide-cover',wide);s.classList.toggle('cover-tile',wide&&crop);s.classList.toggle('cover-mask',wide&&!crop)}catch{}};im.onload=mark;if(im.complete)mark();s.append(im);const gl=document.createElement('span');gl.className='steam-gloss';s.append(gl)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
+ if(src){const im=document.createElement('img');im.src=src;im.alt='';coverWithProxy(im,src);const mark=()=>{try{const wide=im.naturalWidth>0&&im.naturalWidth/im.naturalHeight>1.05;s.classList.toggle('wide-cover',wide);s.classList.toggle('cover-tile',wide&&crop);s.classList.toggle('cover-mask',wide&&!crop)}catch{}};im.onload=mark;if(im.complete)mark();s.append(im);const gl=document.createElement('span');gl.className='steam-gloss';s.append(gl)}if(banner&&localStorage.getItem('vault-banner')!=='false'){const b=document.createElement('span');b.className='steam-banner';b.innerHTML='<span class="steam-banner-mark"></span><span>STEAM</span>';s.append(b)}return s}
 function cardFace(c,small){return platformOf(c)==='Steam'?steamThumb(c,false):faceElement({...faceSpec(c),banner:false},small)}
 function isReleased(c){
  const n=new Date(),today=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
@@ -726,7 +728,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=306';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=307';
  const pageList=!cal&&(state.tab==='wish'||state.tab==='expenses');
  const pgMain=document.querySelector('#pages main');
  if(pgMain)pgMain.classList.toggle('page-list',pageList);
@@ -1280,7 +1282,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=306';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=307';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
