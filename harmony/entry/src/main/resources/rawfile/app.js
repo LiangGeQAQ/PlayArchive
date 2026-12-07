@@ -761,6 +761,25 @@ async function openDetail(c,push=true,keepView=false){
   const pair=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
   dt.textContent=t(key);dd.textContent=value||'—';pair.append(dt,dd);return pair;
  }));
+ const dlcs=Array.isArray(c.dlc)?c.dlc:[];
+ const oldDlc=document.getElementById('dlcSection');if(oldDlc)oldDlc.remove();
+ if(dlcs.length){
+  const sec=document.createElement('section');sec.id='dlcSection';sec.className='detail-dlcs';
+  const h=document.createElement('h3');h.textContent='附加内容 · '+dlcs.length;sec.append(h);
+  const kindLabel={dlc:'DLC',pass:'通行证',ost:'原声',upgrade:'升级'};
+  for(const d of dlcs){
+   const row=document.createElement('div');row.className='dlc-row';
+   const name=document.createElement('span');name.className='dlc-name';name.textContent=d.name||'';
+   const meta=document.createElement('span');meta.className='dlc-meta';
+   const bits=[];if(d.kind)bits.push(kindLabel[d.kind]||d.kind);
+   if(d.date)bits.push(d.date);
+   if(d.bundled)bits.push('随本体购买');else if(d.amount)bits.push((d.currency||'CNY')+' '+d.amount);
+   meta.textContent=bits.join(' · ');
+   row.append(name,meta);sec.append(row);
+  }
+  el('fields').after(sec);
+ }
+
  const tags=[...new Set((c.tags||[]).filter(Boolean))];
  el('detailTags').hidden=!tags.length;
  el('detailTags').replaceChildren(...tags.map(tag=>{const s=document.createElement('span');s.textContent=tag;return s}));
