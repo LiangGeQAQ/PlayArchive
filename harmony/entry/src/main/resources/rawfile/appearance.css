@@ -446,7 +446,7 @@ html.dark .exp-bar[data-l="3"]{background:#6da37e}html.dark .exp-bar[data-l="4"]
 .art-group.fan-group{margin-top:10px}
 
 /* 头部/详情图标统一居中与高亮与封面模式一致 */
-#hdrBanner,#hdrFan,#hdrCoverMode,#hdrRefresh,#detailBanner,#detailCoverMode,#detailRefresh{display:inline-flex!important;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:14px}
+#hdrBanner,#hdrFan,#hdrCoverMode,#hdrRefresh,#detailBanner,#detailCoverMode,#detailRefresh{width:44px;height:44px;padding:0;border-radius:14px}
 #hdrBanner svg,#hdrFan svg,#hdrRefresh svg,#detailBanner svg,#detailRefresh svg{display:block;margin:0 auto}
 /* 藏室筛选图标统一 44×44 居中 */
 .chips .fav-filter,.chips .pin-toggle,.chips #viewBtn,.chips .more-favs{display:inline-flex!important;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;padding:0}
