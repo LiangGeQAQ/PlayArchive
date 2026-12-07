@@ -1,4 +1,5 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="icon" href="favicon-192.png" sizes="192x192" type="image/png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#1f4d3d"><meta name="viewport" content="width=device-width,initial-scale=1"><title>游藏 · 发售时间线</title>
+<link rel="stylesheet" href="appearance.css?v=299">
 <style>
 *{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:#213b32;background:#ebf0eb}main{max-width:1120px;margin:auto;min-height:100dvh;background:#fafbf7;padding:clamp(14px,2.4vw,26px)}button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:transparent}button:focus-visible,input:focus-visible{outline:2px solid #26704f;outline-offset:1px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.page-title{font-size:20px;line-height:1.2;margin:0;font-weight:750;letter-spacing:-.5px}.brand{display:flex;align-items:center;gap:8px;font-weight:750;letter-spacing:-.5px}.brand img{width:28px;height:28px;border-radius:8px}.brand small{font-weight:400;color:#72847a;font-size:12px}.today{background:#e7eee6;border-radius:12px;padding:0 14px;min-height:42px;font-weight:620;color:#205c43;white-space:nowrap}
@@ -26,6 +27,42 @@ html.dark{color-scheme:dark}.dark :is(body,main,.panel){background:#202b25;color
 @keyframes skPulse{0%,100%{opacity:.55}50%{opacity:1}}
 html.dark #layout.skeleton #monthTitle,html.dark #layout.skeleton #dayTitle{background:linear-gradient(90deg,rgba(220,255,235,.05),rgba(220,255,235,.11),rgba(220,255,235,.05))}
 html.dark .sk-cover,html.dark .sk-lines i,html.dark #layout.skeleton .days .sk-cell{background:rgba(220,255,235,.06)}
+/* 与游藏主界面共用一套间距、字号和卡片语言 */
+html:root,body{background:var(--page,#fafaf9)!important;color:var(--text,#202423)}
+main{max-width:1120px;padding:17px 16px 14px;background:var(--page,#fafaf9)}
+header{margin-bottom:6px}
+.page-title{font-size:27px;line-height:1.2;font-weight:700;letter-spacing:-1px}
+html:root .today,#todayBtn{min-height:44px;border:1px solid var(--line,#d5dad7);border-radius:10px;background:var(--selected,#e1efe7)!important;color:var(--active,#185940)!important;font-size:13px;font-weight:650;padding:0 14px}
+.bar{margin:8px 0 14px;gap:8px}
+.search{border:1px solid var(--line,#d5dad7);border-radius:12px;background:var(--field,#fff);min-height:46px}
+.search input{height:44px}
+.toggle{min-height:44px;border-radius:12px;border-color:var(--line,#d5dad7);background:var(--field,#fff);font-size:13px}
+#layout{gap:16px}
+.panel{border:1px solid var(--line,#d5dad7);border-radius:12px;padding:14px;background:var(--surface,#fff)}
+.mhead h2{font-size:17px;font-weight:700}
+.mhead button{width:44px;height:44px;border-radius:12px;background:var(--raised,#f1f2f1);color:var(--text,#202423)}
+.week{color:var(--muted,#535e59)}
+.days button{border-radius:10px;background:var(--raised,#f1f2f1);color:var(--text,#202423);border:1px solid transparent}
+.days button.today{box-shadow:inset 0 0 0 2px var(--active,#185940)}
+.days button.on{box-shadow:inset 0 0 0 2px var(--active,#185940);background:var(--selected,#e1efe7)}
+.days button.sel{outline:2px solid var(--active,#185940);outline-offset:-2px}
+.legend{color:var(--muted,#535e59)}
+.src{font-size:12px;color:var(--muted,#535e59);line-height:1.5}
+.items{gap:8px}
+.item{padding:10px 12px;border:1px solid var(--line,#d5dad7);border-radius:12px;background:var(--surface,#fff);margin:0}
+.item:last-child{border-bottom:1px solid var(--line,#d5dad7)}
+.item img{border-radius:8px;background:var(--raised,#f1f2f1)}
+.item small{font-size:12px;color:var(--muted,#535e59)}
+.tag{border-radius:6px}
+.wish-add{min-height:36px;border-color:var(--line,#d5dad7);background:var(--field,#fff);color:var(--active,#185940);border-radius:9px;font-size:12px}
+#msg{font-size:13px;color:var(--muted,#535e59)}
+.empty-day{color:var(--muted,#535e59)}
+html.dark :is(body,main,.panel){background:var(--page,#222423)!important;color:var(--text,#f0f1ef)!important}
+html.dark .days button{background:var(--raised,#373a38);color:var(--text,#f0f1ef);border-color:var(--line,#4c514e)}
+html.dark .days button.on{background:var(--selected,#344b3d)}
+html.dark .item{background:var(--surface,#2a2c2b);border-color:var(--line,#4c514e)}
+html.dark .mhead button,html.dark .today,html.dark .search,html.dark .toggle{background:var(--field,#202321);color:var(--text,#f0f1ef);border-color:var(--line,#4c514e)}
+
 </style></head>
 <body><main>
 <header><h1 class="page-title">发售时间线</h1><button class="today" id="todayBtn">回到今天</button></header>
