@@ -129,6 +129,19 @@ if (gitOk('status', '--porcelain')) {
   catch (e) { log(`commit leftover failed: ${e.message}`); }
 }
 
+// ---- rebase onto latest master（入主干前必须先 rebase；冲突则失败上报） ----
+try {
+  git('fetch', 'gitea');
+  const rb = spawnSync('git', ['rebase', 'gitea/master'], { cwd: ROOT, encoding: 'utf8', shell: false });
+  if (rb.status !== 0) {
+    gitOk('rebase', '--abort');
+    throw new Error(`rebase onto gitea/master failed: ${(rb.stderr || rb.stdout || '').trim().slice(-500)}`);
+  }
+  log('rebased onto gitea/master');
+} catch (e) {
+  throw new Error('入主干前 rebase 失败：' + (e && e.message ? e.message : e));
+}
+
 // ---- push + MR ----
 let mrUrl = '';
 const pushOut = gitOk('push', PUSH_URL, `HEAD:refs/heads/${branch}`);
