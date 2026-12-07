@@ -742,8 +742,14 @@ async function handleApi(req, res, url) {
         const officialUrl = '/library/' + String(officialArt).replace(/^\/+/, '');
         results = [{ url: officialUrl, thumb: officialUrl, title: '官方封面', pageUrl: '', official: true }, ...results.filter((r) => r.url !== officialUrl)];
       } else if (appidParam) {
-        const officialUrl = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' + appidParam + '/library_600x900.jpg';
-        results = [{ url: officialUrl, thumb: officialUrl, title: '官方封面', pageUrl: 'https://store.steampowered.com/app/' + appidParam + '/', official: true }, ...results.filter((r) => r.url !== officialUrl)];
+        const assetBase = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' + appidParam + '/';
+        const pageUrl = 'https://store.steampowered.com/app/' + appidParam + '/';
+        const official = [
+          { url: assetBase + 'library_600x900_2x.jpg', thumb: assetBase + 'library_600x900_2x.jpg', title: '官方库封面 2x', pageUrl, official: true },
+          { url: assetBase + 'library_600x900.jpg', thumb: assetBase + 'library_600x900.jpg', title: '官方库封面', pageUrl, official: true },
+        ];
+        const urls = new Set(official.map((x) => x.url));
+        results = [...official, ...results.filter((r) => !urls.has(r.url))];
       }
       return sendJSON(res, 200, { results });
     } catch (err) {

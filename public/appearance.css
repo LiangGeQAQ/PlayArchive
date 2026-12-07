@@ -331,3 +331,7 @@ main.page-list .expense-toolbar #addExpense{background:#205c43;border-color:#205
 main.page-list .expense-total{color:#4d6b58}
 main.page-list .expense-row:hover{background:#f4f9f4}
 main.page-list #other{max-width:none;width:100%;margin-inline:0}
+#pages.page-list{background:#ebf0eb}
+main.page-list{background:#fafbf7;min-height:100%}
+#pages main.page-list{background:#fafbf7}
+@media(max-width:700px){#pages.page-list{background:#fafbf7}}
