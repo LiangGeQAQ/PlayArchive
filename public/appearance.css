@@ -216,3 +216,11 @@ html.dark .platform-filter.on{background:#304a3b;border-color:#415248}
 .auto-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 6px}
 .field-hint{display:inline-block;margin:4px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}
 .field-hint[hidden]{display:none!important}
+
+/* 主游戏详情页的附加内容（DLC） */
+.detail-dlcs{margin:14px 0 4px;border-top:1px solid var(--line);padding-top:12px}
+.detail-dlcs h3{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--text)}
+.dlc-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.dlc-row:last-child{border-bottom:0}
+.dlc-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlc-meta{color:var(--muted);font-size:12px;white-space:nowrap}
