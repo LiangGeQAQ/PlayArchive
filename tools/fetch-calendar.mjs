@@ -85,6 +85,43 @@ function nintendoEvents() {
   return [...unique.values()];
 }
 
+function nintendoEuropeEvents() {
+  const now = new Date();
+  const from = new Date(now.getTime() - 60 * 864e5).toISOString().slice(0, 10) + 'T00:00:00Z';
+  const to = new Date(now.getFullYear() + 3, 11, 31).toISOString().slice(0, 10) + 'T23:59:59Z';
+  const p = new URLSearchParams();
+  p.append('q', '*');
+  p.append('rows', '1000');
+  p.append('wt', 'json');
+  p.append('fq', 'type:GAME');
+  p.append('fq', 'system_type:nintendoswitch');
+  p.append('fq', `dates_released_dts:[${from} TO ${to}]`);
+  p.append('sort', 'dates_released_dts asc');
+  const raw = curl('https://search.nintendo-europe.com/en/select?' + p.toString());
+  try {
+    const docs = JSON.parse(raw)?.response?.docs || [];
+    const out = [];
+    for (const d of docs) {
+      const title = String(d.title || '').trim();
+      const dates = (Array.isArray(d.dates_released_dts) ? d.dates_released_dts : []).map((x) => String(x || '').slice(0, 10)).filter(Boolean).sort();
+      const date = dates.find((x) => x >= from.slice(0, 10)) || dates[0];
+      if (!title || !date) continue;
+      const sys = (Array.isArray(d.system_type) ? d.system_type : []).join(' ');
+      out.push({
+        platform: 'ns',
+        id: 'ns-eu-' + (d.fs_id || title) + '-' + date,
+        gen: /nintendoswitch2/i.test(sys) ? 2 : 1,
+        title: title.replace(/™|®/g, '').trim(),
+        date,
+        cover: String(d.image_url || ''),
+        url: /^https?:/i.test(d.url || '') ? d.url : 'https://www.nintendo.co.uk' + (d.url || '/'),
+        source: 'nintendo-europe',
+      });
+    }
+    return out;
+  } catch { return []; }
+}
+
 function steamSearch(start, filter, sort = 'Released_DESC') {
   const url = `https://store.steampowered.com/search/results/?query&start=${start}&count=100&dynamic_data=&sort_by=${sort}&snr=1_7_7_230_7&filter=${filter}&infinite=1&cc=us&l=english`;
   const raw = curl(url);
@@ -133,15 +170,15 @@ function steamEvents() {
   return out;
 }
 
-const nintendo = nintendoEvents();
+const nintendo = [...nintendoEvents(), ...nintendoEuropeEvents()];
 const steam = steamEvents();
 // 网络抖动时 comingsoon 可能整批为空；不要用不完整的新数据覆盖已有的近期/未来条目。
 let previous = null;
 try { previous = JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch {}
 const mergeEvents = (fresh, old, keyOf) => {
-  const out = [...fresh];
-  const seen = new Set(fresh.map(keyOf));
-  for (const e of old || []) {
+  const out = [];
+  const seen = new Set();
+  for (const e of [...fresh, ...(old || [])]) {
     const key = keyOf(e);
     if (!key || seen.has(key)) continue;
     seen.add(key);
