@@ -1516,7 +1516,8 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
   box.hidden=false;if(reset)box.textContent='正在搜索…';
   try{
    const filter=el('coverFilter').value||'loose';
-   const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind+'&page='+page+'&filter='+filter+'&release='+encodeURIComponent(el('edition').value||'')+'&platform='+(editingPlatform==='Steam'?'steam':editingPlatform==='Epic'?'epic':'ns'),{credentials:'same-origin'});
+   const relSel=catalog.get(el('edition').value);const appid=(relSel&&relSel.custom&&relSel.custom.appid)||'';
+   const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind+'&page='+page+'&filter='+filter+'&release='+encodeURIComponent(el('edition').value||'')+'&appid='+encodeURIComponent(appid)+'&platform='+(editingPlatform==='Steam'?'steam':editingPlatform==='Epic'?'epic':'ns'),{credentials:'same-origin'});
    const d=await r.json();if(!r.ok)throw Error(d.error||'搜索失败');
    if(reset)box.replaceChildren();
    more.hidden=!d.results.length;
