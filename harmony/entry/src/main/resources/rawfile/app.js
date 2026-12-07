@@ -1769,6 +1769,29 @@ async function offlineCoverSearch(query,kind,page,filter,platform){
  if(!results.length&&filter==='strict')results=clean;
  return results.slice(0,12).map(r=>({url:r.url,thumb:r.thumb,title:r.title}));
 }
+/* 离线找封面：与在线版一致，优先官方封面（NS 随包目录图 / Steam 官方库 2x、横幅、胶囊图） */
+async function offlineOfficialCovers(rel,platform,appid){
+ const out=[];
+ try{
+  if(platform==='steam'&&appid){
+   const base='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/'+appid+'/';
+   out.push({url:base+'library_600x900_2x.jpg',thumb:base+'library_600x900_2x.jpg',title:'官方库封面 2x'});
+   out.push({url:base+'library_600x900.jpg',thumb:base+'library_600x900.jpg',title:'官方库封面'});
+   try{
+    const raw=await shellFetchText('https://store.steampowered.com/api/appdetails?appids='+encodeURIComponent(appid)+'&l=english&cc=us');
+    const j=JSON.parse(raw);const dd=j&&j[appid]&&j[appid].data;
+    if(dd&&dd.header_image)out.push({url:dd.header_image,thumb:dd.header_image,title:'官方横幅'});
+    if(dd&&dd.capsule_image)out.push({url:dd.capsule_image,thumb:dd.capsule_image,title:'官方胶囊图'});
+   }catch{}
+  }else if(rel){
+   const region=el('market')?el('market').value:'';
+   const art=faceArt(rel,region);
+   const path=art&&(art.original||art.fan);
+   if(path){const url='library/'+path;out.push({url,thumb:url,title:'官方封面'})}
+  }
+ }catch{}
+ return out;
+}
 window.__cvOfflineCoverSearch=offlineCoverSearch;
 function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
  let page=0;
@@ -1784,13 +1807,16 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
   try{
    const filter='strict';
    const platform=editingPlatform==='Steam'?'steam':editingPlatform==='Epic'?'epic':'ns';
+   const relSel=catalog.get(el('edition').value);const appid=(relSel&&relSel.custom&&relSel.custom.appid)||'';
    let d;
    if(online){
-    const relSel=catalog.get(el('edition').value);const appid=(relSel&&relSel.custom&&relSel.custom.appid)||'';
     const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind+'&page='+page+'&filter='+filter+'&release='+encodeURIComponent(el('edition').value||'')+'&appid='+encodeURIComponent(appid)+'&platform='+platform,{credentials:'same-origin'});
     d=await r.json();if(!r.ok)throw Error(d.error||'搜索失败');
    }else{
-    d={results:await offlineCoverSearch(q,kind,page,filter,platform)};
+    const official=await offlineOfficialCovers(relSel,platform,appid);
+    const found=await offlineCoverSearch(q,kind,page,filter,platform);
+    const seen=new Set(official.map(x=>x.url));
+    d={results:[...official,...found.filter(x=>!seen.has(x.url))]};
    }
    if(reset)box.replaceChildren();
    more.hidden=!d.results.length;
