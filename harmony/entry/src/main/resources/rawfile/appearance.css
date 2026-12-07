@@ -480,3 +480,10 @@ html.dark .menu-brand span{color:#9fb3a6}
 /* 页面标题颜色与其他页面一致 */
 #heading{color:#213B32}
 html.dark #heading{color:#e1ece4}
+
+/* 折叠兜底：确保收起态只保留常驻项（优先于任何 display 覆盖） */
+header.tools-collapsed .hdr-extra{display:none!important}
+/* 更多菜单：图标与文字垂直居中、字号一致 */
+#appMenu button{display:flex!important;align-items:center;gap:10px;line-height:1}
+#appMenu button svg{display:block;width:18px;height:18px;flex:none}
+#appMenu .menu-brand+button{margin-top:2px}
