@@ -469,3 +469,14 @@ main.page-list{background:#fafbf7;min-height:100%}
 #app{grid-template-columns:minmax(0,1fr)}
 #pages,header,nav{min-width:0}
 nav button{min-width:0;flex:1 1 0;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 更多菜单顶部品牌（收起后点更多可见 logo + 全称） */
+.menu-brand{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);color:#213B32;font-size:15px;font-weight:730;letter-spacing:-.3px}
+.menu-brand img{width:22px;height:22px;border-radius:6px;flex:none}
+.menu-brand b{font-weight:730}
+.menu-brand span{font-weight:400;color:#72847a}
+html.dark .menu-brand{color:#e1ece4;border-color:#35443a}
+html.dark .menu-brand span{color:#9fb3a6}
+/* 页面标题颜色与其他页面一致 */
+#heading{color:#213B32}
+html.dark #heading{color:#e1ece4}

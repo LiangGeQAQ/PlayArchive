@@ -1266,6 +1266,8 @@ setTimeout(layoutHeaderTools,0);
 window.addEventListener('load',layoutHeaderTools);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layoutHeaderTools).catch(()=>{});
 setTimeout(layoutHeaderTools,400);setTimeout(layoutHeaderTools,1500);
+window.addEventListener('orientationchange',()=>setTimeout(layoutHeaderTools,200));
+setTimeout(layoutHeaderTools,3000);
 
 function closeAppMenu(restoreFocus=false){
   if(el('appMenu').hidden)return false;

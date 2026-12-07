@@ -736,7 +736,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=319';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=320';
  const pageList=!cal&&(state.tab==='wish'||state.tab==='expenses');
  const pgMain=document.querySelector('#pages main');
  if(pgMain)pgMain.classList.toggle('page-list',pageList);
@@ -1266,6 +1266,8 @@ setTimeout(layoutHeaderTools,0);
 window.addEventListener('load',layoutHeaderTools);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layoutHeaderTools).catch(()=>{});
 setTimeout(layoutHeaderTools,400);setTimeout(layoutHeaderTools,1500);
+window.addEventListener('orientationchange',()=>setTimeout(layoutHeaderTools,200));
+setTimeout(layoutHeaderTools,3000);
 
 function closeAppMenu(restoreFocus=false){
   if(el('appMenu').hidden)return false;
@@ -1295,7 +1297,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=319';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=320';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
