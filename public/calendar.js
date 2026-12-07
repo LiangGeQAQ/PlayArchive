@@ -224,7 +224,7 @@ async function loadLocalEvents() {
   const seen = new Set();
   for (const rel of releases) {
     const date = rel.first;
-    const title = rel.english || rel.name;
+    const title = rel.name || rel.english;
     if (!date || !title) continue;
     const key = 'ns|' + title + '|' + date;
     if (seen.has(key)) continue;

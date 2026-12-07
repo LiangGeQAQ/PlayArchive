@@ -487,6 +487,8 @@ function ensureFaceViewer(face,card,angle){
  if(face.__card===card)return;
  face.__card=card;face.__ready=false;face.__angle=angle;
  const holder=face.__holder;
+ face.classList.toggle('steam-shelf',platformOf(card)==='Steam');
+ if(platformOf(card)==='Steam'){try{holder.replaceChildren(steamThumb(card,false,true))}catch{}face.__ready=true;return}
  if(noWebGL()){face2dFallback(face,card);return}
  loadViewer().then(async()=>{
   if(face.__card!==card)return;
@@ -852,8 +854,8 @@ async function renderExpenses(){
   const monthOpts='<option value="">全部月份</option>'+Array.from({length:12},(_,i)=>{const v=String(i+1).padStart(2,'0');return '<option value="'+v+'"'+(expenseFilter.month===v?' selected':'')+'>'+(i+1)+' 月</option>'}).join('');
   const dayOpts='<option value="">全部日期</option>'+Array.from({length:31},(_,i)=>{const v=String(i+1).padStart(2,'0');return '<option value="'+v+'"'+(expenseFilter.day===v?' selected':'')+'>'+(i+1)+' 日</option>'}).join('');
   const sortOpts=[['date-desc','时间：新→旧'],['date-asc','时间：旧→新'],['amount-desc','价格：高→低'],['amount-asc','价格：低→高']].map(([v,l])=>'<option value="'+v+'"'+(expenseSort===v?' selected':'')+'>'+l+'</option>').join('');
-  /* 年视图/月视图使用 CNY 折算金额（与合计口径一致） */
-  const cnyOf=x=>{const v=convertCNY((x.currency||'CNY')+' '+Number(x.amount||0));return v==null?0:v};
+  /* 年视图/月视图使用 CNY 折算金额（与合计口径一致）；CNY 记录不依赖汇率缓存 */
+  const cnyOf=x=>{const unit=String(x.currency||'CNY').toUpperCase();const num=Number(x.amount||0);if(!Number.isFinite(num))return 0;if(unit==='CNY')return num;const v=convertCNY(unit+' '+num);return v==null?0:v};
   const lvOf=(v,max)=>v<=0?0:v>=max*.75?4:v>=max*.5?3:v>=max*.25?2:1;
   let heat='';
   if(heatView==='year'){
@@ -899,7 +901,7 @@ async function renderExpenses(){
   const viewTabs='<div class="exp-heat-views" role="group" aria-label="热力图视图"><button type="button" data-hv="day"'+(heatView==='day'?' class="on"':'')+' aria-pressed="'+(heatView==='day')+'">日</button><button type="button" data-hv="month"'+(heatView==='month'?' class="on"':'')+' aria-pressed="'+(heatView==='month')+'">月</button><button type="button" data-hv="year"'+(heatView==='year'?' class="on"':'')+' aria-pressed="'+(heatView==='year')+'">年</button></div>';
 
   heat=viewTabs+heat;
-  root.innerHTML='<div class="expense-toolbar"><label class="exp-filter">年<select id="expYear">'+yearOpts+'</select></label><label class="exp-filter">月<select id="expMonth">'+monthOpts+'</select></label><label class="exp-filter">日<select id="expDay">'+dayOpts+'</select></label><button type="button" class="action-chip" id="expAll">全部</button><label class="exp-filter">排序<select id="expSort">'+sortOpts+'</select></label><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div>'+heat+'<div id="expenseList" class="expense-list"></div>';
+  root.innerHTML='<div class="expense-toolbar"><label class="exp-filter">年<select id="expYear">'+yearOpts+'</select></label><label class="exp-filter">月<select id="expMonth">'+monthOpts+'</select></label><label class="exp-filter">日<select id="expDay">'+dayOpts+'</select></label><button type="button" class="action-chip" id="expAll">清除筛选</button><label class="exp-filter">排序<select id="expSort">'+sortOpts+'</select></label><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div>'+heat+'<div id="expenseList" class="expense-list"></div>';
   el('expYear').onchange=e=>{expenseFilter.year=e.target.value;if(!expenseFilter.year){expenseFilter.month='';expenseFilter.day=''}renderExpenses()};
   el('expMonth').onchange=e=>{expenseFilter.month=e.target.value;renderExpenses()};
   el('expDay').onchange=e=>{expenseFilter.day=e.target.value;renderExpenses()};
@@ -1173,6 +1175,7 @@ async function openDetail(c,push=true,keepView=false){
  }
  el('steamPack').hidden=true;el('flat').hidden=false;
  const stage=el('model'), poster=el('flat'), spec=faceSpec(c);
+ if(platformOf(c)==='Steam'){viewer?.close();stage.classList.remove('model-ready');poster.replaceChildren(steamThumb(c,false,true));el('hint').textContent=t('Steam 游戏');return}
  viewer?.close();
  stage.classList.remove('model-ready');
  poster.replaceChildren();
@@ -1245,6 +1248,8 @@ function syncHeaderTools(){
 if(hdrBanner)hdrBanner.onclick=()=>{el('bannerToggle').click();syncHeaderTools()};
 if(hdrFan)hdrFan.onclick=()=>{el('fan').click();syncHeaderTools()};
 if(hdrSettings)hdrSettings.onclick=()=>el('settingsBtn').click();
+if(el('hdrRefresh'))el('hdrRefresh').onclick=()=>location.reload();
+if(el('detailRefresh'))el('detailRefresh').onclick=()=>location.reload();
 let headerLayoutTimer;
 function layoutHeaderTools(){
  const header=document.querySelector('#app header');if(!header)return;
