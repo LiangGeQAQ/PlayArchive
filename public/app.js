@@ -367,7 +367,12 @@ function shelfOrder(list){
  return [...picked,...list.filter(c=>!pickedIds.has(c.id))];
 }
 function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
- function steamCoverOf(c){return offlineCover(c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:''))}
+ function steamCoverOf(c){
+ const raw=c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:'');
+ if(!raw)return '';
+ try{const local=offlineCover(raw);if(local!==raw&&!/^https?:/i.test(local))return local}catch{}
+ return /^https?:/i.test(raw)?('/api/image-proxy?url='+encodeURIComponent(raw)):raw;
+}
 function coverWithProxy(img,url){try{if(url&&/^https?:/i.test(url)){img.addEventListener('error',()=>{if(img.dataset.proxy)return;img.dataset.proxy='1';img.src='/api/image-proxy?url='+encodeURIComponent(url);},{once:true})}}catch{}}
 function makeSteamCard(c,depth=24,banner=localStorage.getItem('vault-banner')!=='false'){
  const cover=steamCoverOf(c),half=depth/2;let layers='';
@@ -728,7 +733,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=307';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=308';
  const pageList=!cal&&(state.tab==='wish'||state.tab==='expenses');
  const pgMain=document.querySelector('#pages main');
  if(pgMain)pgMain.classList.toggle('page-list',pageList);
@@ -1282,7 +1287,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=307';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=308';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();

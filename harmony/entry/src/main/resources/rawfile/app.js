@@ -367,7 +367,12 @@ function shelfOrder(list){
  return [...picked,...list.filter(c=>!pickedIds.has(c.id))];
 }
 function btn(cls,html,fn){const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;return b}
- function steamCoverOf(c){return offlineCover(c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:''))}
+ function steamCoverOf(c){
+ const raw=c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:'');
+ if(!raw)return '';
+ try{const local=offlineCover(raw);if(local!==raw&&!/^https?:/i.test(local))return local}catch{}
+ return /^https?:/i.test(raw)?('/api/image-proxy?url='+encodeURIComponent(raw)):raw;
+}
 function coverWithProxy(img,url){try{if(url&&/^https?:/i.test(url)){img.addEventListener('error',()=>{if(img.dataset.proxy)return;img.dataset.proxy='1';img.src='/api/image-proxy?url='+encodeURIComponent(url);},{once:true})}}catch{}}
 function makeSteamCard(c,depth=24,banner=localStorage.getItem('vault-banner')!=='false'){
  const cover=steamCoverOf(c),half=depth/2;let layers='';
