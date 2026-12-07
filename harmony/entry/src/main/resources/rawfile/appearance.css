@@ -211,3 +211,8 @@ html:root #removeForm #removeYes {background:#a42939;color:white}
 html.dark .platform-list label{background:#304a3b;border-color:#415248;color:#e6efe7}
 html.dark .platform-filter.on{background:#304a3b;border-color:#415248}
 .brand{min-height:44px}
+
+/* 表单内联提示与自动获取行 */
+.auto-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 6px}
+.field-hint{display:inline-block;margin:4px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}
+.field-hint[hidden]{display:none!important}

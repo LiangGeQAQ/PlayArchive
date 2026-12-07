@@ -1,63 +1,117 @@
 #!/usr/bin/env node
-// 卡带匣·网页资产同步到鸿蒙离线壳 rawfile
-// 用法：node tools/sync-web-assets.mjs <publicDir> <rawfileOutDir>
+// 卡带匣·网页资产同步到鸿蒙离线壳 rawfile（增量）
+// 用法：node tools/sync-web-assets.mjs <publicDir> <rawfileOutDir> [--all] [--prune] [--full]
 // 行为：
-//   1. 清空输出目录后全量复制 public/（--delete 语义）
-//   2. 排除 uploads（用户上传内容不打包）；library/art|thumbs|models 现已打包（封面与 3D 模型离线可用）
-//   3. 对 .js/.html/.css/.webmanifest/.json 文本剥资源版本 query（?v=123）
-//   4. 断言产物中无根绝对路径静态资源引用（resource://rawfile 下会 404）
-//   5. 总量超过 150MB 直接失败：防止误把全量 art 素材包打进离线壳
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+//   1. 默认增量：只复制新增/修改的文件，不再清空输出目录
+//   2. 默认不新增 library/art|fan-art|thumbs 的大图（线上封面缓存已 500MB+）；
+//      这些目录里**已存在**的文件仍会增量更新。--all 放开新增（体积超限会失败）
+//   3. --full 先清空输出目录再全量复制（仍会先做体积检查）
+//   4. --prune 删除输出目录里源目录已不存在的文件（默认保留，避免误删）
+//   5. 对 .js/.html/.css/.webmanifest/.json/.svg 文本剥资源版本 query（?v=123）
+//   6. 断言产物中无根绝对路径静态资源引用（resource://rawfile 下会 404）
+//   7. 体积超 150MB 在写入前直接失败，输出目录保持原样
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const EXCLUDE = ['uploads'];
+const HEAVY = ['library/art/', 'library/fan-art/', 'library/thumbs/'];
 const SIZE_LIMIT = 150 * 1048576;
 const TEXT_EXT = ['.js', '.html', '.css', '.webmanifest', '.json', '.svg'];
-const [publicDir, outDir] = process.argv.slice(2);
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const flags = new Set(process.argv.slice(2).filter((a) => a.startsWith('--')));
+const [publicDir, outDir] = args;
 if (!publicDir || !outDir) {
-  console.error('usage: node tools/sync-web-assets.mjs <publicDir> <rawfileOutDir>');
+  console.error('usage: node tools/sync-web-assets.mjs <publicDir> <rawfileOutDir> [--all] [--prune] [--full]');
   process.exit(2);
 }
+const ALL = flags.has('--all');
+const PRUNE = flags.has('--prune');
+const FULL = flags.has('--full');
 
 const excluded = (rel) => EXCLUDE.some((p) => rel === p || rel.startsWith(p + '/'));
+const isHeavy = (rel) => HEAVY.some((p) => rel.startsWith(p));
+const isText = (rel) => TEXT_EXT.some((ext) => rel.toLowerCase().endsWith(ext));
 const walk = (dir, base = '') => readdirSync(dir).flatMap((e) => {
   const full = join(dir, e);
   const rel = base ? base + '/' + e : e;
   return statSync(full).isDirectory() ? walk(full, rel) : [{ full, rel }];
 });
 
-const files = walk(publicDir).filter((f) => !excluded(f.rel));
-// 先算总量再动输出目录：超限时直接退出，避免把已有 rawfile 清空后留下半成品
-const total = files.reduce((n, f) => n + statSync(f.full).size, 0);
-if (total > SIZE_LIMIT) {
-  console.error(`ASSERT FAIL: source ${(total / 1048576).toFixed(1)} MB exceeds ${SIZE_LIMIT / 1048576} MB budget (output untouched)`);
-  console.error('  离线壳无需全量素材包，请裁剪 public/library/art 等大目录后重试');
+const source = walk(publicDir).filter((f) => !excluded(f.rel));
+const existing = existsSync(outDir) ? walk(outDir) : [];
+const existingByRel = new Map(existing.map((f) => [f.rel, f]));
+const existingSet = new Set(existing.map((f) => f.rel));
+
+// 默认只同步文本/小资源的全量变更；大图目录只更新 rawfile 里已经存在的文件
+const candidates = source.filter((f) => ALL || !isHeavy(f.rel) || existingSet.has(f.rel));
+const candidateSet = new Set(candidates.map((f) => f.rel));
+
+// 1) 写入前先估算最终体积（含保留下来的旧文件）
+let planned = 0;
+let added = 0, updated = 0, unchanged = 0;
+const writes = [];
+for (const f of candidates) {
+  const dest = join(outDir, f.rel);
+  const s = statSync(f.full);
+  let d = null;
+  try { d = statSync(dest); } catch { /* 新文件 */ }
+  const text = isText(f.rel);
+  const changed = !d || (text ? s.mtimeMs > d.mtimeMs : (s.size !== d.size || s.mtimeMs > d.mtimeMs));
+  if (changed) {
+    if (d) updated++; else added++;
+    writes.push({ f, dest, text, size: s.size });
+    planned += s.size;
+  } else {
+    unchanged++;
+    planned += d.size;
+  }
+}
+let stale = 0;
+for (const d of existing) {
+  if (candidateSet.has(d.rel)) continue;
+  planned += statSync(d.full).size;
+  stale++;
+}
+if (planned > SIZE_LIMIT) {
+  console.error(`ASSERT FAIL: planned rawfile ${(planned / 1048576).toFixed(1)} MB exceeds ${SIZE_LIMIT / 1048576} MB budget (output untouched)`);
+  console.error('  大图目录默认只做增量更新，不新增文件；可用 --all 强制新增，或先清理 public/library 缓存。');
   process.exit(1);
 }
-if (existsSync(outDir)) rmSync(outDir, { recursive: true, force: true });
-mkdirSync(outDir, { recursive: true });
 
-for (const f of files) {
-  const dest = join(outDir, f.rel);
-  mkdirSync(join(dest, '..'), { recursive: true });
-  if (TEXT_EXT.some((ext) => f.rel.toLowerCase().endsWith(ext))) {
-    const s = readFileSync(f.full, 'utf8');
-    writeFileSync(dest, s.replace(/\?v=\d+/g, ''));
-  } else {
-    cpSync(f.full, dest);
+// 2) 执行写入（--full 才清空，且已在上面做过体积检查）
+if (FULL && existsSync(outDir)) rmSync(outDir, { recursive: true, force: true });
+mkdirSync(outDir, { recursive: true });
+for (const w of writes) {
+  mkdirSync(join(w.dest, '..'), { recursive: true });
+  if (w.text) writeFileSync(w.dest, readFileSync(w.f.full, 'utf8').replace(/\?v=\d+/g, ''));
+  else writeFileSync(w.dest, readFileSync(w.f.full));
+}
+
+// 3) 可选裁剪：删除输出目录里源目录已不存在的文件
+let pruned = 0;
+if (PRUNE) {
+  for (const d of existing) {
+    if (candidateSet.has(d.rel)) continue;
+    if (!source.some((f) => f.rel === d.rel)) {
+      unlinkSync(d.full);
+      pruned++;
+    }
   }
 }
 
-// 断言：剥 query 与相对路径化后，不允许残留根绝对路径静态引用
+// 4) 断言：剥 query 与相对路径化后，不允许残留根绝对路径静态引用
 const bad = [];
-for (const f of files.filter((x) => TEXT_EXT.some((e) => x.rel.toLowerCase().endsWith(e)))) {
+for (const f of candidates.filter((x) => isText(x.rel))) {
   const s = readFileSync(join(outDir, f.rel), 'utf8');
   if (/\?v=\d+/.test(s)) bad.push(f.rel + ': residual ?v= query');
   if (/(src|href)="\//.test(s)) bad.push(f.rel + ': (src|href)="/ absolute');
   if (/['"(]\/icons\//.test(s)) bad.push(f.rel + ": '/icons/' absolute");
   if (/url\((['"]?)\/(?!\/)/.test(s)) bad.push(f.rel + ': url(/ absolute');
 }
-console.log(`synced ${files.length} files, ${(total / 1048576).toFixed(1)} MB -> ${outDir}`);
+
+const total = planned;
+const staleKept = PRUNE ? Math.max(0, stale - pruned) : stale;
+console.log(`incremental sync: ${added} added, ${updated} updated, ${unchanged} unchanged, ${staleKept} stale kept${PRUNE ? `, ${pruned} pruned` : ''}, ${(total / 1048576).toFixed(1)} MB -> ${outDir}`);
 if (bad.length) {
   console.error('ASSERT FAIL:');
   bad.forEach((b) => console.error('  ' + b));

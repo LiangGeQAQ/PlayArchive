@@ -138,9 +138,19 @@ function drawDay() {
   }
 }
 
+function skeleton(){
+  $('msg').hidden=true;
+  const layout=$('layout');layout.hidden=false;layout.classList.add('skeleton');
+  $('monthTitle').textContent='';
+  $('dayTitle').textContent='';
+  $('daySub').textContent='';
+  const days=$('days');days.innerHTML='';
+  for(let i=0;i<42;i++){const c=document.createElement('span');c.className='sk-cell';days.append(c)}
+  $('items').innerHTML='<div class="sk-row"><i class="sk-cover"></i><span class="sk-lines"><i></i><i></i></span></div>'.repeat(4);
+}
 function draw() {
   $('msg').hidden = true;
-  $('layout').hidden = false;
+  const layout=$('layout');layout.hidden=false;layout.classList.remove('skeleton');
   drawMonth();
   drawDay();
 }
@@ -191,7 +201,8 @@ async function load() {
     }
     events = Array.isArray(d.events) ? d.events : [];
     if (!events.length) {
-      $('msg').textContent = '还没有发售数据。';
+      $('layout').classList.remove('skeleton');$('layout').hidden=true;
+      $('msg').hidden=false;$('msg').textContent = '还没有发售数据。';
       return;
     }
     if (d.offline) {
@@ -206,7 +217,8 @@ async function load() {
     }
     draw();
   } catch (e) {
-    $('msg').textContent = '发售数据加载失败：' + (e.message || e);
+    $('layout').classList.remove('skeleton');$('layout').hidden=true;
+    $('msg').hidden=false;$('msg').textContent = '发售数据加载失败：' + (e.message || e);
   }
 }
 
@@ -230,4 +242,5 @@ $('next').onclick = () => {
 $('q').oninput = (e) => { query = e.target.value.trim().toLowerCase(); rebuild(); drawMonth(); drawDay(); };
 $('nsToggle').onchange = $('steamToggle').onchange = () => { rebuild(); drawMonth(); drawDay(); };
 
+skeleton();
 load();
