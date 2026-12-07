@@ -492,3 +492,8 @@ header.tools-collapsed .hdr-extra{display:none!important}
 #gitRepo{display:flex;align-items:center;gap:8px}
 #gitRepo span{white-space:nowrap;flex:none}
 #gitRepo .git-url{flex:1 1 0;min-width:0;max-width:none;margin-left:4px;text-align:right}
+
+/* 详情右上角与主页一致：窄屏收进「更多」 */
+#detailTools.tools-collapsed .detail-extra{display:none!important}
+#detailTools:not(.tools-collapsed) #detailMore{display:none}
+#detailTools:not(.tools-collapsed) #detailMenu{display:none}

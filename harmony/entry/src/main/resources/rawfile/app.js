@@ -449,6 +449,8 @@ function choose(c){
  }
  openDetail(c);
 }
+/* 刷新后停留在当前页面（tab 存 sessionStorage；详情页靠 hash 恢复） */
+function reloadKeepState(){try{sessionStorage.setItem('cv-ui-tab',state.tab)}catch{}location.reload()}
 function updateCaption(index){
  const card=shelfCards[index];if(!card)return;
  const previous=el('items').children[shown];
@@ -1232,7 +1234,7 @@ document.onkeydown=e=>{if(e.key==='Escape'&&(closeDetailMenu(true)||closeAppMenu
 el('searchOpen').onclick=openSearch;
 el('fan').onclick=()=>{state.fan=!state.fan;localStorage.setItem('vault-fan',state.fan);render();el('calendar').contentWindow?.refreshCovers?.()};
 const refreshBtn=document.getElementById('refreshBtn');
-if(refreshBtn)refreshBtn.onclick=()=>location.reload();
+if(refreshBtn)refreshBtn.onclick=()=>reloadKeepState();
 const connectServer=document.getElementById('connectServer');
 if(connectServer){if(window.CVShell&&window.CVShell.isHarmony)connectServer.hidden=false;connectServer.onclick=()=>window.CVShell&&window.CVShell.openSettings()}
 const prefsConnect=document.getElementById('prefsConnect');
@@ -1247,8 +1249,8 @@ function syncHeaderTools(){
 if(hdrBanner)hdrBanner.onclick=()=>{el('bannerToggle').click();syncHeaderTools()};
 if(hdrFan)hdrFan.onclick=()=>{el('fan').click();syncHeaderTools()};
 if(hdrSettings)hdrSettings.onclick=()=>el('settingsBtn').click();
-if(el('hdrRefresh'))el('hdrRefresh').onclick=()=>location.reload();
-if(el('detailRefresh'))el('detailRefresh').onclick=()=>location.reload();
+if(el('hdrRefresh'))el('hdrRefresh').onclick=()=>reloadKeepState();
+if(el('detailRefresh'))el('detailRefresh').onclick=()=>reloadKeepState();
 let headerLayoutTimer;
 function layoutHeaderTools(){
  const header=document.querySelector('#app header');if(!header)return;
@@ -1259,6 +1261,7 @@ function layoutHeaderTools(){
  const need=brand.getBoundingClientRect().width+tools.scrollWidth+24;
  const avail=vw-20;
  if(overflowed||need>avail-48||window.innerWidth<=720){header.classList.add('tools-collapsed');closeAppMenu()}
+ const dt=el('detailTools');if(dt){const collapsed=window.innerWidth<=720;dt.classList.toggle('tools-collapsed',collapsed);if(collapsed===false)closeDetailMenu()}
  syncHeaderTools();
 }
 window.addEventListener('resize',()=>{clearTimeout(headerLayoutTimer);headerLayoutTimer=setTimeout(layoutHeaderTools,120)});
@@ -1404,6 +1407,12 @@ function detailActions(c){
  if(!saved)actions.hidden=false;
  if(!saved)actions.append(textButton('加入藏室（已拥有）',()=>editRecord(c,false)));
  if(!saved)actions.append(textButton(t('加入心愿单'),()=>editRecord(c,true)));
+ const mkMenu=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b};
+ menu.append(mkMenu(t('刷新'),()=>{closeDetailMenu();reloadKeepState()}));
+ menu.append(mkMenu(t('横幅'),()=>{closeDetailMenu();el('detailBanner').click()}));
+ if(saved)menu.append(mkMenu(t('编辑'),()=>{closeDetailMenu();editRecord(c,saved.wish)}));
+ if(saved)menu.append(mkMenu(t('移除'),()=>openRemove()));
+ el('detailTools').classList.toggle('tools-collapsed',window.innerWidth<=720);
  el('detailMore').hidden=!menu.children.length;
  if(!saved)return;
 }
@@ -2149,7 +2158,9 @@ function layout(){
 window.addEventListener('resize',layout);
 el('items').addEventListener('scroll',onShelfScroll,{passive:true});
 applyLayout();
+try{const savedTab=sessionStorage.getItem('cv-ui-tab');if(savedTab&&['shelf','wish','expenses','timeline'].includes(savedTab))state.tab=savedTab}catch{}
 render();layout();
+try{const dm=location.hash.match(/^#card-(.+)$/);if(dm){const dc=cards.find(x=>x.id===decodeURIComponent(dm[1]));if(dc)openDetail(dc,false)}}catch{}
 
 
 /* ================= 发售详情页（Phase 3） ================= */
