@@ -38,15 +38,18 @@ class HarmonyShellProxy {
   private offlinePreparedFn: (payload: string) => void = () => {};
   private netTextFn: (url: string, cbId: string) => void = () => {};
   private netImageFn: (url: string, cbId: string) => void = () => {};
+  private serverOriginFn: () => string = () => '';
   private stash: string = '';
 
   constructor(fn: () => void, stashPersist: (payload: string) => void, offlinePrepared: (payload: string) => void,
-    netText: (url: string, cbId: string) => void, netImage: (url: string, cbId: string) => void) {
+    netText: (url: string, cbId: string) => void, netImage: (url: string, cbId: string) => void,
+    serverOrigin: () => string = () => '') {
     this.openSettingsFn = fn;
     this.stashPersistFn = stashPersist;
     this.offlinePreparedFn = offlinePrepared;
     this.netTextFn = netText;
     this.netImageFn = netImage;
+    this.serverOriginFn = serverOrigin;
   }
 
   /** 启动时从文件恢复暂存（内存镜像供 readStash 同步读） */
@@ -56,6 +59,11 @@ class HarmonyShellProxy {
 
   openSettings(): void {
     this.openSettingsFn();
+  }
+
+  /** 已配置服务器地址（离线壳按需从服务器现拉封面等资源用；未配置返回空串） */
+  serverOrigin(): string {
+    return this.serverOriginFn();
   }
 
   /** 在线页断开前快照回传（vault-bridge __vaultPrepareOffline 调用） */
@@ -115,7 +123,7 @@ struct Index {
     this.netFetchAsync(url, cbId, false);
   }, (url: string, cbId: string) => {
     this.netFetchAsync(url, cbId, true);
-  });
+  }, () => this.serverUrl);
   private stashPath: string = '';
   private prepTimer: number = -1;
   private offlinePrepPending: boolean = false;
@@ -232,8 +240,19 @@ struct Index {
     }
     const session = http.createHttp();
     try {
+      // 图源站/商店接口对无 UA 的请求会降级或拒绝：统一带浏览器 UA（与在线版服务端一致）
+      const headers: Record<string, string> = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+      };
+      if (asImage) {
+        headers['Accept'] = 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8';
+      } else {
+        headers['Accept'] = 'application/json,text/html,application/xhtml+xml,*/*;q=0.8';
+        headers['Accept-Language'] = 'zh-CN,zh;q=0.9,en;q=0.8';
+      }
       const resp = await session.request(url, {
         method: http.RequestMethod.GET,
+        header: headers,
         expectDataType: asImage ? http.HttpDataType.ARRAY_BUFFER : http.HttpDataType.STRING,
         connectTimeout: 8000,
         readTimeout: 15000
@@ -614,7 +633,7 @@ struct Index {
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin'],
         controller: this.controller
       })
       .onPageBegin(() => {
@@ -675,7 +694,7 @@ struct Index {
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin'],
         controller: this.controller
       })
       .onInterceptRequest((event: OnInterceptRequestEvent) => {

@@ -197,6 +197,10 @@
   window.VaultOfflineCover = {
     resolve(url) {
       if (typeof url !== 'string' || !url) return url;
+      try {
+        const cached = window.VaultAssetCache && window.VaultAssetCache.get(url);
+        if (typeof cached === 'string' && cached) return cached;
+      } catch { /* ignore */ }
       const hit = offlineCovers.map[url];
       return typeof hit === 'string' && hit ? hit : url;
     },
@@ -236,7 +240,17 @@
             budget -= data.length;
           } catch { /* 单张失败跳过 */ }
         }
-        payload = JSON.stringify({ kind: 'offline', base: text, covers });
+        /* 发售时间线：断开时把服务器 /api/calendar（与在线版同一份官方数据）随快照带进离线壳，
+         * 离线优先显示这份快照，网络可达时再直连官方商店刷新。 */
+        let calendar = [];
+        try {
+          const res = await fetch('/api/calendar', { credentials: 'same-origin', cache: 'no-store' });
+          if (res.ok) {
+            const d = await res.json();
+            if (Array.isArray(d && d.events)) calendar = d.events;
+          }
+        } catch { /* 失败则不带 */ }
+        payload = JSON.stringify({ kind: 'offline', base: text, covers, calendar });
       }
     } catch { /* 失败则空载荷，壳按无快照处理 */ }
     try { native.offlinePrepared(payload); } catch { /* ignore */ }
@@ -263,6 +277,12 @@
         try {
           localStorage.setItem(OFFLINE_COVER_KEY, JSON.stringify(st.covers));
           installOfflineCovers(st.covers);
+        } catch { /* ignore quota */ }
+      }
+      /* 发售时间线快照（/api/calendar 同一份官方数据），离线页优先使用 */
+      if (Array.isArray(st.calendar) && st.calendar.length) {
+        try {
+          localStorage.setItem('cv-calendar-cache-v1', JSON.stringify({ at: Date.now(), events: st.calendar }));
         } catch { /* ignore quota */ }
       }
       clearShellStash();

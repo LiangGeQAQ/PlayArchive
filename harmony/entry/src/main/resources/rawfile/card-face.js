@@ -14,15 +14,34 @@ function load(url){
  if(images.size>28)images.delete(images.keys().next().value);
  return ready;
 }
-// 离线壳：断开前预取的封面/卡面图按 URL 索引（vault-offline-covers-v1），命中时直接取 dataURL
+// 离线壳：封面/卡面图走本地缓存（LRU）；缓存没有且在线壳配了服务器地址时，
+// 现拉一次原图存入缓存，下次直接用——「用到才存」，不再断开时批量预取。
 const offlineResolve=url=>{try{return window.VaultOfflineCover?window.VaultOfflineCover.resolve(url):url}catch{return url}};
+const fillFailed=new Set();
+function fillFromServer(key){
+ if(fillFailed.has(key))return Promise.reject(Error('skip'));
+ const cv=window.CVShell;
+ const fetchImage=window.__cvFetchImage;
+ if(!cv||!cv.isHarmony||typeof fetchImage!=='function'||typeof cv.serverOrigin!=='function')return Promise.reject(Error('no-bridge'));
+ let origin='';
+ try{origin=String(cv.serverOrigin()||'')}catch{return Promise.reject(Error('no-origin'))}
+ if(!/^https?:\/\//i.test(origin))return Promise.reject(Error('no-origin'));
+ const abs=origin.replace(/\/+$/,'')+'/'+String(key).replace(/^\/+/,'');
+ return fetchImage(abs).then(data=>{
+  if(!data)throw Error('empty');
+  try{window.VaultAssetCache&&window.VaultAssetCache.put(key,data)}catch{}
+  return load(data);
+ }).catch(err=>{fillFailed.add(key);throw err});
+}
 function loadArt(url,fallback){
  const hit=offlineResolve(url);
  if(hit!==url)return load(hit);
  return load(url).catch(error=>{
-  if(!fallback)throw error;
-  const alt=offlineResolve(fallback);
-  return alt!==fallback?load(alt):Promise.reject(error);
+  if(fallback){
+   const alt=offlineResolve(fallback);
+   if(alt!==fallback)return load(alt).catch(()=>fillFromServer(url));
+  }
+  return fillFromServer(url);
  });
 }
 // Apply a small edge correction only to low-resolution print artwork, before the text layer.

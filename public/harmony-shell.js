@@ -18,6 +18,13 @@
     openSettings: function () {
       if (api.isHarmony) native.openSettings();
     },
+    /** 已配置的服务器地址（离线壳按需从服务器现拉封面等资源用）；未配置返回空串 */
+    serverOrigin: function () {
+      try {
+        if (native && typeof native.serverOrigin === 'function') return String(native.serverOrigin() || '');
+      } catch (e) { /* ignore */ }
+      return '';
+    },
     /** 读壳侧同步暂存；非鸿蒙环境恒为空串 */
     readStash: function () {
       try {

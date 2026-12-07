@@ -11,6 +11,48 @@ let byDay = new Map();
 let month = today.slice(0, 7);
 let selected = today;
 let query = '';
+/* 离线：数据源与在线版保持一致——NS 来自随包 NSVault 目录（服务端同源派生），
+ * Steam 来自官方商店同一搜索接口（已发售 + 即将发售，解析规则与 server.js parseSteamSearch 相同）。
+ * 结果 12 小时内缓存，与在线版的服务端缓存策略一致。 */
+let offlineMode = false;
+let steamStatus = { count: 0, error: '' };
+let pendingSteamRefresh = false;
+const STEAM_CACHE_KEY = 'cv-steam-calendar-v1';
+const CALENDAR_CACHE_KEY = 'cv-calendar-cache-v1';
+const parentFetch = () => {
+  try { return (window.parent && window.parent.__cvFetchText) || null; } catch { return null; }
+};
+function resolveCover(url) {
+  if (!url) return url;
+  try {
+    const c = window.parent && window.parent.VaultAssetCache;
+    if (c && typeof c.get === 'function') {
+      const hit = c.get(url);
+      if (typeof hit === 'string' && hit) return hit;
+    }
+  } catch { /* ignore */ }
+  return url;
+}
+function applyCover(img, url) {
+  if (!url) { img.remove(); return; }
+  const hit = resolveCover(url);
+  img.src = hit;
+  if (hit !== url) return;
+  img.onerror = () => {
+    img.onerror = null;
+    try {
+      const cv = window.parent && window.parent.CVShell;
+      const fetchImage = window.parent && window.parent.__cvFetchImage;
+      const origin = cv && typeof cv.serverOrigin === 'function' ? String(cv.serverOrigin() || '') : '';
+      if (!fetchImage || !/^https?:\/\//i.test(origin) || !/^library\//.test(url)) { img.remove(); return; }
+      fetchImage(origin.replace(/\/+$/, '') + '/' + url).then((data) => {
+        if (!data) { img.remove(); return; }
+        try { if (window.parent.VaultAssetCache) window.parent.VaultAssetCache.put(url, data); } catch { /* ignore */ }
+        img.src = data;
+      }).catch(() => img.remove());
+    } catch { img.remove(); }
+  };
+}
 
 const fmtDay = (key) => {
   const d = new Date(key + 'T12:00:00');
@@ -103,10 +145,9 @@ function drawDay() {
     item.onclick = () => window.open(e.url, '_blank', 'noopener');
     if (e.cover) {
       const img = document.createElement('img');
-      img.src = e.cover;
       img.alt = '';
       img.loading = 'lazy';
-      img.onerror = () => img.remove();
+      applyCover(img, e.cover);
       item.append(img);
     }
     const copy = document.createElement('span');
@@ -196,8 +237,25 @@ async function load() {
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || '加载失败');
       d = await r.json();
     } catch (serverErr) {
-      // 服务器不可达（离线壳 /api/calendar 被拦截 404）：用本地发售目录兜底
-      d = await loadLocalEvents();
+      // 服务器不可达（离线壳 /api/calendar 被拦截 404）
+      offlineMode = true;
+      let cached = null;
+      try { cached = JSON.parse(localStorage.getItem(CALENDAR_CACHE_KEY) || 'null'); } catch { /* ignore */ }
+      const fresh = cached && Array.isArray(cached.events) && cached.events.length > 0 &&
+        Date.now() - Number(cached.at || 0) < 12 * 60 * 60 * 1000;
+      if (fresh) {
+        /* 断开时从服务器同步的官方数据（与在线版同一份）：优先显示 */
+        d = { events: cached.events, offline: true };
+        steamStatus.count = cached.events.filter((e) => e.platform === 'steam').length;
+      } else {
+        /* 无快照/过期：先渲染随包 NS 目录，Steam 直连官方商店在后台补查 */
+        const local = await loadLocalEvents();
+        const nsPart = cached && Array.isArray(cached.events) && cached.events.length
+          ? cached.events.filter((e) => e.platform !== 'steam')
+          : local.events;
+        d = { events: nsPart, offline: true };
+        pendingSteamRefresh = true;
+      }
     }
     events = Array.isArray(d.events) ? d.events : [];
     if (!events.length) {
@@ -207,7 +265,10 @@ async function load() {
     }
     if (d.offline) {
       const src = document.querySelector('.panel .src');
-      if (src) src.textContent = '离线模式：显示随包收录的 NS 发售目录（NSVault 素材包），不含 Steam 与官方商店实时数据。';
+      if (src) {
+        src.textContent = '离线模式：发售目录与在线版同源——断开时从服务器同步的官方数据（NS 来自 NSVault 目录，Steam 来自官方商店）。';
+        if (!steamStatus.count && steamStatus.error) src.textContent += ' 直连官方商店失败：' + steamStatus.error;
+      }
     }
     rebuild();
     if (!byDay.has(today)) {
@@ -216,14 +277,99 @@ async function load() {
       month = selected.slice(0, 7);
     }
     draw();
+    if (pendingSteamRefresh) {
+      pendingSteamRefresh = false;
+      refreshSteamInBackground();
+    }
   } catch (e) {
     $('layout').classList.remove('skeleton');$('layout').hidden=true;
     $('msg').hidden=false;$('msg').textContent = '发售数据加载失败：' + (e.message || e);
   }
 }
 
-$('todayBtn').onclick = () => { selected = today; month = today.slice(0, 7); draw(); };
-$('prev').onclick = () => {
+/* 离线时间线：Steam 发售事件与在线版同源同规则——直接请求官方商店同一搜索接口
+ * （store.steampowered.com/search/results?sort_by=Released_DESC&filter=released|comingsoon），
+ * 解析逻辑平移自 server.js parseSteamSearch；结果 12 小时缓存，与在线版服务端缓存一致。 */
+function parseSteamSearch(raw) {
+  const events = [];
+  try {
+    const payload = JSON.parse(raw);
+    const html = String(payload.results_html || '');
+    const re = /<a href="(https:\/\/store\.steampowered\.com\/app\/(\d+)[^"]*)"[^>]*data-ds-appid="(\d+)"[^>]*>([\s\S]*?)<\/a>/g;
+    let m;
+    while ((m = re.exec(html))) {
+      const body = m[4];
+      const title = (body.match(/class="title">([^<]+)/) || [])[1];
+      const rel = (body.match(/class="search_released[^"]*"[^>]*>\s*([^<]+)/) || [])[1];
+      const img = (body.match(/<img[^>]+src="([^"]+)"/) || [])[1];
+      if (!title || !rel) continue;
+      if (/\b(demo|soundtrack|artbook|season pass|founder|upgrade|dlc|expansion pass)\b/i.test(title)) continue;
+      const text = rel.replace(/&nbsp;/g, ' ').trim();
+      const dt = new Date(text);
+      if (Number.isNaN(dt.getTime())) continue;
+      const year = dt.getUTCFullYear();
+      const now = new Date().getUTCFullYear();
+      if (year < now - 2 || year > now + 6) continue;
+      events.push({
+        platform: 'steam', id: 'steam' + m[3], appid: m[3], title: title.trim(),
+        date: dt.toISOString().slice(0, 10),
+        cover: img ? img.replace(/^http:/, 'https:') : '',
+        url: 'https://store.steampowered.com/app/' + m[3] + '/',
+      });
+    }
+  } catch { /* ignore */ }
+  return events;
+}
+async function loadOfflineSteamEvents() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(STEAM_CACHE_KEY) || 'null');
+    if (cached && Date.now() - Number(cached.at || 0) < 12 * 60 * 60 * 1000 && Array.isArray(cached.events)) return cached.events;
+  } catch { /* ignore */ }
+  const fetchText = parentFetch();
+  if (typeof fetchText !== 'function') return [];
+  const base = '&infinite=1&cc=us&l=english';
+  const urls = [
+    'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_DESC&snr=1_7_7_230_7&filter=released' + base,
+    'https://store.steampowered.com/search/results/?query&start=0&count=100&dynamic_data=&sort_by=Released_DESC&snr=1_7_7_230_7&filter=comingsoon' + base,
+  ];
+  const seen = new Set();
+  const events = [];
+  for (const url of urls) {
+    let raw = '';
+    try { raw = await fetchText(url); } catch (e) { steamStatus.error = String((e && e.message) || e); continue; }
+    if (!raw) { steamStatus.error = '空响应'; continue; }
+    for (const e of parseSteamSearch(raw)) {
+      if (seen.has(e.appid)) continue;
+      seen.add(e.appid);
+      events.push(e);
+    }
+    if (!events.length) steamStatus.error = '响应无法解析（' + raw.slice(0, 60).replace(/\s+/g, ' ') + '）';
+  }
+  if (events.length) {
+    steamStatus.error = '';
+    try { localStorage.setItem(STEAM_CACHE_KEY, JSON.stringify({ at: Date.now(), events })); } catch { /* quota */ }
+  }
+  steamStatus.count = events.length;
+  return events;
+}
+
+async function refreshSteamInBackground() {
+  const steam = await loadOfflineSteamEvents().catch(() => []);
+  const src = document.querySelector('.panel .src');
+  if (!steam.length) {
+    if (src && offlineMode) src.textContent += ' 直连官方商店失败：' + (steamStatus.error || '网络不可达');
+    return;
+  }
+  const ns = events.filter((e) => e.platform !== 'steam');
+  events = [...ns, ...steam];
+  try { localStorage.setItem(CALENDAR_CACHE_KEY, JSON.stringify({ at: Date.now(), events })); } catch { /* quota */ }
+  rebuild();
+  drawMonth();
+  drawDay();
+  if (src) src.textContent = '离线模式：发售目录与在线版同源——Steam 数据本次已直连官方商店更新（12 小时内缓存）。';
+}
+
+$('todayBtn').onclick = () => { selected = today; month = today.slice(0, 7); draw(); };$('prev').onclick = () => {
   const d = new Date(month + '-01T12:00:00');
   d.setMonth(d.getMonth() - 1);
   month = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;

@@ -915,6 +915,7 @@ let shellNetSeq=0;
 window.__cvNetReceive=function(id,ok,payload){const t=window.__cvNet&&window.__cvNet[id];if(t){delete window.__cvNet[id];t(ok,payload)}};
 function shellFetchText(url){return new Promise((resolve,reject)=>{const id='t'+(++shellNetSeq);window.__cvNet[id]=(ok,payload)=>{ok?resolve(payload):reject(Error(payload||'请求失败'))};window.HarmonyShell.fetchText(url,id)})}
 function shellFetchImage(url){return new Promise((resolve,reject)=>{const id='i'+(++shellNetSeq);window.__cvNet[id]=(ok,payload)=>{ok?resolve(payload):reject(Error(payload||'请求失败'))};window.HarmonyShell.fetchImage(url,id)})}
+window.__cvFetchText=shellFetchText;window.__cvFetchImage=shellFetchImage;
 async function openSteamDirectory(){
  const dlg=document.createElement('dialog');dlg.className='sheet';
  dlg.innerHTML='<div class="section"><h2>添加 Steam 游戏</h2><button type="button" class="icon" data-close>×</button></div><label class="searchbar"><input id="steamQuery" type="search" placeholder="输入 Steam 游戏名" aria-label="搜索 Steam 游戏"></label><div id="steamResults" class="steam-results"><p class="note">输入游戏名搜索 Steam 官方商店</p></div>';
@@ -1366,6 +1367,7 @@ el('msrpCurrency').onchange=updateMsrpCurrency;
 function autoFetchMsrp(){
  const release=catalog.get(el('edition').value);if(!release)return;
  const hint=el('msrpHint');
+ if(!VaultLibrary.online()){if(hint){hint.hidden=false;hint.textContent='离线模式暂不支持自动获取官方价，可手动填写。'}return}
  const isSteam=editingSteam||release.platform==='Steam';
  const q=String(release.english||release.name||'').trim();
  const alt=String(release.name||'').trim();
@@ -1637,28 +1639,106 @@ async function openCropEditor(inputId,aspect,allowSize=false){
  requestAnimationFrame(layout);
 }
 el('boxImage').addEventListener('input',()=>{cropDrafts.boxImage=null;syncArtPreviews()});
+// —— 离线「自动找封面」：客户端直连 Bing 图片搜索（与 lib/coverSearch.js 同一套过滤） ——
+const COVER_ALLOW=/(nintendo\.(com|net|co\.jp)|nintendolife|gamefaqs|vgchartz|gematsu|gonintendo|nintendo-?everything|universonintendo|mobygames|giantbomb|igdb|thegamesdb|launchbox|steamgriddb|steampowered|steamstatic|steamdb|epicgames|pricecharting|wikimedia|wikipedia)/i;
+const COVER_PHOTO=/(amazon\.|media-amazon|ebay|walmart|target\.|bestbuy|gamestop|play-asia|aliexpress|taobao|jd\.com|suning|pchome|books\.com\.tw|4gamers|etsy|shopee|gamingstore|weplay|japanzon|juegos|xtralife|game\.co\.uk|thegamecollection)/i;
+const COVER_PHOTO_PATH=/(back[-_]?cover|wallpaper|wp_|tablet|screenshots?|catalog\/product|thickbox|\/product\/|\/products?\/|shopify|cdn\.shop|\/shop\/|\/store\/|\/buy\/)/i;
+function bingUnescape(text){
+ return String(text).replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&#39;/g,"'").replace(/&nbsp;/g,' ').replace(/&amp;/g,'&');
+}
+function parseBingCovers(html){
+ const rows=[],seen=new Set();
+ const re=/\sm="([^"]*&quot;[^"]*)"/g;
+ let match;
+ while((match=re.exec(html))!==null&&rows.length<20){
+  let meta;try{meta=JSON.parse(bingUnescape(match[1]))}catch{continue}
+  const url=typeof meta.murl==='string'?meta.murl:'';
+  if(!/^https?:\/\//i.test(url)||seen.has(url))continue;
+  seen.add(url);
+  rows.push({url,https:/^https:\/\//i.test(url)?1:0,thumb:/^https?:\/\//i.test(meta.turl||'')?meta.turl:url,title:typeof meta.t==='string'?meta.t.slice(0,120):'',pageUrl:typeof meta.purl==='string'?meta.purl.slice(0,600):''});
+ }
+ const blocked=/(baidu\.com|zhihu\.com|weibo\.com|pinterest\.|alicdn\.com|taobao\.com|jd\.com)/i;
+ const lowq=/(thumb|avatar|icon|logo|sprite|banner-small)/i;
+ const ok=rows.filter(r=>!blocked.test(r.url)&&!lowq.test(r.url)&&/\.(jpe?g|png|webp)(\?|$)/i.test(r.url));
+ return (ok.length?ok:rows).sort((a,b)=>b.https-a.https);
+}
+async function offlineCoverSearch(query,kind,page,filter,platform){
+ const q=String(query||'').trim();
+ const plat=['steam','epic'].includes(platform)?platform:'ns';
+ const suffixes=plat==='steam'?['steam store cover art','steam capsule cover','steam game cover']
+  :plat==='epic'?['epic games store cover art','epic games cover','epic store capsule']
+  :kind==='cart'?['nintendo switch cartridge label sticker scan -unboxing -case -"product photo"','nintendo switch cartridge label scan']
+  :['nintendo switch box art cover flat -unboxing -case -cartridge -"in hand" -"product photo"','nintendo switch box art','nintendo switch cover art'];
+ const sites=plat==='steam'?['steamgriddb.com','store.steampowered.com','steamdb.info']
+  :plat==='epic'?['store.epicgames.com','epicgames.com']
+  :['mobygames.com','nintendolife.com','gamefaqs.gamespot.com','igdb.com','nintendo.com','vgchartz.com','thegamesdb.net','pricecharting.com'];
+ const specs=[...new Set([...suffixes.map(s=>q+' '+s),...sites.map(site=>q+' box art site:'+site)])];
+ const urlOf=text=>'https://www.bing.com/images/async?q='+encodeURIComponent(text)+'&first='+page*20+'&count=20&mmasync=1&qft=+filterui:imagesize-large'+(plat==='ns'?'+filterui:aspect-tall':'');
+ const pages=await Promise.all(specs.map(s=>shellFetchText(urlOf(s)).catch(()=>'')));
+ const seen=new Set();const rows=[];
+ for(const html of pages)for(const r of parseBingCovers(html))if(!seen.has(r.url)){seen.add(r.url);rows.push(r)}
+ const noShop=rows.filter(r=>!COVER_PHOTO.test(r.url)&&!COVER_PHOTO.test(r.pageUrl));
+ const clean=noShop.filter(r=>!COVER_PHOTO_PATH.test(r.url)&&!COVER_PHOTO_PATH.test(r.pageUrl));
+ let results;
+ if(filter==='strict')results=clean.filter(r=>COVER_ALLOW.test(r.url)||COVER_ALLOW.test(r.pageUrl));
+ else if(filter==='off')results=rows;
+ else results=noShop;
+ if(!results.length&&filter==='strict')results=clean;
+ return results.slice(0,12).map(r=>({url:r.url,thumb:r.thumb,title:r.title}));
+}
+window.__cvOfflineCoverSearch=offlineCoverSearch;
 function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
  let page=0;
  const more=el(moreId);more.hidden=true;more.onclick=()=>{page++;load(false)};
  const load=async(reset)=>{
   const q=(el('saveGame').textContent||'').trim();const box=el(resultsId);
   if(!q){el('saveError').textContent='先选择游戏再搜索';return}
+  const online=VaultLibrary.online();
+  const bridge=!!window.HarmonyShell&&typeof window.HarmonyShell.fetchText==='function';
+  if(!online&&!bridge){el('saveError').textContent='当前环境无法自动找封面，请连接服务器或手动填写图片 URL';box.hidden=true;return}
   if(reset)page=0;
   box.hidden=false;if(reset)box.textContent='正在搜索…';
   try{
    const filter='strict';
-   const relSel=catalog.get(el('edition').value);const appid=(relSel&&relSel.custom&&relSel.custom.appid)||'';
-   const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind+'&page='+page+'&filter='+filter+'&release='+encodeURIComponent(el('edition').value||'')+'&appid='+encodeURIComponent(appid)+'&platform='+(editingPlatform==='Steam'?'steam':editingPlatform==='Epic'?'epic':'ns'),{credentials:'same-origin'});
-   const d=await r.json();if(!r.ok)throw Error(d.error||'搜索失败');
+   const platform=editingPlatform==='Steam'?'steam':editingPlatform==='Epic'?'epic':'ns';
+   let d;
+   if(online){
+    const relSel=catalog.get(el('edition').value);const appid=(relSel&&relSel.custom&&relSel.custom.appid)||'';
+    const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind+'&page='+page+'&filter='+filter+'&release='+encodeURIComponent(el('edition').value||'')+'&appid='+encodeURIComponent(appid)+'&platform='+platform,{credentials:'same-origin'});
+    d=await r.json();if(!r.ok)throw Error(d.error||'搜索失败');
+   }else{
+    d={results:await offlineCoverSearch(q,kind,page,filter,platform)};
+   }
    if(reset)box.replaceChildren();
    more.hidden=!d.results.length;
    if(!d.results.length){if(reset)box.textContent='没有搜到候选图';return}
    for(const x of d.results){
     if([...box.querySelectorAll('img')].some(i=>i.dataset.url===x.url))continue;
     const b=document.createElement('button');b.type='button';b.className='cover-result';
-    const img=new Image();img.src=x.thumb||x.url;img.alt='';img.loading='lazy';img.dataset.url=x.url;
-    img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};
+    const img=new Image();img.alt='';img.dataset.url=x.url;
+    img.onerror=()=>{if(img.dataset.f||img.src.startsWith('data:')){b.remove()}else{img.dataset.f='1';img.src=x.url}};
+    if(online){img.loading='lazy';img.src=x.thumb||x.url}
+    else{
+     /* 离线：图源站有防盗链，直连 <img> 多半失败；经桥拉取转 dataURL 后再显示 */
+     (async()=>{
+      let data='';
+      try{data=await shellFetchImage(x.thumb||x.url)}catch{}
+      if(!data){try{data=await shellFetchImage(x.url)}catch{}}
+      if(data)img.src=data;else b.remove();
+     })();
+    }
     b.append(img);b.onclick=async()=>{
+     if(!online){
+      el('saveError').textContent='正在缓存图片…';
+      let data='';
+      try{data=await shellFetchImage(x.url)}catch{}
+      if(!data&&x.thumb){try{data=await shellFetchImage(x.thumb)}catch{}}
+      if(!data){el('saveError').textContent='这张图无法访问，换一张试试';return}
+      try{window.VaultAssetCache&&window.VaultAssetCache.put('/api/image-proxy?url='+encodeURIComponent(x.url),data)}catch{}
+      el(inputId).value=x.url;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;more.hidden=true;el('saveError').textContent='已选择图片（离线已缓存）';
+      openCropEditor(inputId,editingSteam?'auto':'3 / 4',editingSteam);
+      return;
+     }
      const probe=(u)=>new Promise((ok)=>{const im=new Image();im.onload=()=>ok(true);im.onerror=()=>ok(false);im.src=artPreviewUrl(u)});
      el('saveError').textContent='正在加载图片…';
      let use=(await probe(x.url))?x.url:((x.thumb&&await probe(x.thumb))?x.thumb:'');
