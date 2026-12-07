@@ -3,6 +3,9 @@ import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
 import { fileIo } from '@kit.CoreFileKit';
+import { http } from '@kit.NetworkKit';
+import { util, url as Url } from '@kit.ArkTS';
+import BuildProfile from '../../../../build/default/generated/profile/default/BuildProfile';
 import { SettingsDialog } from './SettingsDialog';
 import { WebFilePicker } from '../common/WebFilePicker';
 import { RawfileInterceptor } from '../common/RawfileInterceptor';
@@ -27,12 +30,17 @@ class HarmonyShellProxy {
   private openSettingsFn: () => void = () => {};
   private stashPersistFn: (payload: string) => void = () => {};
   private offlinePreparedFn: (payload: string) => void = () => {};
+  private netTextFn: (url: string, cbId: string) => void = () => {};
+  private netImageFn: (url: string, cbId: string) => void = () => {};
   private stash: string = '';
 
-  constructor(fn: () => void, stashPersist: (payload: string) => void, offlinePrepared: (payload: string) => void) {
+  constructor(fn: () => void, stashPersist: (payload: string) => void, offlinePrepared: (payload: string) => void,
+    netText: (url: string, cbId: string) => void, netImage: (url: string, cbId: string) => void) {
     this.openSettingsFn = fn;
     this.stashPersistFn = stashPersist;
     this.offlinePreparedFn = offlinePrepared;
+    this.netTextFn = netText;
+    this.netImageFn = netImage;
   }
 
   /** 启动时从文件恢复暂存（内存镜像供 readStash 同步读） */
@@ -61,6 +69,16 @@ class HarmonyShellProxy {
     return this.stash;
   }
 
+  /** 离线搜索文本请求（web shellFetchText 调用，原生联网无 CORS） */
+  fetchText(url: string, cbId: string): void {
+    this.netTextFn(url, cbId);
+  }
+
+  /** 离线封面图请求，返回 dataURL（web shellFetchImage 调用） */
+  fetchImage(url: string, cbId: string): void {
+    this.netImageFn(url, cbId);
+  }
+
   clearStash(): void {
     this.stash = '';
     this.stashPersistFn('');
@@ -76,22 +94,31 @@ struct Index {
   @State failed: boolean = false;
   @State failDetail: string = '';
   @State booted: boolean = false;
+  @State canGoBack: boolean = false;
   private controller: webview.WebviewController = new webview.WebviewController();
   private dialog: CustomDialogController | null = null;
   private interceptor: RawfileInterceptor = new RawfileInterceptor(getContext(this) as common.UIAbilityContext);
+  private isRelease: boolean = false;
+  private navToastAt: number = 0;
   private shellProxy: HarmonyShellProxy = new HarmonyShellProxy(() => {
     this.openSettings(false);
   }, (payload: string) => {
     this.persistStash(payload);
   }, (payload: string) => {
     this.onOfflinePrepared(payload);
+  }, (url: string, cbId: string) => {
+    this.netFetchAsync(url, cbId, false);
+  }, (url: string, cbId: string) => {
+    this.netFetchAsync(url, cbId, true);
   });
   private stashPath: string = '';
   private prepTimer: number = -1;
   private offlinePrepPending: boolean = false;
 
   aboutToAppear(): void {
-    this.stashPath = (getContext(this) as common.UIAbilityContext).filesDir + STASH_FILE;
+    const ctx = getContext(this) as common.UIAbilityContext;
+    this.isRelease = !BuildProfile.DEBUG;
+    this.stashPath = ctx.filesDir + STASH_FILE;
     this.restoreStash();
     this.loadSettings();
   }
@@ -132,11 +159,131 @@ struct Index {
   }
 
   onBackPress(): boolean {
-    if ((this.offlineMode || this.serverUrl.length > 0) && this.controller.accessBackward()) {
-      this.controller.backward();
-      return true;
+    try {
+      if ((this.offlineMode || this.serverUrl.length > 0) && this.controller.accessBackward()) {
+        this.controller.backward();
+        this.updateBackState();
+        return true;
+      }
+    } catch (err) {
+      /* Web 未挂载时按默认返回处理 */
     }
     return false;
+  }
+
+  /** 刷新原生返回键可见性（Web 历史可回退时显示左上角返回键，2in1/平板无返回手势场景兜底） */
+  private updateBackState(): void {
+    try {
+      this.canGoBack = this.controller.accessBackward();
+    } catch (err) {
+      this.canGoBack = false;
+    }
+  }
+
+  /** 桥接联网请求：release 构建限制为不可用；debug 仅放行 Steam 相关域名 */
+  private netAllowed(url: string): string {
+    if (this.isRelease) {
+      return '当前版本不支持离线联网搜索';
+    }
+    let host = '';
+    let isHttps = false;
+    try {
+      const u = new Url.URL(url);
+      host = u.hostname;
+      isHttps = u.protocol === 'https:';
+    } catch (err) {
+      return '地址无效';
+    }
+    if (!isHttps) {
+      return '仅支持 HTTPS 地址';
+    }
+    const ok = host === 'store.steampowered.com' || host === 'api.steampowered.com'
+      || host.endsWith('.steamstatic.com') || host.endsWith('.steamcdn-a.akamaihd.net');
+    return ok ? '' : '不支持的站点';
+  }
+
+  private async netFetchAsync(url: string, cbId: string, asImage: boolean): Promise<void> {
+    const err = this.netAllowed(url);
+    if (err.length > 0) {
+      this.netRespond(cbId, false, err);
+      return;
+    }
+    const session = http.createHttp();
+    try {
+      const resp = await session.request(url, {
+        method: http.RequestMethod.GET,
+        expectDataType: asImage ? http.HttpDataType.ARRAY_BUFFER : http.HttpDataType.STRING,
+        connectTimeout: 8000,
+        readTimeout: 15000
+      });
+      if (resp.responseCode >= 200 && resp.responseCode < 300) {
+        if (asImage) {
+          const buf = resp.result instanceof ArrayBuffer ? resp.result : new ArrayBuffer(0);
+          const b64 = new util.Base64Helper().encodeToStringSync(new Uint8Array(buf));
+          const ct = url.endsWith('.png') ? 'image/png' : 'image/jpeg';
+          this.netRespond(cbId, true, 'data:' + ct + ';base64,' + b64);
+        } else {
+          this.netRespond(cbId, true, typeof resp.result === 'string' ? resp.result : '');
+        }
+      } else {
+        this.netRespond(cbId, false, 'HTTP ' + resp.responseCode);
+      }
+    } catch (err) {
+      this.netRespond(cbId, false, '网络请求失败');
+    }
+    session.destroy();
+  }
+
+  private netRespond(cbId: string, ok: boolean, payload: string): void {
+    const js = 'window.__cvNetReceive&&window.__cvNetReceive(' + JSON.stringify(cbId) + ','
+      + (ok ? 'true' : 'false') + ',' + JSON.stringify(payload) + ')';
+    try {
+      this.controller.runJavaScript(js);
+    } catch (err) {
+      /* 页面已跳转时静默丢弃 */
+    }
+  }
+
+  /** release 构建限制外部网页跳转：仅放行离线壳与已配置服务器同源地址 */
+  private blockExternalNav(rawUrl: string): boolean {
+    if (!this.isRelease) {
+      return false;
+    }
+    if (!/^https?:/i.test(rawUrl)) {
+      return false;
+    }
+    let origin = '';
+    try {
+      origin = new Url.URL(rawUrl).origin;
+    } catch (err) {
+      return false;
+    }
+    let homeOrigin = '';
+    try {
+      homeOrigin = new Url.URL(RawfileInterceptor.homeUrl()).origin;
+    } catch (err) {
+      /* 解析失败不拦截 */
+    }
+    if (origin === homeOrigin) {
+      return false;
+    }
+    if (this.serverUrl.length > 0) {
+      let srvOrigin = '';
+      try {
+        srvOrigin = new Url.URL(this.serverUrl).origin;
+      } catch (err) {
+        /* 服务器地址非法时不放行 */
+      }
+      if (origin === srvOrigin) {
+        return false;
+      }
+    }
+    const now = Date.now();
+    if (now - this.navToastAt > 3000) {
+      this.navToastAt = now;
+      promptAction.showToast({ message: '发布版本已限制外部网页跳转' });
+    }
+    return true;
   }
 
   private async loadSettings(): Promise<void> {
@@ -203,6 +350,7 @@ struct Index {
     this.offlineMode = true;
     this.failed = false;
     this.loading = true;
+    this.canGoBack = false;
     const ctx = getContext(this) as common.UIAbilityContext;
     try {
       const pref = await preferences.getPreferences(ctx, { name: PREF_NAME });
@@ -386,10 +534,13 @@ struct Index {
       .geolocationAccess(false)
       .multiWindowAccess(false)
       .zoomAccess(false)
+      .onLoadIntercept((event) => {
+        return this.blockExternalNav(event.data.getRequestUrl());
+      })
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage'],
         controller: this.controller
       })
       .onPageBegin(() => {
@@ -398,6 +549,7 @@ struct Index {
       .onPageEnd(() => {
         this.loading = false;
         this.failed = false;
+        this.updateBackState();
       })
       .onErrorReceive((event) => {
         if (event.request.isMainFrame()) {
@@ -433,10 +585,13 @@ struct Index {
       .geolocationAccess(false)
       .multiWindowAccess(false)
       .zoomAccess(false)
+      .onLoadIntercept((event) => {
+        return this.blockExternalNav(event.data.getRequestUrl());
+      })
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage'],
         controller: this.controller
       })
       .onInterceptRequest((event: OnInterceptRequestEvent) => {
@@ -448,6 +603,7 @@ struct Index {
       .onPageEnd(() => {
         this.loading = false;
         this.failed = false;
+        this.updateBackState();
       })
       .onErrorReceive((event) => {
         if (event.request.isMainFrame()) {
@@ -501,6 +657,29 @@ struct Index {
         .height('100%')
         .justifyContent(FlexAlign.Center)
         .backgroundColor(PAPER)
+      }
+
+      if (this.canGoBack && (this.offlineMode || this.serverUrl.length > 0) && !this.loading && !this.failed) {
+        Button({ type: ButtonType.Circle, stateEffect: true }) {
+          Text('‹')
+            .fontSize(28)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(INK)
+        }
+        .width(44)
+        .height(44)
+        .backgroundColor('#E6FBFCF9')
+        .border({ width: 1, color: '#22172925' })
+        .shadow({ radius: 10, color: '#26000000', offsetY: 2 })
+        .position({ x: 12, y: 12 })
+        .accessibilityText('返回上一页')
+        .onClick(() => {
+          try {
+            this.controller.backward();
+          } catch (err) {
+            /* Web 未挂载时忽略 */
+          }
+        })
       }
     }
     .width('100%')
