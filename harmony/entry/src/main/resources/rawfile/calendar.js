@@ -44,8 +44,8 @@ async function loadZhNames() {
 function localizeEvent(e) {
   const zh = ZH_ID_MAP.get(e.release || '') || ZH_NAME_MAP.get(normTitle(e.title)) || (hasHan(e.title) ? e.title : '');
   if (!zh) {
-    // Steam 查询已带 supportedlang=schinese，保留英文标题作为兜底；NS 无中文名则过滤。
-    return e.platform === 'steam' ? { ...e, titleZh: '' } : null;
+    // Steam 已按简体中文支持筛选；NS 的欧洲官方源带 supportsZh（含繁体），有中文支持但无中文标题时保留原文。
+    return (e.platform === 'steam' || e.supportsZh) ? { ...e, titleZh: '' } : null;
   }
   return { ...e, title: zh, titleZh: zh };
 }
