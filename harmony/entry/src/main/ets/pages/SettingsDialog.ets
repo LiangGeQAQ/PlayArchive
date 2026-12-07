@@ -5,6 +5,7 @@ export struct SettingsDialog {
   firstRun: boolean = false;
   onSave: (url: string) => void = () => {};
   onSkip: () => void = () => {};
+  onOffline: () => void = () => {};
   @State input: string = '';
   @State error: string = '';
 
@@ -53,7 +54,7 @@ export struct SettingsDialog {
         .width('100%')
       Text(this.firstRun
         ? '连接服务器后自动同步收藏；跳过则先离线记录，之后在菜单里随时连接。'
-        : '填写运行游藏服务的地址。局域网填 NAS 的 IP，外网访问填绑定好的域名。')
+        : '填写运行游藏服务的地址。局域网填 NAS 的 IP，外网访问填绑定好的域名或 IPv6 地址。')
         .fontSize(13)
         .fontColor('#54685E')
         .lineHeight(20)
@@ -63,6 +64,7 @@ export struct SettingsDialog {
         .height(44)
         .type(InputType.Normal)
         .enterKeyType(EnterKeyType.Done)
+        .accessibilityText('服务器地址')
         .onChange((value: string) => {
           this.input = value;
           this.error = '';
@@ -83,6 +85,7 @@ export struct SettingsDialog {
             .height(44)
             .backgroundColor('#E7EEE9')
             .fontColor('#172925')
+            .accessibilityText('跳过，离线使用')
             .onClick(() => {
               this.onSkip();
               if (this.controller !== undefined) {
@@ -95,6 +98,7 @@ export struct SettingsDialog {
             .height(44)
             .backgroundColor('#E7EEE9')
             .fontColor('#172925')
+            .accessibilityText('取消')
             .onClick(() => {
               if (this.controller !== undefined) {
                 this.controller.close();
@@ -106,11 +110,27 @@ export struct SettingsDialog {
           .height(44)
           .backgroundColor('#155947')
           .fontColor('#EAF6EC')
+          .accessibilityText('保存并连接')
           .onClick(() => {
             this.submit();
           })
       }
       .width('100%')
+      if (!this.firstRun) {
+        Button('先离线使用')
+          .width('100%')
+          .height(36)
+          .backgroundColor(Color.Transparent)
+          .fontColor('#155947')
+          .fontSize(13)
+          .accessibilityText('先离线使用')
+          .onClick(() => {
+            this.onOffline();
+            if (this.controller !== undefined) {
+              this.controller.close();
+            }
+          })
+      }
     }
     .padding(22)
     .width('88%')
