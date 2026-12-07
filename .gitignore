@@ -18,13 +18,6 @@ harmony/**/.preview/
 
 tools/memory-mcp/.token
 .env
-.agent/config.env
-.agent/watch.lock
 
 # NSVault library assets (generated/downloaded, not in git)
 public/library/
-
-task.md
-result.md
-.agent/task-snapshot.md
-.agent/dbg-task3.md
