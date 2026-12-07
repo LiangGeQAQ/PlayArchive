@@ -709,7 +709,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=301';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=302';
  const pageList=!cal&&(state.tab==='wish'||state.tab==='expenses');
  const pgMain=document.querySelector('#pages main');
  if(pgMain)pgMain.classList.toggle('page-list',pageList);
@@ -867,10 +867,18 @@ async function renderExpenses(){
   }
  }catch(e){el('expenseRoot').textContent=String(e.message||e)}
 }
+function expenseLinkedCard(x){
+ const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
+ const byId=cards.find(c=>c.expenseId===x.id);
+ if(byId)return byId;
+ const title=norm(x.title),plat=String(x.platform||'').toLowerCase();
+ return cards.find(c=>norm(c.title)===title&&(!plat||String(platformOf(c)).toLowerCase()===plat))||cards.find(c=>norm(c.title)===title);
+}
 function openExpenseDetail(x){
  const dlg=document.createElement('dialog');dlg.className='sheet expense-dialog';
+ const linked=expenseLinkedCard(x);
  const amount=(x.currency==='CNY'?'¥':(x.currency||'')+' ')+Number(x.amount||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2});
- dlg.innerHTML='<div class="section"><h2>消费详情</h2><button type="button" class="icon" data-close>×</button></div><dl class="expense-detail"></dl><div class="actions"><button type="button" class="action-chip" data-edit>编辑</button><button type="button" class="action-chip" data-close2>关闭</button></div>';
+ dlg.innerHTML='<div class="section"><h2>消费详情</h2><button type="button" class="icon" data-close>×</button></div><dl class="expense-detail"></dl><div class="actions">'+(linked?'<button type="button" class="action-chip" data-open-card>查看游戏详情</button>':'')+'<button type="button" class="action-chip" data-edit>编辑</button><button type="button" class="action-chip" data-close2>关闭</button></div>';
  const dl=dlg.querySelector('.expense-detail');
  for(const [k,v] of [['日期',x.date],['类型',x.kind],['平台',x.platform],['名称',x.title],['金额',amount],['币种',x.currency],['备注',x.note]]){
   const d=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
@@ -879,6 +887,8 @@ function openExpenseDetail(x){
  const imgs=(Array.isArray(x.noteImages)&&x.noteImages.length?x.noteImages:[x.noteImage]).filter(Boolean);if(imgs.length){const wrap=document.createElement('div');wrap.className='expense-detail-images';for(const u of imgs){const im=document.createElement('img');im.className='expense-detail-img';im.src=u;im.alt='';wrap.append(im)}dlg.append(wrap)}
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();
  dlg.querySelector('[data-close2]').onclick=()=>dlg.close();
+ const openCard=dlg.querySelector('[data-open-card]');
+ if(openCard)openCard.onclick=()=>{dlg.close();openDetail(cardBy(linked.id)||linked,true)};
  dlg.querySelector('[data-edit]').onclick=()=>{dlg.close();openExpenseEditor(x)};
  dlg.addEventListener('close',()=>dlg.remove());
  document.body.append(dlg);dlg.showModal();
@@ -1217,7 +1227,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=301';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=302';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
@@ -1634,7 +1644,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
   if(reset)page=0;
   box.hidden=false;if(reset)box.textContent='正在搜索…';
   try{
-   const filter=el('coverFilter').value||'loose';
+   const filter='strict';
    const relSel=catalog.get(el('edition').value);const appid=(relSel&&relSel.custom&&relSel.custom.appid)||'';
    const r=await fetch('/api/cover-search?q='+encodeURIComponent(q)+'&kind='+kind+'&page='+page+'&filter='+filter+'&release='+encodeURIComponent(el('edition').value||'')+'&appid='+encodeURIComponent(appid)+'&platform='+(editingPlatform==='Steam'?'steam':editingPlatform==='Epic'?'epic':'ns'),{credentials:'same-origin'});
    const d=await r.json();if(!r.ok)throw Error(d.error||'搜索失败');
@@ -1646,7 +1656,6 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
     const b=document.createElement('button');b.type='button';b.className='cover-result';
     const img=new Image();img.src=x.thumb||x.url;img.alt='';img.loading='lazy';img.dataset.url=x.url;
     img.onerror=()=>{if(img.dataset.f){b.remove()}else{img.dataset.f='1';img.src=x.url}};
-    img.onload=()=>{if(img.naturalWidth<400||img.naturalHeight<400)b.remove()};
     b.append(img);b.onclick=async()=>{
      const probe=(u)=>new Promise((ok)=>{const im=new Image();im.onload=()=>ok(true);im.onerror=()=>ok(false);im.src=artPreviewUrl(u)});
      el('saveError').textContent='正在加载图片…';
@@ -1660,7 +1669,6 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
  };
  el(btnId).onclick=()=>load(true);
 }
-try{const cf=el('coverFilter');const saved=localStorage.getItem('cv-cover-filter');if(saved)cf.value=saved;cf.onchange=()=>localStorage.setItem('cv-cover-filter',cf.value)}catch{}
 bindCoverSearch('coverSearchBox','boxResults','boxImage','box','moreBox');
 
 el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage',editingSteam?'auto':'3 / 4',editingSteam)};

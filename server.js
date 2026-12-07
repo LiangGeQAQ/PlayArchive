@@ -30,6 +30,41 @@ function steamFetch(url) {
     try { return execFileSync('/usr/bin/curl', ['-sL', '-m', '30', url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8'); } catch { return ''; }
   }
 }
+const steamAppCache = new Map();
+function steamNorm(s) {
+  return String(s || '').normalize('NFKC').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）\[\]™®]+/g, '');
+}
+function steamAppIdFor(q) {
+  const key = String(q || '').trim().toLowerCase();
+  if (!key) return '';
+  const hit = steamAppCache.get('q:' + key);
+  if (hit !== undefined) return hit;
+  let appid = '';
+  try {
+    const raw = steamFetch('https://store.steampowered.com/api/storesearch/?term=' + encodeURIComponent(q) + '&l=english&cc=us');
+    const data = JSON.parse(raw);
+    const items = (Array.isArray(data.items) ? data.items : []).filter((x) => x && x.id && x.name);
+    const nq = steamNorm(q);
+    const exact = items.find((x) => steamNorm(x.name) === nq);
+    const clean = items.find((x) => !/\b(demo|dlc|soundtrack|ost|pass)\b/i.test(String(x.name || '')));
+    appid = String((exact || clean || items[0] || {}).id || '');
+  } catch {}
+  steamAppCache.set('q:' + key, appid);
+  return appid;
+}
+function steamAppDetails(appid) {
+  const key = 'app:' + String(appid);
+  const hit = steamAppCache.get(key);
+  if (hit !== undefined) return hit;
+  let data = null;
+  try {
+    const raw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + encodeURIComponent(appid) + '&l=english&cc=us');
+    const parsed = JSON.parse(raw);
+    data = parsed && parsed[String(appid)] && parsed[String(appid)].data || null;
+  } catch {}
+  steamAppCache.set(key, data);
+  return data;
+}
 function parseSteamSearch(raw) {
   const events = [];
   try {
@@ -736,18 +771,24 @@ async function handleApi(req, res, url) {
           officialArt = hit.original || Object.values(hit.regional || {}).map((x) => x && x.original).find(Boolean) || '';
         }
       } catch {}
-      let results = await searchCovers(q, searchParams.get('kind') === 'cart' ? 'cart' : 'box', Math.max(0, Number(searchParams.get('page')) || 0), ['strict','loose','off'].includes(searchParams.get('filter')) ? searchParams.get('filter') : 'loose', alt, String(searchParams.get('platform')||'ns').toLowerCase());
+      let results = await searchCovers(q, searchParams.get('kind') === 'cart' ? 'cart' : 'box', Math.max(0, Number(searchParams.get('page')) || 0), ['strict','loose','off'].includes(searchParams.get('filter')) ? searchParams.get('filter') : 'strict', alt, String(searchParams.get('platform')||'ns').toLowerCase());
       // 第一张始终优先官网/本地官方封面；没有官方图才用搜索结果占位
       if (officialArt) {
         const officialUrl = '/library/' + String(officialArt).replace(/^\/+/, '');
         results = [{ url: officialUrl, thumb: officialUrl, title: '官方封面', pageUrl: '', official: true }, ...results.filter((r) => r.url !== officialUrl)];
-      } else if (appidParam) {
-        const assetBase = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' + appidParam + '/';
-        const pageUrl = 'https://store.steampowered.com/app/' + appidParam + '/';
+      }
+      const platform = String(searchParams.get('platform') || 'ns').toLowerCase();
+      const resolvedAppid = appidParam || (platform === 'steam' && q ? steamAppIdFor(q) : '');
+      if (resolvedAppid) {
+        const assetBase = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' + resolvedAppid + '/';
+        const pageUrl = 'https://store.steampowered.com/app/' + resolvedAppid + '/';
+        const detail = steamAppDetails(resolvedAppid);
         const official = [
           { url: assetBase + 'library_600x900_2x.jpg', thumb: assetBase + 'library_600x900_2x.jpg', title: '官方库封面 2x', pageUrl, official: true },
           { url: assetBase + 'library_600x900.jpg', thumb: assetBase + 'library_600x900.jpg', title: '官方库封面', pageUrl, official: true },
         ];
+        if (detail?.header_image) official.push({ url: detail.header_image, thumb: detail.header_image, title: '官方横幅', pageUrl, official: true });
+        if (detail?.capsule_image) official.push({ url: detail.capsule_image, thumb: detail.capsule_image, title: '官方胶囊图', pageUrl, official: true });
         const urls = new Set(official.map((x) => x.url));
         results = [...official, ...results.filter((r) => !urls.has(r.url))];
       }
