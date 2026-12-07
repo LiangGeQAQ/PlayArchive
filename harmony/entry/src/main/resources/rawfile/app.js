@@ -761,7 +761,7 @@ function render(){
    const gridWrap=document.createElement('div');gridWrap.className='cardgrid wish-grid';el('other').append(gridWrap);
    if(allTags.length){
     const bar=el('wishTagbar');
-    const all=document.createElement('button');all.type='button';all.className='filter-chip'+(wishTags.size?'':' on');all.textContent=t('清除筛选');
+    const all=document.createElement('button');all.type='button';all.className='filter-chip'+(wishTags.size?'':' on');all.textContent=t('重置');
     all.onclick=()=>{wishTags.clear();render()};bar.append(all);
     for(const tag of allTags){const b2=document.createElement('button');b2.type='button';b2.className='filter-chip'+(wishTags.has(tag)?' on':'');b2.textContent=tag;b2.onclick=()=>{wishTags.has(tag)?wishTags.delete(tag):wishTags.add(tag);render()};bar.append(b2)}
    }
@@ -901,7 +901,7 @@ async function renderExpenses(){
   const viewTabs='<div class="exp-heat-views" role="group" aria-label="热力图视图"><button type="button" data-hv="day"'+(heatView==='day'?' class="on"':'')+' aria-pressed="'+(heatView==='day')+'">日</button><button type="button" data-hv="month"'+(heatView==='month'?' class="on"':'')+' aria-pressed="'+(heatView==='month')+'">月</button><button type="button" data-hv="year"'+(heatView==='year'?' class="on"':'')+' aria-pressed="'+(heatView==='year')+'">年</button></div>';
 
   heat=viewTabs+heat;
-  root.innerHTML='<div class="expense-toolbar"><label class="exp-filter">年<select id="expYear">'+yearOpts+'</select></label><label class="exp-filter">月<select id="expMonth">'+monthOpts+'</select></label><label class="exp-filter">日<select id="expDay">'+dayOpts+'</select></label><button type="button" class="action-chip" id="expAll">清除筛选</button><label class="exp-filter">排序<select id="expSort">'+sortOpts+'</select></label><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div>'+heat+'<div id="expenseList" class="expense-list"></div>';
+  root.innerHTML='<div class="expense-toolbar"><label class="exp-filter">年<select id="expYear">'+yearOpts+'</select></label><label class="exp-filter">月<select id="expMonth">'+monthOpts+'</select></label><label class="exp-filter">日<select id="expDay">'+dayOpts+'</select></label><button type="button" class="action-chip" id="expAll">重置</button><label class="exp-filter">排序<select id="expSort">'+sortOpts+'</select></label><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div>'+heat+'<div id="expenseList" class="expense-list"></div>';
   el('expYear').onchange=e=>{expenseFilter.year=e.target.value;if(!expenseFilter.year){expenseFilter.month='';expenseFilter.day=''}renderExpenses()};
   el('expMonth').onchange=e=>{expenseFilter.month=e.target.value;renderExpenses()};
   el('expDay').onchange=e=>{expenseFilter.day=e.target.value;renderExpenses()};
@@ -1021,10 +1021,9 @@ function openFilterPanel(){
  document.body.append(dlg);dlg.showModal();
  const range=dlg.querySelector('[data-range]'),box=dlg.querySelector('[data-platforms]');
  const mk=(label,cls,fn)=>{const b=document.createElement('button');b.type='button';b.className='filter-option'+(cls?' '+cls:'');b.textContent=label;b.onclick=fn;return b};
- const rangeAll=mk(t('清除筛选'),'',()=>{staged.platforms.clear();staged.recent=false;staged.fav=false;sync()});
  const recentBtn=mk(t('近期入库'),'',()=>{staged.recent=!staged.recent;sync()});
  const favBtn=mk(t('收藏'),'',()=>{staged.fav=!staged.fav;sync()});
- range.append(rangeAll,recentBtn,favBtn);
+ range.append(recentBtn,favBtn);
  const checks=[];
  if(!allPlatforms.length){const p=document.createElement('p');p.className='note';p.textContent=t('暂无平台');box.append(p)}
  const platAll=mk(t('全选'),'filter-master',()=>{staged.platforms.clear();sync()});

@@ -454,6 +454,6 @@ html.dark .exp-bar[data-l="3"]{background:#6da37e}html.dark .exp-bar[data-l="4"]
 /* 收藏页分组标题与上方操作栏留白 */
 .fav-group h3{margin:18px 0 10px}
 .fav-page{padding-top:6px}
-/* 心愿单/消费记录页面底色通铺（滚动到底不截断） */
+/* 心愿单/消费记录：与发售时间线一致——外层 #EBF0EB 边距，内层纸色通高（滚动到底不截断） */
+#pages.page-list{background:#EBF0EB}
 main.page-list{background:#fafbf7;min-height:100%}
-#pages.page-list,html #pages.page-list{background:#fafbf7}
