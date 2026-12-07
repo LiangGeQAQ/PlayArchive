@@ -26,3 +26,5 @@ public/library/
 
 task.md
 result.md
+.agent/task-snapshot.md
+.agent/dbg-task3.md
