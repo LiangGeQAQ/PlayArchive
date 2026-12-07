@@ -269,3 +269,6 @@ html.dark .fav-toggle.on{color:#e8b84b}
 @media(max-width:480px){.filter-platforms{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #filters .filter-btn{font-size:14px;border-radius:999px;color:var(--text);background:var(--surface)}
 #filters .filter-btn.on{background:var(--selected);border-color:var(--active);color:var(--active)}
+#filters .filter-btn{border:0;border-radius:0;background:transparent;min-width:40px;padding:0 6px;color:var(--text);box-shadow:none;font-size:14px}
+#filters .filter-btn.on{background:transparent;border:0;color:var(--active)}
+#filters .filter-btn:focus-visible{outline:2px solid var(--active);outline-offset:2px}
