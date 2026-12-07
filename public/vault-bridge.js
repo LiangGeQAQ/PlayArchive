@@ -724,10 +724,16 @@
       if (url) window.open(url, '_blank', 'noopener');
     },
     exportFile(text) {
+      const name = 'playarchive-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      /* 鸿蒙壳内 a[download] 不触发下载：优先走壳的保存对话框 */
+      try {
+        const cv = window.CVShell;
+        if (cv && cv.isHarmony && typeof cv.saveFile === 'function' && cv.saveFile(name, text)) return;
+      } catch { /* fall through */ }
       const blob = new Blob([text], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'nsvault-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.download = name;
       document.body.append(a);
       a.click();
       a.remove();

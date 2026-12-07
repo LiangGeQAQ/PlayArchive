@@ -1579,8 +1579,39 @@ function editRecord(c,wish){
 }
 for(const [btn,file,input] of [['uploadBox','boxFile','boxImage']]){
  el(btn).onclick=()=>el(file).click();
- el(file).onchange=async()=>{const f=el(file).files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
+ el(file).onchange=async()=>{const f=el(file).files[0];if(!f)return;
+  /* 离线壳没有服务器 /api/upload：本机图片直接转 JPEG dataURL 保存 */
+  if(!VaultLibrary.online()){
+   el('saveError').textContent='正在处理图片…';
+   try{
+    const data=await fileToDataURL(f);
+    el(input).value=data;cropDrafts[input]=null;syncArtPreviews();el('saveError').textContent='已使用本机图片';
+    openCropEditor(input,editingSteam?'auto':'3 / 4',editingSteam);
+   }catch(e){el('saveError').textContent='图片读取失败：'+String(e&&e.message||e)}
+   finally{el(file).value=''}
+   return;
+  }
+  const fd=new FormData();fd.append('file',f);
   try{const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');el(input).value=d.urls[0];cropDrafts[input]=null;syncArtPreviews();el('saveError').textContent='已上传';openCropEditor(input,editingSteam?'auto':'3 / 4',editingSteam)}catch(e){el('saveError').textContent=String(e.message||e)}finally{el(file).value=''}};
+}
+/* 本机图片文件 → 压缩 JPEG dataURL（离线保存封面用）；createImageBitmap 失败时走 <img> 兜底 */
+async function fileToDataURL(file){
+ let source=null,width=0,height=0;
+ try{
+  source=await createImageBitmap(file);
+  width=source.width;height=source.height;
+ }catch{
+  const url=URL.createObjectURL(file);
+  try{
+   source=await new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=url});
+   width=source.naturalWidth;height=source.naturalHeight;
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),2000)}
+ }
+ const scale=Math.min(1,1400/Math.max(width||1,height||1));
+ const w=Math.max(1,Math.round((width||1)*scale)),h=Math.max(1,Math.round((height||1)*scale));
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+ canvas.getContext('2d').drawImage(source,0,0,w,h);
+ return canvas.toDataURL('image/jpeg',.86);
 }
  function artPreviewUrl(v){return offlineCover(/^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v)}
 function loadArtImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=artPreviewUrl(url)})}

@@ -25,6 +25,16 @@
       } catch (e) { /* ignore */ }
       return '';
     },
+    /** 导出文本到用户选择的位置（系统保存对话框）；返回 false 表示当前环境不支持（退回浏览器下载） */
+    saveFile: function (name, content) {
+      try {
+        if (native && typeof native.saveFile === 'function') {
+          native.saveFile(String(name || ''), String(content || ''));
+          return true;
+        }
+      } catch (e) { /* ignore */ }
+      return false;
+    },
     /** 读壳侧同步暂存；非鸿蒙环境恒为空串 */
     readStash: function () {
       try {

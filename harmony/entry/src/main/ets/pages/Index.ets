@@ -2,7 +2,7 @@ import { preferences } from '@kit.ArkData';
 import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
-import { fileIo } from '@kit.CoreFileKit';
+import { fileIo, picker } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
 import { util, url as Url } from '@kit.ArkTS';
 import { SettingsDialog } from './SettingsDialog';
@@ -39,17 +39,19 @@ class HarmonyShellProxy {
   private netTextFn: (url: string, cbId: string) => void = () => {};
   private netImageFn: (url: string, cbId: string) => void = () => {};
   private serverOriginFn: () => string = () => '';
+  private saveFileFn: (name: string, content: string) => void = () => {};
   private stash: string = '';
 
   constructor(fn: () => void, stashPersist: (payload: string) => void, offlinePrepared: (payload: string) => void,
     netText: (url: string, cbId: string) => void, netImage: (url: string, cbId: string) => void,
-    serverOrigin: () => string = () => '') {
+    serverOrigin: () => string = () => '', saveFile: (name: string, content: string) => void = () => {}) {
     this.openSettingsFn = fn;
     this.stashPersistFn = stashPersist;
     this.offlinePreparedFn = offlinePrepared;
     this.netTextFn = netText;
     this.netImageFn = netImage;
     this.serverOriginFn = serverOrigin;
+    this.saveFileFn = saveFile;
   }
 
   /** 启动时从文件恢复暂存（内存镜像供 readStash 同步读） */
@@ -59,6 +61,11 @@ class HarmonyShellProxy {
 
   openSettings(): void {
     this.openSettingsFn();
+  }
+
+  /** 导出文本到用户选择的位置（系统保存对话框；WebView 内 a[download] 无反应） */
+  saveFile(name: string, content: string): void {
+    this.saveFileFn(name, content);
   }
 
   /** 已配置服务器地址（离线壳按需从服务器现拉封面等资源用；未配置返回空串） */
@@ -123,7 +130,9 @@ struct Index {
     this.netFetchAsync(url, cbId, false);
   }, (url: string, cbId: string) => {
     this.netFetchAsync(url, cbId, true);
-  }, () => this.serverUrl);
+  }, () => this.serverUrl, (name: string, content: string) => {
+    this.saveTextToUser(name, content);
+  });
   private stashPath: string = '';
   private prepTimer: number = -1;
   private offlinePrepPending: boolean = false;
@@ -230,6 +239,29 @@ struct Index {
       return '地址无效';
     }
     return '';
+  }
+
+  /** 导出文本到用户选择的位置（系统保存对话框）；WebView 内 a[download] 不触发下载 */
+  private async saveTextToUser(name: string, content: string): Promise<void> {
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      const options = new picker.DocumentSaveOptions();
+      options.newFileNames = [name.length > 0 ? name : 'playarchive-backup.json'];
+      const docPicker = new picker.DocumentViewPicker(ctx);
+      const uris = await docPicker.save(options);
+      if (uris.length === 0) {
+        return;
+      }
+      const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(file.fd, content);
+      } finally {
+        fileIo.closeSync(file);
+      }
+      promptAction.showToast({ message: '备份已导出' });
+    } catch (err) {
+      promptAction.showToast({ message: '导出已取消' });
+    }
   }
 
   private async netFetchAsync(url: string, cbId: string, asImage: boolean): Promise<void> {
@@ -630,10 +662,12 @@ struct Index {
       .geolocationAccess(false)
       .multiWindowAccess(false)
       .zoomAccess(false)
+      .darkMode(WebDarkMode.Auto)
+      .forceDarkAccess(false)
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile'],
         controller: this.controller
       })
       .onPageBegin(() => {
@@ -691,10 +725,12 @@ struct Index {
       .geolocationAccess(false)
       .multiWindowAccess(false)
       .zoomAccess(false)
+      .darkMode(WebDarkMode.Auto)
+      .forceDarkAccess(false)
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile'],
         controller: this.controller
       })
       .onInterceptRequest((event: OnInterceptRequestEvent) => {
