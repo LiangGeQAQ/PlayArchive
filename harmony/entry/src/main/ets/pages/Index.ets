@@ -5,7 +5,6 @@ import { promptAction } from '@kit.ArkUI';
 import { fileIo } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
 import { util, url as Url } from '@kit.ArkTS';
-import BuildProfile from '../../../../build/default/generated/profile/default/BuildProfile';
 import { SettingsDialog } from './SettingsDialog';
 import { WebFilePicker } from '../common/WebFilePicker';
 import { RawfileInterceptor } from '../common/RawfileInterceptor';
@@ -106,8 +105,6 @@ struct Index {
   private dialog: CustomDialogController | null = null;
   private watchdog: number = -1;
   private interceptor: RawfileInterceptor = new RawfileInterceptor(getContext(this) as common.UIAbilityContext);
-  private isRelease: boolean = false;
-  private navToastAt: number = 0;
   private shellProxy: HarmonyShellProxy = new HarmonyShellProxy(() => {
     this.openSettings(false);
   }, (payload: string) => {
@@ -125,7 +122,6 @@ struct Index {
 
   aboutToAppear(): void {
     const ctx = getContext(this) as common.UIAbilityContext;
-    this.isRelease = !BuildProfile.DEBUG;
     this.stashPath = ctx.filesDir + STASH_FILE;
     this.restoreStash();
     this.loadSettings();
@@ -215,26 +211,17 @@ struct Index {
     }
   }
 
-  /** 桥接联网请求：release 构建限制为不可用；debug 仅放行 Steam 相关域名 */
+  /** 桥接联网请求：仅校验 URL 合法性（http/https） */
   private netAllowed(url: string): string {
-    if (this.isRelease) {
-      return '当前版本不支持离线联网搜索';
-    }
-    let host = '';
-    let isHttps = false;
     try {
       const u = new Url.URL(url);
-      host = u.hostname;
-      isHttps = u.protocol === 'https:';
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') {
+        return '仅支持 HTTP/HTTPS 地址';
+      }
     } catch (err) {
       return '地址无效';
     }
-    if (!isHttps) {
-      return '仅支持 HTTPS 地址';
-    }
-    const ok = host === 'store.steampowered.com' || host === 'api.steampowered.com'
-      || host.endsWith('.steamstatic.com') || host.endsWith('.steamcdn-a.akamaihd.net');
-    return ok ? '' : '不支持的站点';
+    return '';
   }
 
   private async netFetchAsync(url: string, cbId: string, asImage: boolean): Promise<void> {
@@ -277,48 +264,6 @@ struct Index {
     } catch (err) {
       /* 页面已跳转时静默丢弃 */
     }
-  }
-
-  /** release 构建限制外部网页跳转：仅放行离线壳与已配置服务器同源地址 */
-  private blockExternalNav(rawUrl: string): boolean {
-    if (!this.isRelease) {
-      return false;
-    }
-    if (!/^https?:/i.test(rawUrl)) {
-      return false;
-    }
-    let origin = '';
-    try {
-      origin = new Url.URL(rawUrl).origin;
-    } catch (err) {
-      return false;
-    }
-    let homeOrigin = '';
-    try {
-      homeOrigin = new Url.URL(RawfileInterceptor.homeUrl()).origin;
-    } catch (err) {
-      /* 解析失败不拦截 */
-    }
-    if (origin === homeOrigin) {
-      return false;
-    }
-    if (this.serverUrl.length > 0) {
-      let srvOrigin = '';
-      try {
-        srvOrigin = new Url.URL(this.serverUrl).origin;
-      } catch (err) {
-        /* 服务器地址非法时不放行 */
-      }
-      if (origin === srvOrigin) {
-        return false;
-      }
-    }
-    const now = Date.now();
-    if (now - this.navToastAt > 3000) {
-      this.navToastAt = now;
-      promptAction.showToast({ message: '发布版本已限制外部网页跳转' });
-    }
-    return true;
   }
 
   /** 刷新原生返回键可见性（Web 历史可回退时显示左上角返回键，2in1/平板无返回手势场景兜底） */
@@ -666,9 +611,6 @@ struct Index {
       .geolocationAccess(false)
       .multiWindowAccess(false)
       .zoomAccess(false)
-      .onLoadIntercept((event) => {
-        return this.blockExternalNav(event.data.getRequestUrl());
-      })
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
@@ -730,9 +672,6 @@ struct Index {
       .geolocationAccess(false)
       .multiWindowAccess(false)
       .zoomAccess(false)
-      .onLoadIntercept((event) => {
-        return this.blockExternalNav(event.data.getRequestUrl());
-      })
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
