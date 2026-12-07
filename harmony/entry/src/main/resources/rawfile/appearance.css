@@ -434,3 +434,13 @@ html.dark .exp-bar[data-l="1"]{background:#3c5f4a}html.dark .exp-bar[data-l="2"]
 html.dark .exp-bar[data-l="3"]{background:#6da37e}html.dark .exp-bar[data-l="4"]{background:#8fc49c}
 /* 设置-优先级平台 logo */
 .platform-row-icon{width:28px;height:20px;object-fit:contain;flex:none}
+
+/* 横幅/自定义封面按钮高亮（与封面模式按钮一致） */
+#hdrBanner[aria-pressed=true],#hdrFan[aria-pressed=true],#detailBanner[aria-pressed=true]{background:var(--selected);color:var(--active)}
+/* 标签行：输入与按钮等高 */
+.tag-add{align-items:end}
+.tag-add label{display:grid;gap:4px}
+.tag-add input{height:44px;width:100%}
+.tag-add .action-chip{height:44px;min-height:44px;padding:0 16px}
+/* 自定义封面块与封面图块间距 */
+.art-group.fan-group{margin-top:10px}

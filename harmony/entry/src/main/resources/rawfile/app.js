@@ -215,7 +215,7 @@ const platformIcon=p=>PLATFORM_ICONS[String(p).toUpperCase()]||'';
 const savePlatforms=()=>localStorage.setItem('vault-platforms',JSON.stringify([...state.platforms]));
 let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
-const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false'});
+const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false',fanImage:c&&c.fanImage||''});
 const cropDrafts={boxImage:null,cartImage:null};
 let coverAspectDraft=null,editingSteam=false,editingPlatform='NS';
 let msrpAutoValue='';
@@ -1510,6 +1510,7 @@ function editRecord(c,wish){
   el('msrp').value=msrpAmount||'';el('msrpCurrency').value=msrpCurrency;updateMsrpCurrency();
  el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.cartImage||existing?.boxImage||(existing?.custom?.cover?'data:image/jpeg;base64,'+existing.custom.cover:'')||(selectedRelease?.custom?.cover?'data:image/jpeg;base64,'+selectedRelease.custom.cover:'');cropDrafts.boxImage=existing?.cartCrop||existing?.boxCrop||null;syncArtPreviews();
  el('physicalEdition').value=existing?.physicalEdition||(editingSteam?'数字版':'');
+ el('fanImage').value=existing?.fanImage||'';syncFanPreview();
  const rd0=existing?.releaseDate||selectedRelease?.releaseDate||(c.date&&c.date!=='—'?c.date:'');el('releaseDate').value=String(rd0).slice(0,10);
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  linkDrafts=(existing?.links||[]).map(l=>({label:l.label||'',url:l.url||''}));
@@ -1528,6 +1529,7 @@ function editRecord(c,wish){
   el('previewFan').hidden=!faceArt(edition,region).fan;
   el('previewFan').onclick=()=>{
    const sample=makeCard(edition.id,region),spec=faceSpec(sample);
+   spec.fanImage=(el('fanImage')&&el('fanImage').value.trim())||'';
    spec.code=el('printed').value.trim()||spec.code;
    for(const [id,fan] of [['originalFace',false],['fanFace',true]])el(id).replaceChildren(faceElement({...spec,fan}));
    el('fanPreview').showModal();
@@ -1582,6 +1584,7 @@ function editRecord(c,wish){
   const coverImage=el('boxImage').value.trim();
   if(coverImage){entry.boxImage=coverImage;entry.cartImage=coverImage}else{delete entry.boxImage;delete entry.cartImage}
   if(coverImage&&cropDrafts.boxImage){entry.boxCrop=cropDrafts.boxImage;entry.cartCrop=cropDrafts.boxImage}else{delete entry.boxCrop;delete entry.cartCrop}
+  const fanImage=el('fanImage').value.trim();if(fanImage)entry.fanImage=fanImage;else delete entry.fanImage;
   const aspect=cropDrafts.boxImage?.aspect||coverAspectDraft;if(coverImage&&aspect)entry.coverAspect=aspect;else delete entry.coverAspect
   if(physicalEdition)entry.physicalEdition=physicalEdition;else delete entry.physicalEdition;
   const pattern=catalog.get(release).gen===1?/^L[A-D]-[A-Z0-9]-[A-Z0-9]{5}-[A-Z0-9]{3,4}$/:/^L[BNP]-[A-Z0-9]{5}-[A-Z0-9]{3,4}-[A-Z0-9]$/;
@@ -1872,6 +1875,19 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
  el(btnId).onclick=()=>load(true);
 }
 bindCoverSearch('coverSearchBox','boxResults','boxImage','box','moreBox');
+function syncFanPreview(){const m=el('fanMedia'),img=el('fanPreview'),input=el('fanImage');if(!m||!input)return;const v=input.value.trim();m.hidden=!v;if(v&&img)img.src=artPreviewUrl(v)}
+{
+ const input=el('fanImage');
+ if(input){
+  input.addEventListener('input',()=>syncFanPreview());
+  const up=el('uploadFan'),file=el('fanFile');
+  if(up)up.onclick=()=>file.click();
+  if(file)file.onchange=async()=>{const f=file.files[0];if(!f)return;try{
+   if(!VaultLibrary.online()){input.value=await fileToDataURL(f);el('saveError').textContent='已使用本机图片'}
+   else{const fd=new FormData();fd.append('file',f);const r=await fetch('/api/upload',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'上传失败');input.value=d.urls[0];el('saveError').textContent='已上传'}
+  }catch(e){el('saveError').textContent=String(e.message||e)}finally{file.value='';syncFanPreview()}};
+ }
+}
 
 el('cropBox').onclick=()=>{if(!el('boxImage').value.trim()){el('saveError').textContent='先上传或选择盒子图，再裁剪';el('boxFile').click();return}openCropEditor('boxImage',editingSteam?'auto':'3 / 4',editingSteam)};
 
