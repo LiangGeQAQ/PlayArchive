@@ -34,8 +34,9 @@ export struct SettingsDialog {
   }
 
   build() {
-    Column({ space: 14 }) {
-      Row({ space: 10 }) {
+    Scroll() {
+      Column({ space: 14 }) {
+        Row({ space: 10 }) {
         Image($r('app.media.app_icon'))
           .width(38)
           .height(38)
@@ -132,10 +133,12 @@ export struct SettingsDialog {
             }
           })
       }
+      }
+      .padding(22)
+      .width('100%')
     }
-    .padding(22)
     .width('88%')
-    .constraintSize({ maxWidth: 460 })
+    .constraintSize({ maxWidth: 460, maxHeight: '86%' })
     .backgroundColor('#FBFCF9')
     .borderRadius(16)
   }
