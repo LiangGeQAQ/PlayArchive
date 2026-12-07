@@ -180,6 +180,7 @@ const names={shelf:'陈列架',wish:'心愿单',expenses:'消费记录',timeline
 const state={tab:'shelf',gen:0,platforms:new Set(),selected:owned[0]?.id,fan:localStorage.getItem('vault-fan')==='true',search:false,query:'',detail:null,favOnly:false,recentOnly:false,wishView:'wish'};
 let favPinOn=localStorage.getItem('cv-pin-favorites')!=='false',favExpanded=false;
 let shelfItems=[],sortHintTimer=0,layoutSwap=localStorage.getItem('cv-layout-swap')==='1';
+let albumKey='';
 function sortInitial(text){
  const chars=[...String(text||'').normalize('NFKC')];
  for(const c of chars){
@@ -336,8 +337,10 @@ async function toggleFavorite(c){
   message='已收藏，并加入心愿单';
  }
  uiToast(message);
- render();
- if(state.detail===c.id)openDetail(cardBy(c.id),false);
+ if(state.detail===c.id){
+  const cur=cardBy(c.id);
+  if(cur)detailActions(cur);
+ }else render();
 }
 function shelfOrder(list){
  if(!favPinOn)return list;
@@ -727,7 +730,7 @@ function render(){
    const gridWrap=document.createElement('div');gridWrap.className='cardgrid wish-grid';el('other').append(gridWrap);
    if(allTags.length){
     const bar=el('wishTagbar');
-    const all=document.createElement('button');all.type='button';all.className='filter-chip'+(wishTags.size?'':' on');all.textContent=t('全部');
+    const all=document.createElement('button');all.type='button';all.className='filter-chip'+(wishTags.size?'':' on');all.textContent=t('清除筛选');
     all.onclick=()=>{wishTags.clear();render()};bar.append(all);
     for(const tag of allTags){const b2=document.createElement('button');b2.type='button';b2.className='filter-chip'+(wishTags.has(tag)?' on':'');b2.textContent=tag;b2.onclick=()=>{wishTags.has(tag)?wishTags.delete(tag):wishTags.add(tag);render()};bar.append(b2)}
    }
@@ -833,7 +836,7 @@ async function renderExpenses(){
    }
   }
   const heat='<div class="exp-heat"><h3><span>'+heatYear+' 年消费热力图</span><span>合计 '+moneyText(heatSum)+'</span></h3><div class="exp-heat-grid"><span></span>'+Array.from({length:31},(_,i)=>'<span class="exp-heat-d">'+((i===0||(i+1)%5===0)?(i+1):'')+'</span>').join('')+cells+'</div></div>';
-  root.innerHTML='<div class="expense-toolbar"><label class="exp-filter">年<select id="expYear">'+yearOpts+'</select></label><label class="exp-filter">月<select id="expMonth">'+monthOpts+'</select></label><label class="exp-filter">日<select id="expDay">'+dayOpts+'</select></label><button type="button" class="action-chip" id="expAll">全部</button><label class="exp-filter">排序<select id="expSort">'+sortOpts+'</select></label><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div>'+heat+'<div id="expenseList" class="expense-list"></div>';
+  root.innerHTML='<div class="expense-toolbar"><label class="exp-filter">年<select id="expYear">'+yearOpts+'</select></label><label class="exp-filter">月<select id="expMonth">'+monthOpts+'</select></label><label class="exp-filter">日<select id="expDay">'+dayOpts+'</select></label><button type="button" class="action-chip" id="expAll">清除筛选</button><label class="exp-filter">排序<select id="expSort">'+sortOpts+'</select></label><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div>'+heat+'<div id="expenseList" class="expense-list"></div>';
   el('expYear').onchange=e=>{expenseFilter.year=e.target.value;if(!expenseFilter.year){expenseFilter.month='';expenseFilter.day=''}renderExpenses()};
   el('expMonth').onchange=e=>{expenseFilter.month=e.target.value;renderExpenses()};
   el('expDay').onchange=e=>{expenseFilter.day=e.target.value;renderExpenses()};
@@ -939,13 +942,13 @@ function openFilterPanel(){
  document.body.append(dlg);dlg.showModal();
  const range=dlg.querySelector('[data-range]'),box=dlg.querySelector('[data-platforms]');
  const mk=(label,cls,fn)=>{const b=document.createElement('button');b.type='button';b.className='filter-option'+(cls?' '+cls:'');b.textContent=label;b.onclick=fn;return b};
- const rangeAll=mk(t('全部'),'',()=>{staged.platforms.clear();staged.recent=false;staged.fav=false;sync()});
+ const rangeAll=mk(t('清除筛选'),'',()=>{staged.platforms.clear();staged.recent=false;staged.fav=false;sync()});
  const recentBtn=mk(t('近期入库'),'',()=>{staged.recent=!staged.recent;sync()});
  const favBtn=mk(t('收藏'),'',()=>{staged.fav=!staged.fav;sync()});
  range.append(rangeAll,recentBtn,favBtn);
  const checks=[];
  if(!allPlatforms.length){const p=document.createElement('p');p.className='note';p.textContent=t('暂无平台');box.append(p)}
- const platAll=mk(t('全部'),'filter-master',()=>{staged.platforms.clear();sync()});
+ const platAll=mk(t('全选'),'filter-master',()=>{staged.platforms.clear();sync()});
  box.append(platAll);
  for(const p of allPlatforms){
   const label=document.createElement('label');label.className='filter-platform';
@@ -980,6 +983,7 @@ function openFilterPanel(){
 }
 async function openDetail(c,push=true,keepView=false){
  const keep=keepView&&viewer?{yaw:viewer.yaw.rotation.y,pitch:viewer.pitch.rotation.x}:null;
+ const prevDetail=state.detail;
  const v=++version;if(push){returnFocus=document.activeElement;play('open-card')}state.detail=c.id;
  if(push)history.pushState({screen:'detail'},'','#card-'+c.id);
  el('app').inert=true;el('detail').hidden=false;el('detail').scrollTop=0;el('fields').parentElement.scrollTop=0;el('close').focus();
@@ -1066,7 +1070,8 @@ async function openDetail(c,push=true,keepView=false){
   el('fields').append(textButton(t('查看发售来源'),()=>VaultLibrary.openSource(source),'back'));
  }
  el('gameAlbum').hidden=!!c.wish;
- if(c.wish)closeAlbum(el('gameAlbum'));else showAlbum(el('gameAlbum'),currentRelease.game,t);
+ if(c.wish){closeAlbum(el('gameAlbum'));albumKey=''}
+ else if(prevDetail!==c.id||albumKey!==currentRelease.game){showAlbum(el('gameAlbum'),currentRelease.game,t);albumKey=currentRelease.game}
  detailActions(c);
  if(false){
   viewer?.close();el('model').classList.remove('model-ready');el('flat').hidden=true;
