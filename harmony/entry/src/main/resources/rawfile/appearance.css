@@ -308,3 +308,26 @@ html.dark #nav button.on::before{background:#304a3b}
 .expense-row{border-color:var(--line);border-radius:12px;background:var(--surface)}
 html.dark .wish-tagbar .filter-chip{background:var(--field);border-color:var(--line);color:var(--muted)}
 html.dark .wish-tagbar .filter-chip.on{background:var(--selected);border-color:var(--active);color:var(--active)}
+
+/* 心愿单 / 消费记录：和发售时间线共用居中页宽与绿色系卡片 */
+main.page-list{
+ max-width:1120px;margin-inline:auto;
+ --line:#dbe3d8;--surface:#fff;--raised:#f3f6f1;--selected:#e7eee6;
+ --active:#205c43;--text:#213b32;--muted:#64776b;--field:#fff;
+ color:var(--text);
+}
+main.page-list .expenses{max-width:none;margin:14px auto 28px;padding:0}
+main.page-list .wish-open{max-width:none!important;width:100%;padding-inline:0}
+main.page-list .gridcard,main.page-list .expense-row,main.page-list .exp-heat{
+ border-color:#dbe3d8;border-radius:14px;background:#fff;
+}
+main.page-list .seg-switch{border-color:#dbe3d8;background:#fff}
+main.page-list .seg-switch button.on{background:#e7eee6;color:#205c43}
+main.page-list .wish-tagbar .filter-chip{border-color:#cbd7ce;background:#fff;color:#4d6b58}
+main.page-list .wish-tagbar .filter-chip.on{background:#e4efe6;border-color:#9fbfa9;color:#1f5c40}
+main.page-list .exp-filter{color:#64776b}
+main.page-list .exp-filter select{border-color:#dbe3d8;background:#fff}
+main.page-list .expense-toolbar #addExpense{background:#205c43;border-color:#205c43}
+main.page-list .expense-total{color:#4d6b58}
+main.page-list .expense-row:hover{background:#f4f9f4}
+main.page-list #other{max-width:none;width:100%;margin-inline:0}
