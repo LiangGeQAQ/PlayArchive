@@ -168,9 +168,13 @@ dialog.choice-sheet{width:min(440px,94vw);max-width:100%;max-height:85dvh;border
 #detailMenu button:active {background:var(--raised)}
 #menuWrap {position:relative}
 #appMenu {position:absolute;inset-inline-end:0;top:100%;min-width:150px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px #0002;z-index:7}
-#appMenu button {display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:0 14px;text-align:start;border-radius:8px}
+#appMenu button {display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 14px;text-align:start;border-radius:8px}
+#appMenu button svg {width:17px;height:17px;flex:none;color:var(--muted)}
 #appMenu button:active {background:var(--raised)}
-#appMenu button[aria-pressed=true]::after {content:"✓";color:var(--active);font-weight:700}
+#appMenu button[aria-pressed=true]::after {content:"✓";margin-left:auto;color:var(--active);font-weight:700}
+.cv-toast {position:fixed;left:50%;bottom:12vh;transform:translateX(-50%);z-index:999;padding:10px 18px;background:var(--text);color:var(--surface);border-radius:12px;font-size:.92rem;box-shadow:0 6px 20px rgb(0 0 0/.25);max-width:calc(100vw - 48px)}
+dialog.confirm-sheet {width:min(340px,calc(100vw - 40px))}
+dialog.confirm-sheet .confirm-msg {margin:10px 2px 20px;color:var(--muted);line-height:1.6}
 #sortBtn {display:flex;align-items:center;gap:5px}
 #sortBtn svg {width:15px;height:15px}
 #actions:empty {display:none}

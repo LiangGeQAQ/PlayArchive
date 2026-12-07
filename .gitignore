@@ -1,4 +1,4 @@
-data/
+﻿data/
 node_modules/
 npm-debug.log*
 *.log
@@ -21,3 +21,4 @@ tools/memory-mcp/.token
 
 # NSVault library assets (generated/downloaded, not in git)
 public/library/
+

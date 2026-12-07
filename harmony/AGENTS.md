@@ -32,9 +32,20 @@ entry/src/main/ets/
 - **离线壳数据**：网页 `vault-bridge.js` 的 `VaultLibrary.load()` 失败（拦截 404）→ 兜底 `localStorage['vault-library-v1']`；「更多→刷新」`location.reload()` 一个动作覆盖「在线重拉 / 离线重渲」两种语义
 - **WebGL 降级**：部分模拟器/设备的 ArkWeb 禁 WebGL（console 报 `disabled by enterprise policy or commandline switch`）。`app.js` 的 `noWebGL()` 启动时探测一次，不可用则陈列架走 `face2dFallback()`（paintFace 2D 卡面 + mirror2d 倒影），详情页跳过 viewer.js 直接 2D 正面（提示「当前设备显示卡带正面」），viewer 初始化抛错也有同样 catch 兜底
 - **缩略图兜底**：`card-face.js` 的 paintFace 缩略图（thumbs/）404 时回退原图，离线壳样例素材 thumbs 不全不会导致卡面空白
-- **桥接契约**：`public/harmony-shell.js` 定义 `window.CVShell`；ArkTS 侧 `javaScriptProxy` 注册 `HarmonyShell.openSettings()`，网页菜单「连接服务器」仅注入时显示
+- **桥接契约**：`public/harmony-shell.js` 定义 `window.CVShell`；ArkTS 侧 `javaScriptProxy` 注册 `HarmonyShell`（方法：`openSettings` / `offlinePrepared` / `readStash` / `clearStash` / `mergeStashed`），网页菜单「连接服务器」仅注入时显示
 - 返回键：先 `accessBackward()` 回退网页历史，退到头再退出
 - 加载失败（主框架）→ FailView，可重试或改地址
+
+## 离线 ↔ 在线双向同步
+
+断开连接时把服务器库快照带进离线壳，重新连接时把离线改动合并回服务器（v1 范围=卡带库；消费记录、相册不同步）。壳侧只做字符串搬运，合并逻辑全部在 `vault-bridge.js`（两种源共用）：
+
+- **暂存（stash）**：ArkTS `filesDir/sync-stash.json` + 内存镜像（`Index.ets` 的 `HarmonyShellProxy`），跨页/跨启动传递 JSON 字符串
+- **断开**：`Index.enterOffline()` → 在线页 `window.__vaultPrepareOffline()`（读当前库 + 预取 `/uploads`、image-proxy 封面转 dataURL，预算 6MB）→ `HarmonyShell.offlinePrepared(payload)` 写 stash → 切离线；8s 超时兜底直接切
+- **离线壳 boot**：`loadOnce` 里 `syncStash()` 消费 `kind:"offline"` → `mergeDisconnect(快照, 本地)` 求并集（同 id 服务器版胜；旧离线独有条目保留=历史上传通道）写 `vault-library-v1`，快照基线存 `vault-sync-base-v1`，封面存 `vault-offline-covers-v1` → 清 stash
+- **重连**：`Index.applyUrl()` → 在离线页 `runJavaScript` 执行搬运脚本（`FERRY_JS`）→ `HarmonyShell.mergeStashed({kind:"merge", base, offline})` 写 stash → 切在线 → 在线页 boot 三方合并 `mergeReconnect(base, offline, server)`：离线独有→上传；双方都改同一 id→`updatedAt` 新者胜（保存路径 `app.js` 已盖 `updatedAt` 时间戳，平局离线胜）；离线删除且服务器未改→删除生效；服务器未动离线改→离线版；`PUT /api/vault` 成功才清 stash，失败保留下次重试
+- **离线封面**：`window.VaultOfflineCover.resolve(url)`（vault-bridge 定义）在 `cardTexture` / `steamCoverOf` / `artPreviewUrl` 三个加载点替换 404 的 `/uploads` 相对地址
+- 测试与诊断入口：`window.VaultSyncTest = { parseArray, mergeDisconnect, mergeReconnect }`；e2e 见 `%TEMP%/deveco/webp-tools/offline-sync-test.js`（puppeteer 模拟壳桥接跑全链路）
 
 ## rawfile 同步
 
@@ -51,7 +62,7 @@ node tools/sync-web-assets.mjs public harmony/entry/src/main/resources/rawfile
 ## 构建约束
 
 - Stage 模型，`compatibleSdkVersion` 为 `5.0.0(12)`，DevEco Studio 5.0+
-- 包名 `com.lilia.cartridgevault`（上架前要改）
+- 包名 `com.liliaw.playarchive`
 - 权限只有 `ohos.permission.INTERNET`
 - 明文 HTTP：`network_config.json` 里 `cleartextTrafficPermitted = true`，为内网直连；只用 HTTPS 时改 false
 - 签名：`build-profile.json5` 的 `signingConfigs` 是空的，IDE 里开自动签名，别往仓库塞证书
@@ -109,11 +120,12 @@ curl -s localhost:8787/api/health
 
 鸿蒙端：
 
-1. 首装：弹窗填 `http://<NAS内网IP>:8787` 保存即在线；点「跳过」进离线壳（空库，可添加，数据在 localStorage）
+1. 首装：弹窗填 `http://<NAS内网IP>:8787` 保存即在线；点「跳过」/「离线使用」进离线壳（空库，可添加，数据在 localStorage）
 2. 离线壳「更多」菜单：刷新 / 连接服务器；连接后自动切在线并拉取数据
 3. 返回键：先退网页历史，再退出 App
 4. 断网/错误端口：应出现「连不上服务器」页，点重试能恢复
 5. 改 `public/` 后：重跑 sync 脚本 → 重新构建，否则 rawfile 是旧的
+6. 同步链路：在线→设置弹窗「离线使用」→离线壳应见服务器全部数据+旧离线数据；离线新增→「连接服务器」→NAS 库应出现新条目（stash 走 `sync-stash.json`，App 被杀可恢复）
 
 ## 风格约定
 

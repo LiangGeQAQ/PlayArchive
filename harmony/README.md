@@ -24,4 +24,4 @@ Stage 模型 / API 12+ 的 WebView 壳，加载自建的卡带匣网页端。
 
 ## 包名
 
-`AppScope/app.json5` 里的 `bundleName` 是 `com.lilia.cartridgevault`，上架前改成自己的。
+`AppScope/app.json5` 里的 `bundleName` 是 `com.liliaw.playarchive`。

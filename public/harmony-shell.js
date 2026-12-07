@@ -2,7 +2,13 @@
 /* 卡带匣·公共桥接契约（网页端 <-> 鸿蒙壳）
  * 鸿蒙侧 javaScriptProxy 注册对象名必须是 HarmonyShell，方法签名与本文件对齐：
  *   HarmonyShell.openSettings() : void —— 重新打开服务器地址弹窗
- * 网页端一律通过 window.CVShell 访问，不直接引用 HarmonyShell。 */
+ *   HarmonyShell.readStash() : string —— 读壳侧同步暂存（空串=无）
+ *   HarmonyShell.clearStash() : void —— 清空暂存
+ *   HarmonyShell.offlinePrepared(payload : string) : void —— 断开前快照回传（vault-bridge 调用）
+ *   HarmonyShell.mergeStashed(payload : string) : void —— 重连前离线工作集交壳暂存（壳用 runJavaScript 触发网页调用）
+ * 网页端一律通过 window.CVShell 访问，不直接引用 HarmonyShell。
+ * 暂存内容：JSON 字符串 {kind:"offline"|"merge", ...}，由 vault-bridge.js 的 syncStash 消费，
+ * 壳只做字符串搬运，不解析。 */
 (function () {
   var native = typeof window.HarmonyShell === 'object' && window.HarmonyShell !== null ? window.HarmonyShell : null;
   var api = {
@@ -11,6 +17,19 @@
     /** 请求鸿蒙壳重新打开服务器地址设置弹窗；非鸿蒙环境为 no-op */
     openSettings: function () {
       if (api.isHarmony) native.openSettings();
+    },
+    /** 读壳侧同步暂存；非鸿蒙环境恒为空串 */
+    readStash: function () {
+      try {
+        if (native && typeof native.readStash === 'function') return String(native.readStash() || '');
+      } catch (e) { /* ignore */ }
+      return '';
+    },
+    /** 清空壳侧同步暂存；非鸿蒙环境为 no-op */
+    clearStash: function () {
+      try {
+        if (native && typeof native.clearStash === 'function') native.clearStash();
+      } catch (e) { /* ignore */ }
     }
   };
   window.CVShell = api;

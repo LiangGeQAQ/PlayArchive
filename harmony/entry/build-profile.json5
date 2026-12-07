@@ -3,8 +3,19 @@
   "buildOption": {},
   "buildOptionSet": [
     {
+      "name": "debug",
+      "arkOptions": {
+        "buildProfileFields": {
+          "CV_BUILD_MODE": "debug"
+        }
+      }
+    },
+    {
       "name": "release",
       "arkOptions": {
+        "buildProfileFields": {
+          "CV_BUILD_MODE": "release"
+        },
         "obfuscation": {
           "ruleOptions": {
             "enable": false,

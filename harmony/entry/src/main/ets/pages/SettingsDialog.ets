@@ -3,6 +3,7 @@ export struct SettingsDialog {
   controller?: CustomDialogController;
   currentUrl: string = '';
   firstRun: boolean = false;
+  allowOffline: boolean = false;
   onSave: (url: string) => void = () => {};
   onSkip: () => void = () => {};
   onOffline: () => void = () => {};
@@ -116,7 +117,7 @@ export struct SettingsDialog {
           })
       }
       .width('100%')
-      if (!this.firstRun) {
+      if (!this.firstRun && this.allowOffline) {
         Button('先离线使用')
           .width('100%')
           .height(36)

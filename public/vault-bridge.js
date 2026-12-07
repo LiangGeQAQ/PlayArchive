@@ -92,9 +92,204 @@
     if (window.caches && caches.keys) caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
   }
   const STORAGE_KEY = 'vault-library-v1';
+  const SYNC_BASE_KEY = 'vault-sync-base-v1';
+  const OFFLINE_COVER_KEY = 'vault-offline-covers-v1';
   const state = { json: null, booted: false };
   let saveTimer = null;
   let pending = null;
+
+  /* ---------------- 鸿蒙壳离线/在线双向同步 ----------------
+   * 断开连接：在线页 __vaultPrepareOffline() 抓当前服务器库（base）+ 预取 /uploads 封面，
+   *   经 HarmonyShell.offlinePrepared(payload) 交壳暂存；离线壳启动时与本地库求并集后落 localStorage。
+   * 重新连接：离线页把 {base, 离线工作集} 交壳暂存（HarmonyShell.mergeStashed），
+   *   在线页启动时与当前服务器库三方合并，PUT 回服务器。
+   * 壳侧 stash 仅做字符串搬运，合并逻辑全部在本文件（两种源共用）。 */
+
+  const shellApi = () => window.CVShell;
+
+  function shellStash() {
+    try {
+      const cv = shellApi();
+      if (cv && typeof cv.readStash === 'function') return String(cv.readStash() || '');
+    } catch { /* 非鸿蒙环境 */ }
+    return '';
+  }
+
+  function clearShellStash() {
+    try {
+      const cv = shellApi();
+      if (cv && typeof cv.clearStash === 'function') cv.clearStash();
+    } catch { /* ignore */ }
+  }
+
+  function parseArray(text) {
+    try {
+      const arr = typeof text === 'string' && text ? JSON.parse(text) : null;
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
+
+  const idOf = (x) => x && typeof x === 'object' && typeof x.id === 'string' ? x.id : null;
+  const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const indexBy = (arr) => {
+    const map = new Map();
+    for (const it of arr) {
+      const id = idOf(it);
+      if (id !== null && !map.has(id)) map.set(id, it);
+    }
+    return map;
+  };
+
+  /* 断开时：服务器库 ∪ 离线本地库（同 id 以服务器为准，离线独有条目保留待回传） */
+  function mergeDisconnect(baseArr, localArr) {
+    const have = indexBy(baseArr);
+    const merged = baseArr.slice();
+    for (const it of localArr) {
+      const id = idOf(it);
+      if (id === null || have.has(id)) continue;
+      have.set(id, it);
+      merged.push(it);
+    }
+    return merged;
+  }
+
+  /* 重连时三方合并：base=断开时的服务器库，off=离线工作集，srv=当前服务器库 */
+  function mergeReconnect(baseArr, offArr, srvArr) {
+    const base = indexBy(baseArr);
+    const off = indexBy(offArr);
+    const srv = indexBy(srvArr);
+    const out = [];
+    const seen = new Set();
+    const pick = (id, item) => {
+      if (!seen.has(id)) { seen.add(id); out.push(item); }
+    };
+    for (const [id, s] of srv) {
+      const o = off.get(id);
+      const b = base.get(id);
+      if (o === undefined) {
+        if (b !== undefined && !sameJson(b, s)) { pick(id, s); continue; } /* 离线删除但服务器又改过 → 保留 */
+        if (b !== undefined) continue;                                     /* 离线删除且服务器未动 → 删除生效 */
+        pick(id, s);                                                       /* 断开期间服务器新增 → 保留 */
+        continue;
+      }
+      if (b === undefined) { pick(id, s); continue; }                      /* 两边都新增（罕见）→ 服务器优先 */
+      if (sameJson(b, s)) { pick(id, o); continue; }                       /* 服务器未动 → 离线版生效 */
+      if (sameJson(b, o)) { pick(id, s); continue; }                       /* 离线未动 → 服务器版生效 */
+      const ot = String(o.updatedAt || '');
+      const st = String(s.updatedAt || '');
+      pick(id, ot >= st ? o : s);                                          /* 双方都改 → updatedAt 新者胜 */
+    }
+    for (const [id, o] of off) {
+      if (!seen.has(id) && !srv.has(id)) pick(id, o);                      /* 离线新增（含历史离线数据）→ 上传 */
+    }
+    return out;
+  }
+
+  /* 离线封面缓存：断开时预取的 /uploads、image-proxy 封面，离线渲染时替换 404 的相对地址 */
+  const offlineCovers = { map: {} };
+  function installOfflineCovers(map) {
+    if (map && typeof map === 'object') offlineCovers.map = map;
+  }
+  try {
+    const rawCovers = localStorage.getItem(OFFLINE_COVER_KEY);
+    if (rawCovers) installOfflineCovers(JSON.parse(rawCovers));
+  } catch { /* ignore */ }
+  window.VaultOfflineCover = {
+    resolve(url) {
+      if (typeof url !== 'string' || !url) return url;
+      const hit = offlineCovers.map[url];
+      return typeof hit === 'string' && hit ? hit : url;
+    },
+  };
+
+  /* 断开前由壳触发：打包 base + 封面缓存回传壳 */
+  window.__vaultPrepareOffline = async function () {
+    const native = window.HarmonyShell;
+    if (!native || typeof native.offlinePrepared !== 'function') return '';
+    let payload = '';
+    try {
+      const text = state.json != null ? state.json : (typeof window.VaultLibrary === 'object' ? window.VaultLibrary.read() : null);
+      if (text) {
+        const covers = {};
+        let budget = 6 * 1024 * 1024;
+        const seen = new Set();
+        for (const record of parseArray(text)) {
+          const raw = record && typeof record === 'object' ? (record.cartImage || record.boxImage) : null;
+          if (typeof raw !== 'string' || !raw || raw.startsWith('data:') || seen.has(raw)) continue;
+          const key = /^https?:/i.test(raw) ? '/api/image-proxy?url=' + encodeURIComponent(raw) : raw;
+          if (seen.has(key)) continue;
+          if (!(key.startsWith('/uploads/') || key.startsWith('/api/image-proxy'))) continue;
+          seen.add(key);
+          if (budget <= 0) break;
+          try {
+            const res = await fetch(key, { credentials: 'same-origin' });
+            if (!res.ok) continue;
+            const blob = await res.blob();
+            if (blob.size <= 0 || blob.size > budget) continue;
+            const data = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = () => reject(reader.error);
+              reader.readAsDataURL(blob);
+            });
+            covers[key] = data;
+            budget -= data.length;
+          } catch { /* 单张失败跳过 */ }
+        }
+        payload = JSON.stringify({ kind: 'offline', base: text, covers });
+      }
+    } catch { /* 失败则空载荷，壳按无快照处理 */ }
+    try { native.offlinePrepared(payload); } catch { /* ignore */ }
+    return '1';
+  };
+
+  /* 壳 stash 消费：离线页安装断开快照；在线页执行重连合并。返回处理后的库文本。 */
+  async function syncStash(serverText) {
+    const raw = shellStash();
+    if (!raw) return serverText;
+    let st = null;
+    try { st = JSON.parse(raw); } catch { clearShellStash(); return serverText; }
+    if (!st || typeof st !== 'object') { clearShellStash(); return serverText; }
+    if (st.kind === 'offline') {
+      if (state.online) return serverText; /* 快照只装进离线壳 */
+      const baseText = typeof st.base === 'string' ? st.base : '';
+      if (!baseText) { clearShellStash(); return serverText; }
+      const mergedText = JSON.stringify(mergeDisconnect(parseArray(baseText), parseArray(localStorage.getItem(STORAGE_KEY))));
+      try {
+        localStorage.setItem(STORAGE_KEY, mergedText);
+        localStorage.setItem(SYNC_BASE_KEY, baseText);
+      } catch { /* ignore quota */ }
+      if (st.covers && typeof st.covers === 'object') {
+        try {
+          localStorage.setItem(OFFLINE_COVER_KEY, JSON.stringify(st.covers));
+          installOfflineCovers(st.covers);
+        } catch { /* ignore quota */ }
+      }
+      clearShellStash();
+      return mergedText;
+    }
+    if (st.kind === 'merge') {
+      if (!state.online) return serverText; /* 合并只在在线页执行 */
+      const offArr = parseArray(st.offline);
+      const baseArr = parseArray(st.base);
+      if (!offArr.length) {
+        /* 空工作集：要么从未离线记录，要么数据被清 —— 都不覆盖服务器 */
+        clearShellStash();
+        return serverText;
+      }
+      if (serverText === undefined) return serverText; /* 服务器暂不可读：保留 stash 下次再试 */
+      const mergedText = JSON.stringify(mergeReconnect(baseArr, offArr, parseArray(serverText)));
+      try {
+        if (await api.save(mergedText)) clearShellStash();
+      } catch { /* PUT 失败：保留 stash */ }
+      return mergedText;
+    }
+    clearShellStash();
+    return serverText;
+  }
+
+  /* 测试与诊断入口 */
+  window.VaultSyncTest = { parseArray, mergeDisconnect, mergeReconnect };
 
   const api = {
     async session() {
@@ -198,13 +393,17 @@
   }
 
   async function loadOnce() {
+    let serverText;
     try {
       const r = await api.load();
-      if (r.text !== undefined) {
-        state.json = r.text;
-        try { localStorage.setItem(STORAGE_KEY, r.text); } catch { /* ignore quota */ }
-      }
+      if (r.text !== undefined) serverText = r.text;
     } catch { /* offline */ }
+    let finalText = serverText;
+    try { finalText = await syncStash(serverText); } catch { /* stash 处理失败按普通流程走 */ }
+    if (finalText !== undefined) {
+      state.json = finalText;
+      try { localStorage.setItem(STORAGE_KEY, finalText); } catch { /* ignore quota */ }
+    }
     state.booted = true;
     return state.json;
   }
