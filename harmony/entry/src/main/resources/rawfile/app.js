@@ -710,7 +710,7 @@ function render(){
   filterBtn.title=t('筛选');filterBtn.setAttribute('aria-label',t('筛选'));filterBtn.setAttribute('aria-pressed',String(!!activeGroups));
   const chips=[];
   if(state.recentOnly)chips.push({label:t('近期入库'),clear:()=>{state.recentOnly=false;render()}});
-  if(state.favOnly)chips.push({label:t('只看收藏'),clear:()=>{state.favOnly=false;render()}});
+  if(state.favOnly)chips.push({label:t('收藏'),clear:()=>{state.favOnly=false;render()}});
   for(const p of [...state.platforms])chips.push({label:p,clear:()=>{state.platforms.delete(p);render()}});
   const chipEls=chips.map(x=>{const b=btn('filter-chip on',x.label,x.clear);b.title=x.label;b.setAttribute('aria-label',x.label);return b});
   const pinBtn=btn('pin-toggle'+(favPinOn?' on':''),icon('pin'),()=>{favPinOn=!favPinOn;localStorage.setItem('cv-pin-favorites',String(favPinOn));favExpanded=false;render()});
@@ -895,7 +895,7 @@ function openFilterPanel(){
  const mk=(label,cls,fn)=>{const b=document.createElement('button');b.type='button';b.className='filter-option'+(cls?' '+cls:'');b.textContent=label;b.onclick=fn;return b};
  const rangeAll=mk(t('全部'),'',()=>{staged.platforms.clear();staged.recent=false;staged.fav=false;sync()});
  const recentBtn=mk(t('近期入库'),'',()=>{staged.recent=!staged.recent;sync()});
- const favBtn=mk(t('只看收藏'),'',()=>{staged.fav=!staged.fav;sync()});
+ const favBtn=mk(t('收藏'),'',()=>{staged.fav=!staged.fav;sync()});
  range.append(rangeAll,recentBtn,favBtn);
  const checks=[];
  if(!allPlatforms.length){const p=document.createElement('p');p.className='note';p.textContent=t('暂无平台');box.append(p)}

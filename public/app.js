@@ -661,7 +661,7 @@ function renderFavorites(seg){
 function render(){
  if(state.tab!=='wish')el('other').classList.remove('wish-open');
  const cal=state.tab==='timeline';el('calendar').hidden=!cal;el('pages').hidden=cal;
- if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=289';
+ if(cal&&!el('calendar').hasAttribute('src'))el('calendar').src='calendar.html?v=290';
  el('fan').setAttribute('aria-pressed',state.fan);el('nav').hidden=state.search;el('searchOpen').hidden=state.search||cal;
  for(const n of el('nav').children){n.classList.toggle('on',n.dataset.tab===state.tab);n.setAttribute('aria-current',n.dataset.tab===state.tab?'page':'false')}
  el('heading').textContent=state.search?t('搜索')+' · '+t(names[state.tab]):t(state.tab==='shelf'?'我的陈列架':names[state.tab]);
@@ -710,7 +710,7 @@ function render(){
   filterBtn.title=t('筛选');filterBtn.setAttribute('aria-label',t('筛选'));filterBtn.setAttribute('aria-pressed',String(!!activeGroups));
   const chips=[];
   if(state.recentOnly)chips.push({label:t('近期入库'),clear:()=>{state.recentOnly=false;render()}});
-  if(state.favOnly)chips.push({label:t('只看收藏'),clear:()=>{state.favOnly=false;render()}});
+  if(state.favOnly)chips.push({label:t('收藏'),clear:()=>{state.favOnly=false;render()}});
   for(const p of [...state.platforms])chips.push({label:p,clear:()=>{state.platforms.delete(p);render()}});
   const chipEls=chips.map(x=>{const b=btn('filter-chip on',x.label,x.clear);b.title=x.label;b.setAttribute('aria-label',x.label);return b});
   const pinBtn=btn('pin-toggle'+(favPinOn?' on':''),icon('pin'),()=>{favPinOn=!favPinOn;localStorage.setItem('cv-pin-favorites',String(favPinOn));favExpanded=false;render()});
@@ -895,7 +895,7 @@ function openFilterPanel(){
  const mk=(label,cls,fn)=>{const b=document.createElement('button');b.type='button';b.className='filter-option'+(cls?' '+cls:'');b.textContent=label;b.onclick=fn;return b};
  const rangeAll=mk(t('全部'),'',()=>{staged.platforms.clear();staged.recent=false;staged.fav=false;sync()});
  const recentBtn=mk(t('近期入库'),'',()=>{staged.recent=!staged.recent;sync()});
- const favBtn=mk(t('只看收藏'),'',()=>{staged.fav=!staged.fav;sync()});
+ const favBtn=mk(t('收藏'),'',()=>{staged.fav=!staged.fav;sync()});
  range.append(rangeAll,recentBtn,favBtn);
  const checks=[];
  if(!allPlatforms.length){const p=document.createElement('p');p.className='note';p.textContent=t('暂无平台');box.append(p)}
@@ -1162,7 +1162,7 @@ let viewerLoad;
 function loadViewer(){
  if(window.AndroidViewer)return Promise.resolve();
  if(!viewerLoad) viewerLoad=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='library/viewer.js?v=289';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
+  const script=document.createElement('script');script.src='library/viewer.js?v=290';script.onload=resolve;script.onerror=()=>{viewerLoad=null;reject()};document.head.append(script)
  });return viewerLoad
 }
 const sounds=new Map();
