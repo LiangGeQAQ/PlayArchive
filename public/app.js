@@ -1655,7 +1655,9 @@ function openDlcPicker(parent){
   +'<div class="actions"><button type="button" class="action-chip" id="dlcCustom">自定义添加</button></div>';
  document.body.append(dlg);
  const input=dlg.querySelector('#dlcQuery'),box=dlg.querySelector('#dlcResults'),hint=dlg.querySelector('#dlcHint'),custom=dlg.querySelector('#dlcCustom');
- const appid=String(parent&&parent.custom&&parent.custom.appid||'').replace(/\D/g,'');
+ const plat=platformOf(parent);
+ const isNs=/^NS/i.test(String(plat||''));
+ const appid=isNs?'':String(parent&&parent.custom&&parent.custom.appid||'').replace(/\D/g,'');
  let timer=0,seq=0;
  function setHint(text){hint.textContent=text;hint.hidden=!text}
  function renderResults(list){
@@ -1664,10 +1666,10 @@ function openDlcPicker(parent){
   for(const r of list){
    const b=document.createElement('button');b.type='button';b.className='dlc-result';
    const t=document.createElement('b');t.textContent=r.name;
-   const meta=document.createElement('small');meta.textContent='Steam DLC';
+   const meta=document.createElement('small');meta.textContent=isNs?'Nintendo DLC':'Steam DLC';
    if(r.cover){const im=document.createElement('img');im.src='/api/image-proxy?url='+encodeURIComponent(r.cover);im.alt='';im.loading='lazy';b.append(im)}
    const text=document.createElement('span');text.className='dlc-result-text';text.append(t,meta);b.append(text);
-   b.onclick=()=>{dlg.close();dlg.remove();addDlcFor(parent,r.name,{platform:'Steam',cover:r.cover,appid:r.id})};
+   b.onclick=()=>{dlg.close();dlg.remove();addDlcFor(parent,r.name,{platform:isNs?plat:'Steam',cover:r.cover,appid:isNs?'':r.id})};
    box.append(b);
   }
  }
@@ -1677,7 +1679,8 @@ function openDlcPicker(parent){
   const mine=++seq;
   setHint('正在搜索…');
   try{
-   const r=await fetch('/api/dlc-search?q='+encodeURIComponent(q)+(appid?'&appid='+appid:''),{credentials:'same-origin'});
+   const qs='/api/dlc-search?q='+encodeURIComponent(q)+(isNs?'&ns=1':(appid?'&appid='+appid:''));
+   const r=await fetch(qs,{credentials:'same-origin'});
    if(mine!==seq)return;
    if(!r.ok)throw new Error('HTTP '+r.status);
    const data=await r.json();

@@ -1062,9 +1062,30 @@ async function handleApi(req, res, url) {
   if (pathname === '/api/dlc-search' && method === 'GET') {
     const q = String(searchParams.get('q') || '').trim().slice(0, 80);
     const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
+    const ns = searchParams.get('ns') === '1';
     if (!q && !appid) return sendJSON(res, 200, { results: [] });
     try {
       const clean = (name) => String(name || '').replace(/™|®/g, '').trim();
+      if (ns) {
+        /* Nintendo 日服搜索：过滤 sform=DLC */
+        const raw = await steamFetchAsync('https://search.nintendo.jp/nintendo_soft/search.json?opt_ss=1&q=' + encodeURIComponent(q) + '&limit=40');
+        const data = JSON.parse(raw);
+        const items = (data && data.result && Array.isArray(data.result.items)) ? data.result.items : [];
+        const results = items
+          .filter((it) => it && String(it.sform) === 'DLC' && it.title)
+          .map((it) => {
+            const id = String(it.nsuid || it.id || '');
+            return {
+              id,
+              name: clean(it.title),
+              cover: '',
+              url: 'https://store-jp.nintendo.com/list/software/' + id + '.html',
+              platform: 'NS',
+            };
+          })
+          .filter((x) => x.id && x.name);
+        return sendJSON(res, 200, { results });
+      }
       if (appid) {
         /* 本体是 Steam 游戏：先列出它的 dlc appid，再逐个取详情（Steam 批量接口已不可用） */
         const raw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + appid + '&l=schinese&cc=cn&filters=basic');
