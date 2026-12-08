@@ -248,7 +248,7 @@ function sortInitial(text){
  return '#';
 }
 function monthLabel(ts){const d=new Date(Number(ts));if(!Number.isFinite(d.getTime()))return '未填';return d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')}
-function priceBucket(card){const paid=String(card.paid||'').trim();if(!paid)return '未填';const [cur,val]=paid.split(' ');const n=Number(val);if(!Number.isFinite(n))return paid;const max=n<100?100:n<300?300:n<500?500:null;return cur+' '+(max?('0-'+max):'500+')}
+function priceBucket(card){const paid=String(card.paid||'').trim();if(!paid)return '未填';const [cur,val]=paid.split(' ');const n=Number(val);if(!Number.isFinite(n))return paid;const ranges=[[0,100,'0-100'],[100,300,'100-300'],[300,500,'300-500'],[500,Infinity,'500+']];for(const [lo,hi,label] of ranges){if(n>=lo&&n<hi)return cur+' '+label}return cur+' 500+'}
 function sortHintLabel(card){const key=sort;if(key==='name')return sortInitial(card.title);if(key==='added')return monthLabel(card.addedAt);if(key==='purchased')return card.acquired?String(card.acquired).slice(0,7).replace('-','.'):'未填';if(key==='price')return priceBucket(card);return sortInitial(card.title)}
 const platformOf=c=>c.platform||('NS'+c.generation);
 const PLATFORM_ICONS={NS1:'icons/platform-ns1.png',NS2:'icons/platform-ns2.png',PS5:'icons/platform-playstation.svg',PS:'icons/platform-playstation.svg',PLAYSTATION:'icons/platform-playstation.svg',STEAM:'icons/platform-steam.svg',EPIC:'icons/platform-epicgames.svg',EPICGAMES:'icons/platform-epicgames.svg',WEGAME:'icons/platform-wegame.svg',TENCENT:'icons/platform-wegame.svg',MIHOYO:'icons/platform-mihoyo.svg'};
