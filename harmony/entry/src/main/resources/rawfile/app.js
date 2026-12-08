@@ -1209,7 +1209,22 @@ async function openDetail(c,push=true,keepView=false,navCtx=null){
   const h=document.createElement('h3');h.textContent='附加内容'+(children.length?' · '+children.length:'');
   const addBtn=document.createElement('button');addBtn.type='button';addBtn.className='action-chip dlc-add';addBtn.textContent='添加 DLC';
   addBtn.onclick=()=>openDlcPicker(c);
-  const headRow=document.createElement('div');headRow.className='dlc-head';headRow.append(h,addBtn);sec.append(headRow);
+  const headRow=document.createElement('div');headRow.className='dlc-head';headRow.append(h);
+  const ownedKids=children.filter(r=>!r.wish);
+  if(ownedKids.length){
+   const total=document.createElement('small');total.className='dlc-total';
+   if(ratesCache){
+    let sum=0,any=false;
+    for(const r of ownedKids){const v=convertCNY(r.paid);if(v!=null){sum+=v;any=true}}
+    total.textContent=(any&&ratesCache.source==='fallback'?'≈ ':'')+'CNY '+(any?Math.round(sum).toLocaleString(language):'0');
+   }else{
+    const amounts=new Map();
+    for(const r of ownedKids){if(r.paid){const [unit,n]=r.paid.split(' ');amounts.set(unit,(amounts.get(unit)||0)+Math.round(Number(n)*100))}}
+    total.textContent=amounts.size?Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language)).join(' / '):'CNY 0';
+   }
+   headRow.append(total);
+  }
+  headRow.append(addBtn);sec.append(headRow);
   const kindName={dlc:'DLC',pass:'通行证',ost:'原声',upgrade:'升级'};
   for(const rec of children){
    const card=cards.find(x=>x.id===rec.id);if(!card)continue;

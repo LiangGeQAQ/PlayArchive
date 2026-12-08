@@ -564,3 +564,4 @@ header.tools-collapsed .hdr-extra{display:none!important}
 .dlc-migrate-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .dlc-migrate-text small{font-size:12px;color:var(--muted)}
 .dlc-result.dlc-mismatch{border-color:color-mix(in srgb,var(--error) 45%,var(--line))}
+.dlc-section .dlc-total{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
