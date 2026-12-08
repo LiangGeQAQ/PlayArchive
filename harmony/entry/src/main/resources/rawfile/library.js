@@ -69,17 +69,17 @@ export function exportBackup(records) {
     if(entry.tags?.length)base.tags=entry.tags;
     if(entry.msrp)base.msrpPrice=amount(entry.msrp);
     if(entry.wish){
-      const target=amount(entry.target,entry.currency||'CNY');
-      wishes.push({...base,currency:target.currency,targetCents:entry.target?target.cents:null});
+      /* 目标价已下线：心愿单只保留币种，导出不再带 targetCents */
+      wishes.push({...base,currency:entry.currency||'CNY'});
     }else{
       rows.push({...base,...amount(entry.paid,entry.currency||'CNY'),paidUnrecorded:!entry.paid,
-        targetPrice:entry.target?amount(entry.target):null,printedCode:entry.printedCode||null,
+        printedCode:entry.printedCode||null,
         addedAt:entry.addedAt==null?null:(entry.addedAt-cocoaEpoch)/1000,
         note:entry.note||'',source:entry.source||'',acquired:entry.acquired||''});
     }
   }
   const hasEdition=rows.some(r=>r.physicalEdition)||wishes.some(r=>r.physicalEdition);
-  return {version:records.some(r=>r.custom)?6:hasEdition?5:rows.some(r=>r.targetPrice)?4:3,rows,wishes};
+  return {version:records.some(r=>r.custom)?6:hasEdition?5:3,rows,wishes};
 }
 export function importBackup(doc,catalog){
   check(doc&&[1,2,3,4,5,6].includes(doc.version)&&Array.isArray(doc.rows)&&(doc.version<3||Array.isArray(doc.wishes)));
@@ -127,7 +127,6 @@ export function importBackup(doc,catalog){
     if(wish){
       if(value.printedCode){check(typeof value.printedCode==='string');record.printedCode=value.printedCode}
       check(!wishVersions.has(wishKey(record)));wishVersions.add(wishKey(record));
-      if(value.targetCents!=null) record.target=readMoney(value.targetCents,currency);
     }else{
       record.paid=readMoney(value.cents,currency);
       if(value.paidUnrecorded===true&&value.cents===0) record.paid=null;
@@ -135,7 +134,6 @@ export function importBackup(doc,catalog){
         check(value[key]==null||typeof value[key]==='string');record[key]=value[key]||'';
       }
       if(value.addedAt!=null){check(Number.isFinite(value.addedAt));record.addedAt=cocoaEpoch+1000*value.addedAt}
-      if(value.targetPrice!=null) record.target=readMoney(value.targetPrice.cents,value.targetPrice.currency);
     }
     return record;
   }

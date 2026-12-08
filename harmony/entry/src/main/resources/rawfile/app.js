@@ -1137,7 +1137,6 @@ async function openDetail(c,push=true,keepView=false){
  if(record){
   if(c.physicalEdition)rows.push(['实体版本',c.physicalEdition]);
    if(!c.wish)rows.push(['入手价',c.paid],['购买日期',c.acquired],['购买渠道',c.source],['备注',c.note]);
-   rows.push(['目标价',c.target]);
    if(c.msrp){
     const unit=String(c.msrp).split(' ')[0];
     const cny=convertCNY(c.msrp);
@@ -1564,10 +1563,10 @@ function editRecord(c,wish){
  const selectedRelease=catalog.get(c.release);
  editingSteam=(c.platform||selectedRelease.platform)==='Steam';if(el('marketLabelText'))el('marketLabelText').textContent=t(editingSteam?'账号地区':'卡带地区');editingPlatform=c.platform||selectedRelease.platform||'NS';coverAspectDraft=existing?.coverAspect||null;
  const editions=selectedRelease.custom?[selectedRelease]:(games.get(selectedRelease.game)?.editions||[selectedRelease]);
- const dlg=el('saveForm'),field=wish?'target':'paid';
+ const dlg=el('saveForm'),field='paid';
  const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
  el('saveTitle').textContent=existing?(converting?'移到藏室':'编辑'):(wish?'加入心愿单':'记录到藏室');
- el('saveGame').textContent=c.title;el('amountLabel').textContent=t(wish?'目标价':'入手价');
+ el('saveGame').textContent=c.title;el('amountLabel').textContent=t('入手价');el('pricePair').hidden=wish;
   el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
   const [msrpCurrency,msrpAmount]=(existing?.msrp||((existing?.currency||currency||defaultCurrency)+' ')).split(' ');
   el('msrp').value=msrpAmount||'';el('msrpCurrency').value=msrpCurrency;updateMsrpCurrency();
@@ -1654,7 +1653,12 @@ function editRecord(c,wish){
   if(entry.printedCode&&!pattern.test(entry.printedCode)&&!Array.from(el('codes').options).some(o=>o.value===entry.printedCode)){
    el('saveError').textContent=t('请按卡面格式填写完整编号。');return;
   }
-   try{entry[field]=money(el('amount').value,entry.currency)}catch(error){el('saveError').textContent=t(error.message);return}
+   delete entry.target;
+   if(!wish){
+    try{entry[field]=money(el('amount').value,entry.currency)}catch(error){el('saveError').textContent=t(error.message);return}
+   }else{
+    delete entry.paid;
+   }
    try{const msrpValue=money(el('msrp').value,el('msrpCurrency').value);if(msrpValue)entry.msrp=msrpValue;else delete entry.msrp}catch(error){el('saveError').textContent=t(error.message);return}
    if(!wish){
     for(const key of ['acquired','source','note'])entry[key]=el(key).value.trim();

@@ -276,7 +276,7 @@ html.dark .fav-toggle.on{color:#e8b84b}
 #filters .filter-btn:focus-visible{outline:2px solid var(--active);outline-offset:2px}
 
 /* 名称/时间/价格排序拖动时的居中提示 */
-.sort-hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);min-width:240px;width:max-content;max-width:90vw;min-height:200px;padding:26px 30px;border-radius:22px;background:rgba(20,32,27,.5);color:#fff;display:grid;place-items:center;gap:0;z-index:80;opacity:0;pointer-events:none;transition:opacity .16s ease;backdrop-filter:blur(2px);box-sizing:border-box}
+.sort-hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);min-width:240px;width:max-content;max-width:90vw;min-height:200px;padding:26px 30px;border-radius:22px;background:rgba(20,32,27,.3);color:#fff;display:grid;place-items:center;gap:0;z-index:80;opacity:0;pointer-events:none;transition:opacity .16s ease;backdrop-filter:blur(2px);box-sizing:border-box}
 .sort-hint.show{opacity:1}
 .sort-hint b{font-size:clamp(40px, 11vw, 60px);line-height:1.1;font-weight:700;white-space:nowrap;max-width:100%}
 .sort-hint small{font-size:13px;color:rgba(255,255,255,.82);margin-top:8px;white-space:nowrap}
