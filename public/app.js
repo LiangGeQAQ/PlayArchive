@@ -578,7 +578,13 @@ function ensureFaceViewer(face,card,angle){
  });
 }
 const stack=el('stack'),faces=new Map(),facePool=[];
-function resetShelfFaces(){for(const f of faces.values())f.__viewer?.close?.();for(const f of facePool)f.__viewer?.close?.();faces.clear();facePool.length=0;stack.replaceChildren()}
+function disposeViewer(v){
+ if(!v)return;
+ try{v.close?.()}catch(e){/* ignore */}
+ try{v.renderer?.dispose?.()}catch(e){/* ignore */}
+ try{v.renderer?.forceContextLoss?.()}catch(e){/* ignore */}
+}
+function resetShelfFaces(){for(const f of faces.values()){disposeViewer(f.__viewer);f.__viewer=null}for(const f of facePool){disposeViewer(f.__viewer);f.__viewer=null}faces.clear();facePool.length=0;stack.replaceChildren()}
 let faceWidth=0,visibleRadius=0,paintFrame=0;
 function paintStack(position){
  if(!faceWidth||!shelfCards.length)return;
@@ -1330,7 +1336,7 @@ async function openDetail(c,push=true,keepView=false,navCtx=null){
  else if(prevDetail!==c.id||albumKey!==currentRelease.game){showAlbum(el('gameAlbum'),currentRelease.game,t);albumKey=currentRelease.game}
  detailActions(c);
  if(false){
-  viewer?.close();el('model').classList.remove('model-ready');el('flat').hidden=true;
+  disposeViewer(viewer);viewer=undefined;el('model').classList.remove('model-ready');el('flat').hidden=true;
   const pack=el('steamPack');pack.hidden=false;
   const cover=record?.cartImage||record?.boxImage||(record?.custom?.cover?'data:image/jpeg;base64,'+record.custom.cover:'');
   const ratio=2/3;
@@ -1377,7 +1383,8 @@ async function openDetail(c,push=true,keepView=false,navCtx=null){
    if(noWebGL()){await face;if(version===v)el('hint').textContent=t('当前设备显示卡带正面');return}
    const [texture]=await Promise.all([face,loadViewer()]);
   if(version!==v)return;
-  viewer??=new AndroidViewer.Viewer(stage, {animateReset:true});window.__vaultViewer=viewer;
+  if(!viewer||viewer.stage!==stage){disposeViewer(viewer);viewer=new AndroidViewer.Viewer(stage, {animateReset:true})}
+  window.__vaultViewer=viewer;
   await viewer.show(c,texture);
   if(keep){viewer.yaw.rotation.y=keep.yaw;viewer.pitch.rotation.x=keep.pitch;viewer.render()}
   // The viewer schedules its first draw with requestAnimationFrame. Swap layers in
@@ -1392,7 +1399,7 @@ async function openDetail(c,push=true,keepView=false,navCtx=null){
  }
 }
 function closeDetail(){
- closeAlbum(el('gameAlbum'));play('close-card');++version;viewer?.close();state.detail=null;el('app').inert=false;el('detail').hidden=true;
+ closeAlbum(el('gameAlbum'));play('close-card');++version;disposeViewer(viewer);viewer=undefined;state.detail=null;el('app').inert=false;el('detail').hidden=true;
  const scroll=el('pages').scrollTop;
  if(!state.search&&state.tab==='shelf')render();
  else if(state.search)showSearchResults();else if(state.tab==='wish')render();
