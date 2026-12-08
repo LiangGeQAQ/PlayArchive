@@ -1196,6 +1196,22 @@ async function openDetail(c,push=true,keepView=false,navCtx=null){
     const approx=ratesCache?.source==='fallback'?'约 ':'';
     rows.push(['官方价',unit==='CNY'||cny==null?c.msrp:approx+'CNY '+Math.round(cny)+'（'+c.msrp+'）']);
    }
+   /* 总计花费 = 本体 + 该本体下已拥有的全部 DLC */
+   if(!isDlc&&!record.wish){
+    const kids=records.filter(r=>r.parentId===c.id&&!r.wish);
+    const pays=[record.paid,...kids.map(r=>r.paid)].filter(Boolean);
+    if(pays.length){
+     if(ratesCache){
+      let sum=0,any=false;
+      for(const p of pays){const v=convertCNY(p);if(v!=null){sum+=v;any=true}}
+      if(any)rows.push(['总计花费',(ratesCache.source==='fallback'?'≈ ':'')+'CNY '+Math.round(sum).toLocaleString(language)]);
+     }else{
+      const amounts=new Map();
+      for(const p of pays){const [unit,n]=p.split(' ');amounts.set(unit,(amounts.get(unit)||0)+Math.round(Number(n)*100))}
+      if(amounts.size)rows.push(['总计花费',Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language)).join(' / ')]);
+     }
+    }
+   }
  }
  if(!record || c.wish){const ov=cardBy(c.id)?.releaseDate;if(ov)rows.push(['发售日期',ov]);for(const [region,date] of Object.entries(catalog.get(c.release).dates))if(date!==ov)rows.push([regions[region]||region,date]);}
  el('fields').replaceChildren(...rows.map(([key,value])=>{
