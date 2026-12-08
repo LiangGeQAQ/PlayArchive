@@ -1959,6 +1959,18 @@ function editRecord(c,wish,dlcCtx=null){
 
  const rd=el('releaseDate').value.trim();if(rd)entry.releaseDate=rd.slice(0,10);else delete entry.releaseDate;
   if(selectedRelease.custom){entry.custom=selectedRelease.custom;if(selectedRelease.platform)entry.platform=selectedRelease.platform}
+  /* 防止中英文/同名重复卡片：同 appid、同 release、同标准化标题都算重复 */
+  if(!existing){
+   const nt=normTitle((entry.custom&&entry.custom.name)||selectedRelease.name||'');
+   const dup=records.find(r=>{
+    if(r.id===entry.id)return false;
+    const ra=String((r.custom&&r.custom.appid)||r.appid||'');
+    if(resolvedAppid&&ra&&ra===String(resolvedAppid))return true;
+    if(r.release===entry.release)return true;
+    return !!(nt&&normTitle(recordTitle(r)||'')===nt);
+   });
+   if(dup){el('saveError').textContent='已存在相同游戏卡片：'+(recordTitle(dup)||dup.release);return}
+  }
   if(isDlc){
    const name=String(el('dlcName').value||'').trim();
    if(!name){el('saveError').textContent='请填写附加内容名称';return}
