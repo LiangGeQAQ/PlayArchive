@@ -1666,7 +1666,11 @@ function openDlcPicker(parent){
   for(const r of list){
    const b=document.createElement('button');b.type='button';b.className='dlc-result';
    const t=document.createElement('b');t.textContent=r.name;
-   const meta=document.createElement('small');meta.textContent=(isNs?'Nintendo DLC':'Steam DLC')+(r.english?' · '+r.english:'');
+   const bits=[isNs?'Nintendo DLC':'Steam DLC'];
+   if(r.match===true)bits.push('✓ 本体 DLC');else if(r.owner)bits.push('属于 '+r.owner);
+   if(r.english)bits.push(r.english);
+   const meta=document.createElement('small');meta.textContent=bits.join(' · ');
+   if(r.match===false)b.classList.add('dlc-mismatch');
    if(r.cover){const im=document.createElement('img');im.src='/api/image-proxy?url='+encodeURIComponent(r.cover);im.alt='';im.loading='lazy';b.append(im)}
    const text=document.createElement('span');text.className='dlc-result-text';text.append(t,meta);b.append(text);
    b.onclick=()=>{dlg.close();dlg.remove();addDlcFor(parent,r.name,{platform:isNs?plat:'Steam',cover:r.cover,appid:isNs?'':r.id})};
@@ -1682,15 +1686,16 @@ function openDlcPicker(parent){
    const get=async(u)=>{const r=await fetch(u,{credentials:'same-origin'});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();return Array.isArray(d&&d.results)?d.results:[]};
    let list=[];
    if(isNs){
-    list=await get('/api/dlc-search?ns=1&q='+encodeURIComponent(q));
+    list=await get('/api/dlc-search?ns=1&p='+encodeURIComponent(parent.title||'')+'&q='+encodeURIComponent(q));
    }else if(appid){
-    list=await get('/api/dlc-search?q='+encodeURIComponent(q)+'&appid='+appid);
+    list=await get('/api/dlc-search?q='+encodeURIComponent(q)+'&p='+encodeURIComponent(parent.title||'')+'&appid='+appid);
    }else{
     /* Steam 本体没有 appid：先小黑盒简中库（有封面+英文名），没有再走 Steam 商店 */
-    list=await get('/api/dlc-search?hhy=1&platform=steam&q='+encodeURIComponent(q));
-    if(!list.length)list=await get('/api/dlc-search?q='+encodeURIComponent(q));
+    list=await get('/api/dlc-search?hhy=1&platform=steam&p='+encodeURIComponent(parent.title||'')+'&q='+encodeURIComponent(q));
+    if(!list.length)list=await get('/api/dlc-search?q='+encodeURIComponent(q)+'&p='+encodeURIComponent(parent.title||''));
    }
    if(mine!==seq)return;
+   list.sort((a,b)=>(b.match===true)-(a.match===true));
    renderResults(list);
    setHint(list.length?'':'没有找到匹配的 DLC，可在下方自定义添加。');
   }catch(e){

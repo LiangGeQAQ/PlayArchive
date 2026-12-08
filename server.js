@@ -49,6 +49,34 @@ function steamFetchAsync(url) {
 }
 const steamAppCache = new Map();
 const nsHkCache = new Map();
+const t2sCache = new Map();
+function editDistance(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+function nameMatches(owner, parentName) {
+  const norm = (v) => String(v || '').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）【】\[\]]+/g, '');
+  const a = norm(toSimp(owner)), b = norm(toSimp(parentName));
+  if (!a || !b) return null;
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+  return editDistance(a, b) <= 2;
+}
+function toSimp(v) {
+  const key = String(v || '');
+  if (t2sCache.has(key)) return t2sCache.get(key);
+  let out = key;
+  try { out = execFileSync('/usr/bin/opencc', ['-c', 't2s.json'], { input: key, timeout: 2000 }).toString('utf8').trim() || key; } catch { /* ignore */ }
+  t2sCache.set(key, out);
+  return out;
+}
 const s2hkCache = new Map();
 function toHkTraditional(q) {
   const key = String(q || '');
@@ -1073,6 +1101,8 @@ async function handleApi(req, res, url) {
     const q = String(searchParams.get('q') || '').trim().slice(0, 80);
     const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
     const ns = searchParams.get('ns') === '1';
+    const parentName = String(searchParams.get('p') || '').trim();
+    const normName = (v) => String(v || '').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）【】\[\]]+/g, '');
     if (!q && !appid) return sendJSON(res, 200, { results: [] });
     try {
       const clean = (name) => String(name || '').replace(/™|®/g, '').trim();
@@ -1111,6 +1141,8 @@ async function handleApi(req, res, url) {
               if (d) {
                 if (d.name) r.english = clean(d.name);
                 if (d.header_image) r.cover = String(d.header_image).replace(/^http:/, 'https:');
+                r.owner = clean((d.fullgame && d.fullgame.name) || '');
+                r.match = parentName && r.owner ? nameMatches(r.owner, parentName) : null;
               }
             } catch { /* 单条失败忽略 */ }
           }));
@@ -1141,7 +1173,9 @@ async function handleApi(req, res, url) {
             const name = String(it.title || '').split('｜')[0].trim();
             if (!name) continue;
             seen.add(id);
-            results.push({ id, name, cover: '', url: 'https://ec.nintendo.com/HK/zh/aocs/' + id + '/', platform: 'NS' });
+            const owner = ((String(it.content || '').match(/須有「([^」]+)」/) || [])[1] || '').trim();
+            const match = parentName && owner ? nameMatches(owner, parentName) : null;
+            results.push({ id, name, cover: '', owner, match, url: 'https://ec.nintendo.com/HK/zh/aocs/' + id + '/', platform: 'NS' });
           }
         } catch { /* 走日服回退 */ }
         if (!results.length) {
@@ -1172,9 +1206,11 @@ async function handleApi(req, res, url) {
             const d = one[id] && one[id].data;
             if (!d || d.type !== 'dlc') return null;
             const name = clean(d.name);
+            const owner = clean((d.fullgame && d.fullgame.name) || '');
+            const match = d.fullgame && d.fullgame.appid ? Number(d.fullgame.appid) === Number(appid) : null;
             if (!name) return null;
             if (q && !name.toLowerCase().includes(q.toLowerCase())) return null;
-            return { id, name, cover: String(d.header_image || '').replace(/^http:/, 'https:'), url: 'https://store.steampowered.com/app/' + id + '/' };
+            return { id, name, owner, match, cover: String(d.header_image || '').replace(/^http:/, 'https:'), url: 'https://store.steampowered.com/app/' + id + '/' };
           } catch { return null; }
         }));
         return sendJSON(res, 200, { results: results.filter(Boolean) });
@@ -1195,6 +1231,18 @@ async function handleApi(req, res, url) {
         const img = (body.match(/<img[^>]+src="([^"]+)"/) || [])[1] || ('https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' + id + '/header.jpg');
         results.push({ id, name: clean(title), cover: String(img).replace(/^http:/, 'https:'), url: 'https://store.steampowered.com/app/' + id + '/' });
       }
+      const verify = results.slice(0, 8);
+      await Promise.all(verify.map(async (r) => {
+        try {
+          const one = JSON.parse(await steamFetchAsync('https://store.steampowered.com/api/appdetails?appids=' + r.id + '&l=schinese&filters=basic'));
+          const d = one[r.id] && one[r.id].data;
+          if (!d) return;
+          r.owner = clean((d.fullgame && d.fullgame.name) || '');
+          r.match = parentName && r.owner ? nameMatches(r.owner, parentName) : null;
+          if (d.type !== 'dlc') r.match = false;
+        } catch { /* 忽略 */ }
+      }));
+      results.sort((a, b) => (b.match === true) - (a.match === true));
       return sendJSON(res, 200, { results });
     } catch (err) {
       return sendJSON(res, 502, { error: 'DLC 搜索失败' });
