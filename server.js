@@ -869,7 +869,30 @@ async function handleApi(req, res, url) {
 
   if (pathname === '/api/release-date' && method === 'GET') {
     const name = String(searchParams.get('name') || '').trim().slice(0, 80);
-    if (!name) return sendJSON(res, 400, { error: '缺少游戏名' });
+    const rdAppid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
+    const rdNsuid = String(searchParams.get('nsuid') || '').replace(/\D/g, '').slice(0, 20);
+    if (!name && !rdAppid && !rdNsuid) return sendJSON(res, 400, { error: '缺少游戏名' });
+    if (rdAppid) {
+      try {
+        const raw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + rdAppid + '&l=english&cc=us');
+        const data = JSON.parse(raw)[rdAppid] && JSON.parse(raw)[rdAppid].data;
+        const txt = String(data && data.release_date && data.release_date.date || '');
+        const months = { Jan:'01', Feb:'02', Mar:'03', Apr:'04', May:'05', Jun:'06', Jul:'07', Aug:'08', Sep:'09', Oct:'10', Nov:'11', Dec:'12' };
+        let m = /^(\d{1,2}) ([A-Za-z]{3}),? (\d{4})$/.exec(txt);
+        let date = m ? m[3] + '-' + (months[m[2]] || '01') + '-' + String(m[1]).padStart(2, '0') : '';
+        if (!date) { m = /^([A-Za-z]{3}) (\d{1,2}), (\d{4})$/.exec(txt); if (m) date = m[3] + '-' + (months[m[1]] || '01') + '-' + String(m[2]).padStart(2, '0'); }
+        return sendJSON(res, 200, { date });
+      } catch { return sendJSON(res, 200, { date: '' }); }
+    }
+    if (rdNsuid) {
+      try {
+        const html = await new Promise((resolve, reject) => {
+          execFile('/usr/bin/curl', ['-sL', '--compressed', '-m', '15', 'https://ec.nintendo.com/HK/zh/aocs/' + rdNsuid], { maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+        });
+        const m = html.match(/releaseDateOnEshop\\?":\\?"(\d{4}-\d{2}-\d{2})/);
+        return sendJSON(res, 200, { date: m ? m[1] : '' });
+      } catch { return sendJSON(res, 200, { date: '' }); }
+    }
     try {
       const raw = await new Promise((resolve, reject) => {
         execFile(process.env.HEYBOX_CLI || '/root/.local/bin/xiaoheihe-cli', ['-f', 'json', 'search', '--type', 'game', name], { timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));

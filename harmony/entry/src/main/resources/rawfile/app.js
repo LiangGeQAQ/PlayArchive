@@ -1172,7 +1172,8 @@ async function openDetail(c,push=true,keepView=false,navCtx=null){
  if(isDlc){
   const kindName={dlc:'DLC',pass:'通行证',ost:'原声',upgrade:'升级'};
   rows=[['平台',platformOf(c)],['地区',market(c)],['类型',t(kindName[record?.dlcKind||c.dlcKind]||'DLC')]];
-  if(c.date&&c.date!=='—')rows.push(['发售日期',c.date]);
+  const rdShow=record?.releaseDate||c.date;
+  if(rdShow&&rdShow!=='—')rows.push(['发售日期',rdShow]);
   if(record?.paid)rows.push(['入手价',record.paid]);
   if(record?.acquired)rows.push(['购买日期',record.acquired]);
   if(record?.source)rows.push(['购买渠道',record.source]);
@@ -1552,9 +1553,12 @@ el('msrpCurrency').replaceChildren(...currencies.map(currency=>new Option(curren
 if(el('releaseAuto'))el('releaseAuto').onclick=async()=>{
  const rel=catalog.get(el('edition')?.value);const region=el('market')?.value;let d='';
  if(rel){d=rel.releaseDate||((rel.dates&&(rel.dates[dataMarket(region)]||Object.values(rel.dates).find(Boolean)))||'')}
- if(!d&&editingSteam&&rel?.custom?.appid){try{const r=await fetch('/api/steam-appdetails?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.releaseDate)d=j.releaseDate}catch{}}
- if(!d&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}}catch{}}
- if(d){el('releaseDate').value=String(d).slice(0,10);el('saveError').textContent=''}else{notice('没有查到这款游戏的发售日期，请手动填写。')}
+ const dlcMode=!!el('dlcNameBlock')&&!el('dlcNameBlock').hidden;
+ if(!d&&rel?.custom?.appid){try{const r=await fetch('/api/release-date?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
+ if(!d&&rel?.custom?.nsuid){try{const r=await fetch('/api/release-date?nsuid='+encodeURIComponent(rel.custom.nsuid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
+ if(!d&&!dlcMode&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}}catch{}}
+ if(d){el('releaseDate').value=String(d).slice(0,10);el('saveError').textContent=''}
+ else{notice(dlcMode?'附加内容没有可用的发售日期数据，请手动填写。':'没有查到这款游戏的发售日期，请手动填写。')}
 };
 const syncEdition=styleSelect(el('edition'),t('卡带世代'));
 const syncMarket=styleSelect(el('market'),()=>editingSteam?'账号地区':'卡带地区');
