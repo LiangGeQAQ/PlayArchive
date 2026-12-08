@@ -1143,6 +1143,34 @@ async function handleApi(req, res, url) {
     }
   }
 
+  if (pathname === '/api/steam-appid' && method === 'GET') {
+    const name = String(searchParams.get('name') || '').trim().slice(0, 100);
+    if (!name) return sendJSON(res, 200, { appid: '' });
+    const norm = (v) => String(v || '').toLowerCase().replace(/[™®]/g, '').replace(/[\s:：\-–—_・.,!?'"()（）【】\[\]]+/g, '');
+    const qn = norm(name);
+    try {
+      const raw = steamFetch('https://store.steampowered.com/api/storesearch/?term=' + encodeURIComponent(name) + '&l=schinese&cc=cn');
+      const items = (JSON.parse(raw) || {}).items || [];
+      for (const it of items.slice(0, 8)) {
+        const id = String(it.id || '');
+        if (!id) continue;
+        const nameHit = norm(it.name) === qn;
+        if (!nameHit) {
+          const dRaw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + id + '&l=english&cc=cn&filters=basic');
+          const d = JSON.parse(dRaw)[id] && JSON.parse(dRaw)[id].data;
+          if (!d || d.type === 'demo' || norm(d.name) !== qn) continue;
+          return sendJSON(res, 200, { appid: id });
+        }
+        const dRaw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + id + '&l=schinese&cc=cn&filters=basic');
+        const d = JSON.parse(dRaw)[id] && JSON.parse(dRaw)[id].data;
+        if (d && d.type !== 'demo') return sendJSON(res, 200, { appid: id });
+      }
+      return sendJSON(res, 200, { appid: '' });
+    } catch (err) {
+      return sendJSON(res, 200, { appid: '' });
+    }
+  }
+
   if (pathname === '/api/steam-search' && method === 'GET') {
     const q = String(searchParams.get('q') || '').trim().slice(0, 100);
     if (!q) return sendJSON(res, 200, { results: [] });

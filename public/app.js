@@ -266,6 +266,7 @@ const faceSpec=c=>{
 const cropDrafts={boxImage:null,cartImage:null};
 let coverAspectDraft=null,editingSteam=false,editingPlatform='NS';
 let msrpAutoValue='';
+let editingAppid='';
 let linkDrafts=[],tagDrafts=[];
 let ratesCache=null;
 try{ratesCache=JSON.parse(localStorage.getItem('vault-rates'))}catch{ratesCache=null}
@@ -578,6 +579,13 @@ function ensureFaceViewer(face,card,angle){
  });
 }
 const stack=el('stack'),faces=new Map(),facePool=[];
+function clearStageCanvas(){
+ for(const sel of ['#model','#stage']){
+  const host=document.querySelector(sel);
+  if(!host)continue;
+  for(const c of [...host.querySelectorAll(':scope > canvas')])c.remove();
+ }
+}
 function disposeViewer(v){
  if(!v)return;
  try{v.close?.()}catch(e){/* ignore */}
@@ -1383,7 +1391,7 @@ async function openDetail(c,push=true,keepView=false,navCtx=null){
    if(noWebGL()){await face;if(version===v)el('hint').textContent=t('当前设备显示卡带正面');return}
    const [texture]=await Promise.all([face,loadViewer()]);
   if(version!==v)return;
-  if(!viewer||viewer.stage!==stage){disposeViewer(viewer);viewer=new AndroidViewer.Viewer(stage, {animateReset:true})}
+  if(!viewer||viewer.stage!==stage){disposeViewer(viewer);clearStageCanvas();viewer=new AndroidViewer.Viewer(stage, {animateReset:true})}
   window.__vaultViewer=viewer;
   await viewer.show(c,texture);
   if(keep){viewer.yaw.rotation.y=keep.yaw;viewer.pitch.rotation.x=keep.pitch;viewer.render()}
@@ -1399,7 +1407,7 @@ async function openDetail(c,push=true,keepView=false,navCtx=null){
  }
 }
 function closeDetail(){
- closeAlbum(el('gameAlbum'));play('close-card');++version;disposeViewer(viewer);viewer=undefined;state.detail=null;el('app').inert=false;el('detail').hidden=true;
+ closeAlbum(el('gameAlbum'));play('close-card');++version;disposeViewer(viewer);viewer=undefined;clearStageCanvas();state.detail=null;el('app').inert=false;el('detail').hidden=true;
  const scroll=el('pages').scrollTop;
  if(!state.search&&state.tab==='shelf')render();
  else if(state.search)showSearchResults();else if(state.tab==='wish')render();
@@ -1609,7 +1617,7 @@ if(el('releaseAuto'))el('releaseAuto').onclick=async()=>{
   /* DLC：NS 用 nsuid 的港服日期；Steam 优先小黑盒国区日期（官方常与 Steam 美区差一天） */
   if(!d&&rel?.custom?.nsuid){try{const r=await fetch('/api/release-date?nsuid='+encodeURIComponent(rel.custom.nsuid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
   if(!d&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q)+'&dlc=1',{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}}catch{}}
-  if(!d&&rel?.custom?.appid){try{const r=await fetch('/api/release-date?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
+  if(!d&&(rel?.custom?.appid||editingAppid)){try{const r=await fetch('/api/release-date?appid='+encodeURIComponent(rel?.custom?.appid||editingAppid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
  }else{
   if(!d&&rel?.custom?.appid){try{const r=await fetch('/api/release-date?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
   if(!d&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}}catch{}}
@@ -1641,7 +1649,7 @@ function autoFetchMsrp(){
  const q=String(release.english||release.name||'').trim();
  const alt=String(release.name||'').trim();
  const trad=String((release.titles&&release.titles['zh-Hant'])||'').trim();
- const appid=(release.custom&&release.custom.appid)||'';
+ const appid=(release.custom&&release.custom.appid)||editingAppid||'';
  const nsuid=(release.custom&&release.custom.nsuid)||'';
  const dlcMode=!!el('dlcNameBlock')&&!el('dlcNameBlock').hidden;
  if(!q&&!appid&&!nsuid)return;
@@ -1845,6 +1853,7 @@ function editRecord(c,wish,dlcCtx=null){
  const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
  const isDlc=!!dlcCtx||!!existing?.dlcKind;
  const selectedRelease=catalog.get(c.release);
+ editingAppid=String((existing&&existing.appid)||((selectedRelease.custom&&selectedRelease.custom.appid)||''));
  editingSteam=(c.platform||selectedRelease.platform)==='Steam';if(el('marketLabelText'))el('marketLabelText').textContent=t(editingSteam?'账号地区':'卡带地区');editingPlatform=c.platform||selectedRelease.platform||'NS';coverAspectDraft=existing?.coverAspect||null;
  const editions=selectedRelease.custom?[selectedRelease]:(games.get(selectedRelease.game)?.editions||[selectedRelease]);
  const dlg=el('saveForm'),field='paid';
@@ -1939,6 +1948,11 @@ function editRecord(c,wish,dlcCtx=null){
    });
    if(dup){el('saveError').textContent=(dup.wish?t('已在心愿单中：'):t('已在藏室中：'))+(dup.custom?.name||catalog.get(dup.release)?.name||'');return}
   }
+  let resolvedAppid=editingAppid;
+  if(String(selectedRelease.platform||c.platform||'').toLowerCase()==='steam'&&!resolvedAppid){
+   const qName=String(selectedRelease.english||selectedRelease.name||(c.custom&&c.custom.name)||'').trim();
+   if(qName){try{const ar=await fetch('/api/steam-appid?name='+encodeURIComponent(qName),{credentials:'same-origin'});const aj=await ar.json();if(aj&&aj.appid)resolvedAppid=String(aj.appid)}catch{}}
+  }
   const entry={...existing,id:existing?.id||crypto.randomUUID().toUpperCase(),release,region,wish,
    currency:el('currency').value,printedCode:el('printed').value.trim().toUpperCase()};
 
@@ -1976,6 +1990,9 @@ function editRecord(c,wish,dlcCtx=null){
     delete entry.paid;
    }
    try{const msrpValue=money(el('msrp').value,el('msrpCurrency').value);if(msrpValue)entry.msrp=msrpValue;else delete entry.msrp}catch(error){el('saveError').textContent=t(error.message);return}
+   if(resolvedAppid){
+    if(entry.custom)entry.custom.appid=resolvedAppid; else entry.appid=resolvedAppid;
+   }
    if(!wish){
     for(const key of ['acquired','source','note'])entry[key]=el(key).value.trim();
     if(!entry.addedAt)entry.addedAt=Date.now();
