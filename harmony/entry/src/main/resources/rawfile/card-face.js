@@ -137,19 +137,19 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
   writeCaption(ctx,language==='en'?name('ja'):release.english.toUpperCase(),23,y-8,500);
  }
  await paintOverlay(ctx,release,region,code,banner);
- if(dlc){
-  /* DLC 角标：画在卡面纹理上，3D 旋转时一起动；有横幅时落在横幅下沿左侧 */
-  const bw=88,bh=46,x=48+14,y=(banner?Math.round(804*.25):0)+71+14;
-  ctx.save();
-  ctx.fillStyle='#8b5cf6';
-  ctx.beginPath();ctx.roundRect(x,y,bw,bh,11);ctx.fill();
-  ctx.fillStyle='#fff';
-  ctx.font='700 26px -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif';
-  ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillText('DLC',x+bw/2,y+bh/2+1);
-  ctx.restore();
- }
+ if(dlc)drawDlcBadge(ctx,48+14,(banner?Math.round(804*.25):0)+71+14);
  return canvas;
+}
+export function drawDlcBadge(ctx,x,y){
+ const bw=116,bh=60;
+ ctx.save();
+ ctx.fillStyle='#8b5cf6';
+ ctx.beginPath();ctx.roundRect(x,y,bw,bh,14);ctx.fill();
+ ctx.fillStyle='#fff';
+ ctx.font='700 34px -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif';
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText('DLC',x+bw/2,y+bh/2+1);
+ ctx.restore();
 }
 export async function paintOverlay(ctx,release,region,code,banner=true){
  const bh=banner?804*.25:0;

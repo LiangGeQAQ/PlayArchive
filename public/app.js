@@ -4,7 +4,7 @@ import {enterCustomCard,savedCustomReleases,customRelease} from './custom-card.j
 import {showAlbum, closeAlbum, dismissAlbumLayer} from './album.js';
 import {ranked,searchEntry,searchRecordEntry} from './catalog-search.js';
 import {styleSelect,choose as showChoices,dismissChoices} from './choices.js';
-import {cardLabel,faceArt,paintFace,faceElement,paintOverlay} from './card-face.js';
+import {cardLabel,faceArt,paintFace,faceElement,paintOverlay,drawDlcBadge} from './card-face.js';
 import {bindCardGloss} from './card-gloss.js';
 import { currencies, money, exportBackup, importBackup, mergeBackup, physicalEditionKey } from './library.js';
 import {language, defaultCurrency, t, gameTitle, localize} from './locale.js';
@@ -319,13 +319,7 @@ async function steamTexture(card,width){
   x.restore();
  x.strokeStyle='#0a0f14';x.lineWidth=14;x.beginPath();x.roundRect(48,71,576,804,27);x.stroke();
  }
- if(card.dlcKind){
-  /* Steam 卡包也是画布纹理，DLC 徽标必须画在这里才能随 3D 一起转 */
-  const bw=88,bh=46,bx=72,by=(localStorage.getItem('vault-banner')!=='false'?81+196:81)+14;
-  x.save();x.fillStyle='#8b5cf6';x.beginPath();x.roundRect(bx,by,bw,bh,11);x.fill();
-  x.fillStyle='#fff';x.font='700 26px -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif';
-  x.textAlign='center';x.textBaseline='middle';x.fillText('DLC',bx+bw/2,by+bh/2+1);x.restore();
- }
+ if(card.dlcKind)drawDlcBadge(x,72,(localStorage.getItem('vault-banner')!=='false'?81+196:81)+14);
  const back=document.createElement('canvas');back.width=c.width;back.height=c.height;const bx=back.getContext('2d');bx.scale(back.width/672,back.height/992);bx.fillStyle='#14212e';bx.fillRect(0,0,672,992); try{const logo=await loadArtImage('icons/platform-steam.svg');const lc=document.createElement('canvas');lc.width=logo.naturalWidth;lc.height=logo.naturalHeight;const lx=lc.getContext('2d');lx.drawImage(logo,0,0);lx.globalCompositeOperation='source-in';lx.fillStyle='#fff';lx.fillRect(0,0,lc.width,lc.height);const ih=190,iw=ih*logo.naturalWidth/logo.naturalHeight;bx.drawImage(lc,336-iw/2,420-ih/2,iw,ih)}catch{}
  bx.fillStyle='#fff';bx.font='800 86px system-ui,sans-serif';bx.textAlign='center';bx.textBaseline='middle';bx.fillText('STEAM',336,650);card.__steamBack=back;
  return c;
@@ -351,12 +345,7 @@ async function steamInnerTexture(card,width){
  const release=catalog.get(card.release);
  const bannerOn=localStorage.getItem('vault-banner')!=='false';
  await paintOverlay(x,release,card.region,card.code,bannerOn);
- if(card.dlcKind){
-  const bw=88,bh=46,bx=62,by=(bannerOn?Math.round(804*.25):0)+85;
-  x.save();x.fillStyle='#8b5cf6';x.beginPath();x.roundRect(bx,by,bw,bh,11);x.fill();
-  x.fillStyle='#fff';x.font='700 26px -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif';
-  x.textAlign='center';x.textBaseline='middle';x.fillText('DLC',bx+bw/2,by+bh/2+1);x.restore();
- }
+ if(card.dlcKind)drawDlcBadge(x,62,(bannerOn?Math.round(804*.25):0)+85);
  return c;
 }
 
