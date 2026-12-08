@@ -58,9 +58,9 @@ export struct SettingsDialog {
       Column({ space: 14 }) {
         Row({ space: 10 }) {
         Image($r('app.media.app_icon'))
-          .width(38)
-          .height(38)
-          .borderRadius(10)
+          .width(46)
+          .height(46)
+          .borderRadius(12)
         Text('游藏 PlayArchive')
           .fontSize(18)
           .fontWeight(FontWeight.Bold)

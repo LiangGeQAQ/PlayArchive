@@ -624,9 +624,9 @@ struct Index {
   SetupView() {
     Column({ space: 18 }) {
       Image($r('app.media.app_icon'))
-        .width(76)
-        .height(76)
-        .borderRadius(18)
+        .width(88)
+        .height(88)
+        .borderRadius(20)
       Column({ space: 6 }) {
         Text('游藏 PlayArchive')
           .fontSize(26)
