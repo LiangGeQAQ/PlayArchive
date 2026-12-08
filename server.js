@@ -1185,6 +1185,22 @@ async function handleApi(req, res, url) {
         const d = JSON.parse(dRaw)[id] && JSON.parse(dRaw)[id].data;
         if (d && d.type !== 'demo') return sendJSON(res, 200, { appid: id });
       }
+      /* 模糊兜底：简称只有一条包含匹配时也接受（会再校验非 demo） */
+      const fuzzy = [];
+      for (const it of items.slice(0, 8)) {
+        const id = String(it.id || '');
+        const nn = norm(it.name);
+        if (!id || !nn) continue;
+        if (nn.includes(qn) || qn.includes(nn)) fuzzy.push(id);
+      }
+      const uniqFuzzy = [...new Set(fuzzy)].sort((a, b) => a.length - b.length);
+      const fuzzyId = uniqFuzzy.length ? (items.find((it) => String(it.id) === uniqFuzzy[0]) ? uniqFuzzy[0] : '') : '';
+      if (fuzzyId) {
+        const id = fuzzyId;
+        const dRaw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + id + '&l=schinese&cc=cn&filters=basic');
+        const d = JSON.parse(dRaw)[id] && JSON.parse(dRaw)[id].data;
+        if (d && d.type !== 'demo') return sendJSON(res, 200, { appid: id, fuzzy: true });
+      }
       return sendJSON(res, 200, { appid: '' });
     } catch (err) {
       return sendJSON(res, 200, { appid: '' });
