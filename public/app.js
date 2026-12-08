@@ -10,6 +10,15 @@ import { currencies, money, exportBackup, importBackup, mergeBackup, physicalEdi
 import {language, defaultCurrency, t, gameTitle, localize} from './locale.js';
 localize();
 const el = id => document.getElementById(id);
+/* 通知鸿蒙壳刷新返回键状态（SPA 的 pushState/popstate 不触发 onPageEnd） */
+const notifyShellNav=()=>{try{if(window.HarmonyShell&&typeof window.HarmonyShell.navChanged==='function')window.HarmonyShell.navChanged()}catch(e){/* 非鸿蒙环境 */}};
+try{
+ const push=history.pushState.bind(history),replace=history.replaceState.bind(history);
+ history.pushState=function(){const r=push.apply(history,arguments);setTimeout(notifyShellNav,30);return r};
+ history.replaceState=function(){const r=replace.apply(history,arguments);setTimeout(notifyShellNav,30);return r};
+ window.addEventListener('popstate',()=>setTimeout(notifyShellNav,30));
+}catch(e){/* ignore */}
+
 const glyphs = {
   more:'<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>',
   filter:'<path d="M4 5h16l-6.4 7.2V19l-3.2-1.6v-5.2L4 5Z"/>',
