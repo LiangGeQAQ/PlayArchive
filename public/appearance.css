@@ -555,3 +555,11 @@ header.tools-collapsed .hdr-extra{display:none!important}
 .dlc-result{flex-direction:row;align-items:center;gap:10px}
 .dlc-result img{width:72px;height:44px;object-fit:cover;border-radius:8px;flex:none}
 .dlc-result-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+
+/* 本体移入藏室：DLC 多选 */
+.dlc-migrate{width:min(92vw,460px)}
+.dlc-migrate-list{display:grid;gap:6px;padding:6px 18px 12px;max-height:46vh;overflow:auto}
+.dlc-migrate-row{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
+.dlc-migrate-row input{width:18px;height:18px;flex:none}
+.dlc-migrate-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dlc-migrate-text small{font-size:12px;color:var(--muted)}

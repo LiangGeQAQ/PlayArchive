@@ -1642,7 +1642,7 @@ function addDlcFor(parent,name,opts){
  const rel=customRelease(id,gen,{name:String(name||'').trim()||'新附加内容',platform});
  catalog.set(rel.id,rel);
  const card=makeCard(rel.id,parent.region||'');
- editRecord(card,false,{parentId:parent.id,dlcKind:'dlc',platform,cover:opts&&opts.cover||'',appid:opts&&opts.appid||''});
+ editRecord(card,false,{parentId:parent.id,dlcKind:'dlc',platform,cover:opts&&opts.cover||'',appid:opts&&opts.appid||'',wish:!!parent.wish});
 }
 
 /** 添加附加内容：在线搜索 Steam DLC（仅 dlc），搜不到自定义 */
@@ -1698,6 +1698,37 @@ function openDlcPicker(parent){
  dlg.addEventListener('close',()=>{clearTimeout(timer);dlg.remove()});
  dlg.showModal();setTimeout(()=>input.focus(),50);
  if(appid)search();
+}
+/** 本体从心愿单移入藏室后：多选决定哪些 DLC 一起移入（默认全不选） */
+function offerDlcMigrate(parentId){
+ const kids=records.filter(r=>r.parentId===parentId&&r.wish);
+ if(!kids.length)return;
+ const dlg=document.createElement('dialog');dlg.className='sheet dlc-migrate';
+ const kindName={dlc:'DLC',pass:'通行证',ost:'原声',upgrade:'升级'};
+ dlg.innerHTML='<div class="section"><h2>附加内容一起移入藏室？</h2><button type="button" class="icon" data-close aria-label="关闭">×</button></div>'
+  +'<p class="dlc-hint">勾选的 DLC 会和本体一起进入藏室；不勾选的继续留在心愿单。</p><div id="dlcMigrateList" class="dlc-migrate-list"></div>'
+  +'<div class="actions"><button type="button" class="action-chip" data-no>取消</button><button type="button" class="action-chip" data-yes>移入所选</button></div>';
+ const list=dlg.querySelector('#dlcMigrateList');
+ for(const rec of kids){
+  const card=cards.find(x=>x.id===rec.id);if(!card)continue;
+  const label=document.createElement('label');label.className='dlc-migrate-row';
+  const cb=document.createElement('input');cb.type='checkbox';cb.value=rec.id;
+  const name=document.createElement('span');name.textContent=card.title;
+  const meta=document.createElement('small');
+  const bits=[kindName[rec.dlcKind]||'DLC'];if(rec.paid)bits.push(rec.paid);meta.textContent=bits.join(' · ');
+  const text=document.createElement('span');text.className='dlc-migrate-text';text.append(name,meta);
+  label.append(cb,text);list.append(label);
+ }
+ const done=(move)=>{dlg.close();dlg.remove()};
+ dlg.querySelector('[data-close]').onclick=()=>done(false);
+ dlg.querySelector('[data-no]').onclick=()=>done(false);
+ dlg.querySelector('[data-yes]').onclick=()=>{
+  const ids=new Set([...list.querySelectorAll('input:checked')].map(i=>i.value));
+  if(ids.size)persist(records.map(r=>ids.has(r.id)?{...r,wish:false,collected:true}:r));
+  done(true);
+ };
+ dlg.addEventListener('close',()=>dlg.remove());
+ document.body.append(dlg);dlg.showModal();
 }
 function editRecord(c,wish,dlcCtx=null){
  const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
@@ -1812,7 +1843,7 @@ function editRecord(c,wish,dlcCtx=null){
    if(dlcCtx&&dlcCtx.parentId)entry.parentId=dlcCtx.parentId;
    if(!entry.parentId&&existing?.parentId)entry.parentId=existing.parentId;
    entry.collected=existing?existing.collected!==false:true;
-   entry.wish=false;
+   entry.wish=existing?!!existing.wish:!!(dlcCtx&&dlcCtx.wish);
    delete entry.printedCode;
    delete entry.physicalEdition;
   }
@@ -1873,6 +1904,7 @@ function editRecord(c,wish,dlcCtx=null){
    if(att.moved.length){entry.dlc=att.dlc;finalRecords=att.records;attachNotice='已自动挂载附加内容：'+att.moved.join('、')}
   }
   if(!persist(finalRecords))return;
+  if(converting)offerDlcMigrate(entry.id);
   resetShelfFaces();
   dlg.close();el('directory').close();
   if(expenseNotice)notice(expenseNotice);

@@ -49,6 +49,15 @@ function steamFetchAsync(url) {
 }
 const steamAppCache = new Map();
 const nsHkCache = new Map();
+const s2hkCache = new Map();
+function toHkTraditional(q) {
+  const key = String(q || '');
+  if (s2hkCache.has(key)) return s2hkCache.get(key);
+  let out = key;
+  try { out = execFileSync('/usr/bin/opencc', ['-c', 's2hk.json'], { input: key, timeout: 3000 }).toString('utf8').trim() || key; } catch { /* 无 opencc 时原样 */ }
+  s2hkCache.set(key, out);
+  return out;
+}
 function steamNorm(s) {
   return String(s || '').normalize('NFKC').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）\[\]™®]+/g, '');
 }
@@ -1074,7 +1083,7 @@ async function handleApi(req, res, url) {
         let results = [];
         try {
           const shim = String(process.env.CV_SEARCH_SHIM || 'http://127.0.0.1:8899/search');
-          const url = shim + '?format=json&q=' + encodeURIComponent('site:ec.nintendo.com/HK/zh/aocs ' + q + (/dlc/i.test(q) ? '' : ' DLC'));
+          const url = shim + '?format=json&q=' + encodeURIComponent('site:ec.nintendo.com/HK/zh/aocs ' + toHkTraditional(q) + (/dlc/i.test(q) ? '' : ' DLC'));
           const raw = await new Promise((resolve, reject) => {
             execFile('/usr/bin/curl', ['-s', '--compressed', '-m', '20', url], { maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
           });
