@@ -583,3 +583,4 @@ header.tools-collapsed .hdr-extra{display:none!important}
 /* 统一文字类白色按钮：沿用自动填充的绿色描边风格 */
 :root .action-chip{background:transparent;color:var(--active);border-color:color-mix(in srgb,var(--active) 35%,var(--line))}
 :root .action-chip:hover{background:color-mix(in srgb,var(--active) 8%,transparent)}
+.stage-bg-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none}

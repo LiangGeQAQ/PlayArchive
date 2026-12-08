@@ -2406,9 +2406,26 @@ const STAGE_BG_KEY='vault-stage-bg';
 function setStageBg(v){
  const targets=[document.getElementById('model'),...document.querySelectorAll('.stage')].filter(Boolean);
  for(const t of targets){
-  t.style.backgroundImage=v?('url("'+v.replace(/"/g,'%22')+'")'):'';
-  t.style.backgroundSize='cover';
-  t.style.backgroundPosition='center';
+  t.style.backgroundImage='';
+  t.style.backgroundSize='';
+  t.style.backgroundPosition='';
+  let img=t.querySelector(':scope > .stage-bg-img');
+  if(!img){
+   img=document.createElement('img');
+   img.className='stage-bg-img';
+   img.alt='';
+   img.setAttribute('aria-hidden','true');
+   t.insertBefore(img,t.firstChild);
+  }
+  if(v){
+   img.style.display='';
+   img.onerror=()=>{img.style.display='none'};
+   img.src=v;
+  }else{
+   img.onerror=null;
+   img.removeAttribute('src');
+   img.style.display='none';
+  }
  }
 }
 function applyStageBg(){
