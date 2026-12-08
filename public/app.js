@@ -1232,11 +1232,11 @@ async function openDetail(c,push=true,keepView=false,navCtx=null){
    if(ratesCache){
     let sum=0,any=false;
     for(const r of ownedKids){const v=convertCNY(r.paid);if(v!=null){sum+=v;any=true}}
-    total.textContent=(any&&ratesCache.source==='fallback'?'≈ ':'')+'CNY '+(any?Math.round(sum).toLocaleString(language):'0');
+    total.textContent='DLC总花费 '+(any&&ratesCache.source==='fallback'?'≈ ':'')+'CNY '+(any?Math.round(sum).toLocaleString(language):'0');
    }else{
     const amounts=new Map();
     for(const r of ownedKids){if(r.paid){const [unit,n]=r.paid.split(' ');amounts.set(unit,(amounts.get(unit)||0)+Math.round(Number(n)*100))}}
-    total.textContent=amounts.size?Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language)).join(' / '):'CNY 0';
+    total.textContent='DLC总花费 '+(amounts.size?Array.from(amounts,([unit,cents])=>unit+' '+(cents/100).toLocaleString(language)).join(' / '):'CNY 0');
    }
    headRow.append(total);
   }
