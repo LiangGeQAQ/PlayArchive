@@ -48,6 +48,7 @@ function steamFetchAsync(url) {
   return run(['-sL', '--compressed', '-m', '25', '-x', proxy, url]).catch(() => run(['-sL', '--compressed', '-m', '25', url]));
 }
 const steamAppCache = new Map();
+const nsHkCache = new Map();
 function steamNorm(s) {
   return String(s || '').normalize('NFKC').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）\[\]™®]+/g, '');
 }
@@ -1067,23 +1068,44 @@ async function handleApi(req, res, url) {
     try {
       const clean = (name) => String(name || '').replace(/™|®/g, '').trim();
       if (ns) {
-        /* Nintendo 日服搜索：过滤 sform=DLC */
-        const raw = await steamFetchAsync('https://search.nintendo.jp/nintendo_soft/search.json?opt_ss=1&q=' + encodeURIComponent(q) + '&limit=40');
-        const data = JSON.parse(raw);
-        const items = (data && data.result && Array.isArray(data.result.items)) ? data.result.items : [];
-        const results = items
-          .filter((it) => it && String(it.sform) === 'DLC' && it.title)
-          .map((it) => {
-            const id = String(it.nsuid || it.id || '');
-            return {
-              id,
-              name: clean(it.title),
-              cover: '',
-              url: 'https://store-jp.nintendo.com/list/software/' + id + '.html',
-              platform: 'NS',
-            };
-          })
-          .filter((x) => x.id && x.name);
+        /* NS：优先港服（searchshim 找 ec.nintendo.com/HK/zh/aocs 页面，中文标题），没有再回退日服 */
+        const hkCache = nsHkCache.get(q);
+        if (hkCache && Date.now() - hkCache.at < 10 * 60 * 1000) return sendJSON(res, 200, { results: hkCache.results });
+        let results = [];
+        try {
+          const shim = String(process.env.CV_SEARCH_SHIM || 'http://127.0.0.1:8899/search');
+          const url = shim + '?format=json&q=' + encodeURIComponent('site:ec.nintendo.com/HK/zh/aocs ' + q + (/dlc/i.test(q) ? '' : ' DLC'));
+          const raw = await new Promise((resolve, reject) => {
+            execFile('/usr/bin/curl', ['-s', '--compressed', '-m', '20', url], { maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+          });
+          const data = JSON.parse(raw);
+          const seen = new Set();
+          for (const it of (Array.isArray(data && data.results) ? data.results : [])) {
+            const m = String(it.url || '').match(/\/aocs\/(\d+)/);
+            if (!m) continue;
+            const id = m[1];
+            if (seen.has(id)) continue;
+            const name = String(it.title || '').split('｜')[0].trim();
+            if (!name) continue;
+            seen.add(id);
+            results.push({ id, name, cover: '', url: 'https://ec.nintendo.com/HK/zh/aocs/' + id + '/', platform: 'NS' });
+          }
+        } catch { /* 走日服回退 */ }
+        if (!results.length) {
+          try {
+            const raw = await steamFetchAsync('https://search.nintendo.jp/nintendo_soft/search.json?opt_ss=1&q=' + encodeURIComponent(q) + '&limit=40');
+            const data = JSON.parse(raw);
+            const items = (data && data.result && Array.isArray(data.result.items)) ? data.result.items : [];
+            results = items
+              .filter((it) => it && String(it.sform) === 'DLC' && it.title)
+              .map((it) => {
+                const id = String(it.nsuid || it.id || '');
+                return { id, name: clean(it.title), cover: '', url: 'https://store-jp.nintendo.com/list/software/' + id + '.html', platform: 'NS' };
+              })
+              .filter((x) => x.id && x.name);
+          } catch { results = []; }
+        }
+        nsHkCache.set(q, { at: Date.now(), results });
         return sendJSON(res, 200, { results });
       }
       if (appid) {
