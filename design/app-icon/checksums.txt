@@ -1,0 +1,6 @@
+4b0802b84bf1a012c5f9baf62190ed82ce24dacacca2fb21ca746c9f7aaa11e7  source/2026-12-08-background-raw.jpg
+a7f204d68214e9e74797c7bd46d823ddbf6369be99e0d8085c1802cf09b3c2a2  source/2026-12-08-icon-illustration.jpg
+a6c7166f9fe91a27c465c919266d1b15bce2c3085e86953e0dd68ea43a89ae87  export/icon-background-layer-1024.png
+c8b83a005ae04eeeec9e8f5bf68596a5f9a2eb432fc86128b1c392787b5b9b67  export/icon-foreground-layer-1024.png
+49c0febef97df914e06e5d4b42e5d96c77b22c45ee6fa4a89739385936b093d2  export/icon-preview-1024.png
+2d506fd3526179e9f4bf9c291db8d520e5b70ce5cd30d0870974866633fe4f6e  README.md
