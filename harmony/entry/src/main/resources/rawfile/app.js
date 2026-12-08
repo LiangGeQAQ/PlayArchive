@@ -566,12 +566,17 @@ function paintStack(position){
   face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*7.5+'px) rotateX(var(--tilt-x,0deg)) rotateY(calc(var(--tilt-y,0deg) + var(--turn,0deg))) scale('+scale+')';
  }
 }
+let railDragging=false;
+rail.addEventListener('pointerdown',()=>{railDragging=true},{passive:true});
+for(const ev of ['pointerup','pointercancel','pointerleave'])rail.addEventListener(ev,()=>{railDragging=false},{passive:true});
 rail.addEventListener('scroll',()=>{
  if(!step||state.tab!=='shelf'||state.search||paintFrame)return;
  paintFrame=requestAnimationFrame(()=>{
   paintFrame=0;const position=rail.scrollLeft/step,index=Math.round(position);
   paintStack(position);
   if(index!==shown&&shelfCards[index]){updateCaption(index);play('shelf-step')}
+  /* 拖动卡带滑条时显示当前卡的分组标签（首字母/月份），松手 700ms 后自动消失 */
+  if(railDragging&&shelfCards[index])showSortHint(sortHintLabel(shelfCards[index]),index,shelfCards.length);
  });
 },{passive:true});
 function measureRail(){
@@ -648,7 +653,9 @@ function onShelfScroll(){
  if(state.tab!=='shelf'||state.search||!shelfItems.length)return;
  const rows=[...list.querySelectorAll('[data-card]')];
  if(!rows.length)return;
- const top=list.getBoundingClientRect().top+2;
+ /* 实际滚动容器是 #pages（#items 自身不滚动），用它的可视区判断当前第一张卡 */
+ const scroller=el('pages');
+ const top=(scroller||list).getBoundingClientRect().top+2;
  const first=rows.find(node=>node.getBoundingClientRect().bottom>top)||rows[0];
  const card=shelfItems.find(c=>c.id===first.dataset.card);
  if(card)showSortHint(sortHintLabel(card),Math.max(0,shelfItems.indexOf(card)),shelfItems.length);
@@ -2198,6 +2205,7 @@ function layout(){
 }
 window.addEventListener('resize',layout);
 el('items').addEventListener('scroll',onShelfScroll,{passive:true});
+el('pages').addEventListener('scroll',onShelfScroll,{passive:true});
 applyLayout();
 try{const savedTab=sessionStorage.getItem('cv-ui-tab');if(savedTab&&['shelf','wish','expenses','timeline'].includes(savedTab))state.tab=savedTab}catch{}
 render();layout();
