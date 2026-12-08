@@ -702,7 +702,16 @@ function onShelfScroll(){
  const top=(scroller||list).getBoundingClientRect().top+2;
  const first=rows.find(node=>node.getBoundingClientRect().bottom>top)||rows[0];
  const card=shelfItems.find(c=>c.id===first.dataset.card);
- if(card)showSortHint(sortHintLabel(card),Math.max(0,shelfItems.indexOf(card)),shelfItems.length);
+ if(card){
+  const idx=Math.max(0,shelfItems.indexOf(card));
+  let label=sortHintLabel(card);
+  if(favPinOn){
+   let pinCount=0;
+   for(const x of shelfItems){if(!x.favorite)break;pinCount++}
+   if(idx<pinCount)label=t('收藏');
+  }
+  showSortHint(label,idx,shelfItems.length);
+ }
  if(list.scrollTop+list.clientHeight>=list.scrollHeight-240){const more=list.querySelector('.more');if(more)more.click()}
 }
 function applyLayout(){
