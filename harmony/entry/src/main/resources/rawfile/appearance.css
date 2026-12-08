@@ -567,7 +567,7 @@ header.tools-collapsed .hdr-extra{display:none!important}
 .dlc-section .dlc-total{margin-left:auto;font-size:16px;font-weight:600;letter-spacing:.2px;color:var(--text);white-space:nowrap}
 
 /* 编辑弹窗：自动填充按钮 / 分栏横线 / 输入框等高 / 按钮功能色 */
-#saveForm .icon.autofill{color:#8b5cf6}
+#saveForm .autofill-chip{height:36px;min-height:36px;padding:0 12px;border:1px solid color-mix(in srgb,var(--active) 35%,var(--line));border-radius:10px;background:transparent;color:var(--active);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
 #saveForm input,#saveForm select,#saveForm textarea,#passwordDialog input{box-sizing:border-box}
 #saveForm form>fieldset,#saveForm form>.pair,#saveForm form>#printedBlock,#saveForm form>#msrpAuto,#saveForm form>#dlcNameBlock,#saveForm form>#dlcMetaPair,#saveForm form>#regionalPackage,#saveForm form>.tag-add{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 #saveForm form>fieldset:first-of-type{border-top:0}
@@ -575,3 +575,6 @@ header.tools-collapsed .hdr-extra{display:none!important}
 /* 弹窗标题栏：让自动填充/关闭靠右，避免 space-between 把中间按钮挤到正中 */
 #saveForm .section{justify-content:flex-start}
 #saveForm .section h2{flex:1;min-width:0}
+
+.link-row input{height:44px;box-sizing:border-box;width:100%}
+.link-row .action-chip{height:44px;min-height:44px;width:44px;padding:0;display:grid;place-items:center}
