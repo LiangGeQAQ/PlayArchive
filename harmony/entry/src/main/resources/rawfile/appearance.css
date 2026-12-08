@@ -510,3 +510,12 @@ header.tools-collapsed .hdr-extra{display:none!important}
 .danger-sheet .actions .danger{background:var(--error);border-color:var(--error);color:#fff}
 #clearConfirm .actions .danger{background:var(--error);border-color:var(--error);color:#fff}
 #clearConfirm .actions .danger:focus-visible{outline:2px solid var(--error);outline-offset:2px}
+
+/* 附加内容手动编辑 */
+#dlcFields .dlc-edit-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;align-items:end;background:var(--surface)}
+#dlcFields .dlc-edit-row label{display:grid;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+#dlcFields .dlc-edit-row label.dlc-name{grid-column:1/-1}
+#dlcFields .dlc-edit-row label.dlc-name input{width:100%}
+#dlcFields .dlc-edit-row .dlc-bundled{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:var(--text)}
+#dlcFields .dlc-edit-row .dlc-bundled input{width:auto}
+#dlcFields .dlc-edit-row .dlc-del{justify-self:end;min-height:40px}

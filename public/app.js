@@ -220,7 +220,7 @@ const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,c
 const cropDrafts={boxImage:null,cartImage:null};
 let coverAspectDraft=null,editingSteam=false,editingPlatform='NS';
 let msrpAutoValue='';
-let linkDrafts=[],tagDrafts=[];
+let linkDrafts=[],tagDrafts=[],dlcDrafts=[];
 let ratesCache=null;
 try{ratesCache=JSON.parse(localStorage.getItem('vault-rates'))}catch{ratesCache=null}
 function convertCNY(text){
@@ -646,7 +646,7 @@ function showSortHint(label,index,total){
  node.querySelector('b').textContent=label;
  node.querySelector('small').textContent=(index+1)+' / '+total;
  node.classList.add('show');
- clearTimeout(sortHintTimer);sortHintTimer=setTimeout(()=>node.classList.remove('show'),700);
+ clearTimeout(sortHintTimer);sortHintTimer=setTimeout(()=>node.classList.remove('show'),400);
 }
 function onShelfScroll(){
  const list=el('items');
@@ -1555,6 +1555,48 @@ function addTag(){
  if(!tagDrafts.includes(value)){tagDrafts.push(value);drawTags()}
  el('tagInput').value='';
 }
+function drawDlcs(){
+ const box=el('dlcList');if(!box)return;box.replaceChildren();
+ dlcDrafts.forEach((d,i)=>{
+  const row=document.createElement('div');row.className='dlc-edit-row';
+  const mk=(labelText,html,cls)=>{const l=document.createElement('label');if(cls)l.className=cls;l.innerHTML='<span>'+labelText+'</span>'+html;return l};
+  const kinds=[['dlc','DLC'],['pass','通行证'],['ost','原声'],['upgrade','升级']];
+  const nameL=mk('名称','<input data-k="name" maxlength="80" placeholder="例如：资料片名称">','dlc-name');
+  const kindL=mk('类型','<select data-k="kind">'+kinds.map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')+'</select>');
+  const dateL=mk('日期','<input data-k="date" type="date">');
+  const amountL=mk('金额','<input data-k="amount" type="number" min="0" step="0.01" placeholder="选填">');
+  const curL=mk('币种','<select data-k="currency">'+currencies.map(c=>'<option>'+c+'</option>').join('')+'</select>');
+  const bundledL=document.createElement('label');bundledL.className='dlc-bundled';
+  bundledL.innerHTML='<input data-k="bundled" type="checkbox"><span>随本体购买</span>';
+  const del=document.createElement('button');del.type='button';del.className='action-chip dlc-del';del.textContent='删除';
+  del.setAttribute('aria-label','删除附加内容 '+(d.name||''));
+  del.onclick=()=>{dlcDrafts.splice(i,1);drawDlcs()};
+  row.append(nameL,kindL,dateL,amountL,curL,bundledL,del);
+  row.querySelector('[data-k=name]').value=d.name||'';
+  row.querySelector('[data-k=kind]').value=d.kind||'dlc';
+  row.querySelector('[data-k=date]').value=d.date||'';
+  row.querySelector('[data-k=amount]').value=d.amount==null?'':d.amount;
+  row.querySelector('[data-k=currency]').value=d.currency||defaultCurrency;
+  row.querySelector('[data-k=bundled]').checked=!!d.bundled;
+  row.querySelectorAll('[data-k]').forEach(inp=>{
+   const key=inp.dataset.k;
+   const sync=()=>{
+    if(key==='name')d.name=inp.value;
+    else if(key==='kind')d.kind=inp.value;
+    else if(key==='date')d.date=inp.value;
+    else if(key==='amount'){const n=Number(inp.value);d.amount=inp.value.trim()===''||!Number.isFinite(n)?null:n}
+    else if(key==='currency')d.currency=inp.value;
+    else if(key==='bundled')d.bundled=inp.checked;
+   };
+   inp.addEventListener(inp.tagName==='SELECT'||inp.type==='checkbox'?'change':'input',sync);
+  });
+  box.append(row);
+ });
+}
+el('addDlc').onclick=()=>{
+ dlcDrafts.push({name:'',kind:'dlc',date:'',amount:null,currency:defaultCurrency,bundled:false});
+ drawDlcs();el('dlcList').lastElementChild?.querySelector('input')?.focus();
+};
 el('addLink').onclick=()=>{linkDrafts.push({label:'',url:''});drawLinks();el('linkList').lastElementChild?.querySelector('input')?.focus()};
 el('addTag').onclick=addTag;
 el('tagInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTag()}});
@@ -1577,7 +1619,8 @@ function editRecord(c,wish){
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  linkDrafts=(existing?.links||[]).map(l=>({label:l.label||'',url:l.url||''}));
  tagDrafts=[...(existing?.tags||[])];
- drawLinks();drawTags();
+ dlcDrafts=(existing?.dlc||[]).map(d=>({name:d.name||'',kind:d.kind||'dlc',date:d.date||'',amount:d.amount==null?null:Number(d.amount),currency:d.currency||existing?.currency||defaultCurrency,bundled:!!d.bundled}));
+ drawLinks();drawTags();drawDlcs();
  el('edition').replaceChildren(...editions.map(r=>new Option('NS'+r.gen,r.id)));el('edition').value=c.release;
  function pickRegion(){
   const edition=catalog.get(el('edition').value);
@@ -1670,6 +1713,15 @@ function editRecord(c,wish){
     try{new URL(l.url)}catch{el('saveError').textContent=t('链接格式不正确：')+l.url;return}
    }
    if(links.length)entry.links=links;else delete entry.links;
+   const dlcs=dlcDrafts.map(d=>{
+    const item={name:String(d.name||'').trim(),kind:d.kind||'dlc'};
+    if(!item.name)return null;
+    if(d.bundled)item.bundled=true;
+    if(d.date)item.date=d.date;
+    if(d.amount!=null&&Number.isFinite(Number(d.amount))&&Number(d.amount)>=0){item.amount=Number(d.amount);item.currency=d.currency||entry.currency||'CNY'}
+    return item;
+   }).filter(Boolean);
+   if(dlcs.length)entry.dlc=dlcs;else delete entry.dlc;
    const tags=[...new Set(tagDrafts.map(s=>s.trim()).filter(Boolean))];
    if(tags.length)entry.tags=tags;else delete entry.tags;
    entry.updatedAt=Date.now();
