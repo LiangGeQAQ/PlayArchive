@@ -1583,7 +1583,7 @@ function detailActions(c){
  const mkMenu=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b};
  menu.append(mkMenu(t('刷新'),()=>{closeDetailMenu();reloadKeepState()}));
  menu.append(mkMenu(t('横幅'),()=>{closeDetailMenu();el('detailBanner').click()}));
- if(saved)menu.append(mkMenu(t('编辑'),()=>{closeDetailMenu();editRecord(c,saved.wish)}));
+ menu.append(mkMenu(t('封面显示'),()=>{closeDetailMenu();el('detailCoverMode').click()}));
  if(saved)menu.append(mkMenu(t('移除'),()=>openRemove()));
  el('detailTools').classList.toggle('tools-collapsed',window.innerWidth<=720);
  el('detailMore').hidden=!menu.children.length;
