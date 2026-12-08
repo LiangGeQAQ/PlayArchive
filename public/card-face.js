@@ -5,7 +5,10 @@ function load(url){
  if(ready)images.delete(url);
  else{
   const image=new Image();image.decoding='async';image.src=url;
-  ready=image.decode().then(()=>image).catch(error=>{
+  /* 网络图片可能永久挂起（跨域 CDN 被墙/超时），超过 9 秒按失败处理，避免卡在「正在载入」 */
+  const decode=image.decode();
+  const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error('image timeout')),9000));
+  ready=Promise.race([decode,timeout]).then(()=>image).catch(error=>{
    if(images.get(url)===ready)images.delete(url);
    throw error;
   });

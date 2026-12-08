@@ -241,8 +241,10 @@ const platformIcon=p=>PLATFORM_ICONS[String(p).toUpperCase()]||'';
 const savePlatforms=()=>localStorage.setItem('vault-platforms',JSON.stringify([...state.platforms]));
 let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
+const proxyCover=v=>v&&/^https?:\/\//i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v;
 const faceSpec=c=>{
- const cover=c&&(c.boxImage||(c.custom&&c.custom.cover?'data:image/jpeg;base64,'+c.custom.cover:''));
+ const raw=c&&(c.boxImage||(c.custom&&c.custom.cover?'data:image/jpeg;base64,'+c.custom.cover:''));
+ const cover=raw&&!/^data:/i.test(raw)?proxyCover(raw):raw;
  return {release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false',fanImage:c&&c.fanImage||'',cover:cover||''};
 };
 const cropDrafts={boxImage:null,cartImage:null};
