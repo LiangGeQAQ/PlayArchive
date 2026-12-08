@@ -806,20 +806,33 @@ async function handleApi(req, res, url) {
     if (!/^https?:$/.test(target.protocol)) return sendJSON(res, 400, { error: '不允许的图片地址' });
     if (!(await assertPublicHost(target.hostname))) return sendJSON(res, 400, { error: '不允许的图片地址' });
     try {
-      const upstream = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36', 'Accept': 'image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8', 'Referer': target.origin + '/' } });
-      if (upstream.status >= 300 && upstream.status < 400) return sendJSON(res, 502, { error: '图片源重定向被拒绝' });
-      if (!upstream.ok) return sendJSON(res, 502, { error: '图片源返回 ' + upstream.status });
-      const type = (upstream.headers.get('content-type') || '').toLowerCase();
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      if (buf.length > 15 * 1024 * 1024) return sendJSON(res, 413, { error: '图片过大' });
-      const b = buf.subarray(0, 12);
-      const mime = b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg'
-        : b[0] === 0x89 && b[1] === 0x50 ? 'image/png'
-        : b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp'
-        : b.subarray(0, 3).toString() === 'GIF' ? 'image/gif'
-        : /^image\//.test(type) ? type : '';
-      if (!mime) return sendJSON(res, 415, { error: '不是图片' });
-      res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=86400', ...securityHeaders() });
+      const cacheDir = path.join(store.DATA_DIR, 'image-cache');
+      const key = crypto.createHash('sha256').update(raw).digest('hex');
+      const cacheFile = path.join(cacheDir, key);
+      const sniff = (buf) => {
+        const b = buf.subarray(0, 12);
+        const t = buf.subarray(0, 4).toString();
+        return b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg'
+          : b[0] === 0x89 && b[1] === 0x50 ? 'image/png'
+          : t === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp'
+          : b.subarray(0, 3).toString() === 'GIF' ? 'image/gif' : '';
+      };
+      let buf = await fsp.readFile(cacheFile).catch(() => null);
+      if (!buf) {
+        const run = (useProxy) => new Promise((resolve, reject) => {
+          const args = ['-sL', '--compressed', '-m', '15', '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36', '-e', target.origin + '/'];
+          if (useProxy) args.push('-x', process.env.CV_PROXY || 'http://127.0.0.1:7890');
+          args.push(raw);
+          execFile('/usr/bin/curl', args, { maxBuffer: 20 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(Buffer.from(stdout || '')));
+        });
+        try { buf = await run(true); } catch { buf = null; }
+        if (!buf || !buf.length) { try { buf = await run(false); } catch { buf = null; } }
+        if (!buf || !buf.length) return sendJSON(res, 502, { error: '图片源不可达' });
+        if (buf.length > 15 * 1024 * 1024) return sendJSON(res, 413, { error: '图片过大' });
+        try { await fsp.mkdir(cacheDir, { recursive: true }); await fsp.writeFile(cacheFile, buf); } catch { /* ignore */ }
+      }
+      const mime = sniff(buf) || 'image/jpeg';
+      res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=604800', 'ETag': '"' + key + '"', ...securityHeaders() });
       return res.end(buf);
     } catch { return sendJSON(res, 502, { error: '图片源不可达' }); }
   }
