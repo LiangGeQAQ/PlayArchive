@@ -11,6 +11,7 @@ import { RawfileInterceptor } from '../common/RawfileInterceptor';
 
 const PREF_NAME = 'cv_settings';
 const PREF_KEY = 'serverUrl';
+const PREF_KEY_BACKUP = 'serverUrlBackup';
 const PREF_KEY_MODE = 'mode';
 const PAPER = '#FBFCF9';
 const CARD = '#FFFCF7';
@@ -144,6 +145,7 @@ class HarmonyShellProxy {
 @Component
 struct Index {
   @State serverUrl: string = '';
+  @State backupUrl: string = '';
   @State offlineMode: boolean = false;
   @State loading: boolean = false;
   @State failed: boolean = false;
@@ -409,6 +411,8 @@ struct Index {
       const pref = await preferences.getPreferences(ctx, { name: PREF_NAME });
       const saved = pref.getSync(PREF_KEY, '') as string;
       const mode = pref.getSync(PREF_KEY_MODE, '') as string;
+      const backup = pref.getSync(PREF_KEY_BACKUP, '') as string;
+      this.backupUrl = backup;
       if (saved.length > 0) {
         this.serverUrl = saved;
       }
@@ -485,10 +489,11 @@ struct Index {
     this.dialog = new CustomDialogController({
       builder: SettingsDialog({
         currentUrl: this.serverUrl,
+        backupUrl: this.backupUrl,
         firstRun: firstRun,
         allowOffline: !this.offlineMode,
-        onSave: (url: string) => {
-          this.applyUrl(url);
+        onSave: (url: string, backup: string) => {
+          this.applyUrl(url, backup);
         },
         onSkip: () => {
           this.enterOffline();
@@ -507,13 +512,14 @@ struct Index {
   }
 
   /** 保存地址并连接：离线状态先把离线工作集搬运到壳暂存，再切换到在线页（loadOnce 时合并回服务器） */
-  private async applyUrl(url: string): Promise<void> {
+  private async applyUrl(url: string, backup: string = ''): Promise<void> {
     const wasOffline: boolean = this.offlineMode;
     const hadWeb: boolean = wasOffline || this.serverUrl.length > 0;
     if (wasOffline) {
       await this.collectOfflineWork();
     }
     this.serverUrl = url;
+    this.backupUrl = backup;
     this.offlineMode = false;
     this.failed = false;
     this.failDetail = '';
@@ -521,6 +527,7 @@ struct Index {
     try {
       const pref = await preferences.getPreferences(ctx, { name: PREF_NAME });
       await pref.put(PREF_KEY, url);
+      await pref.put(PREF_KEY_BACKUP, backup);
       await pref.put(PREF_KEY_MODE, 'online');
       await pref.flush();
     } catch (err) {
@@ -570,6 +577,28 @@ struct Index {
       this.loading = false;
       this.failDetail = '地址格式不正确，无法打开。';
     }
+  }
+
+  /** 主备地址轮换：把备用提到主用并立即重连 */
+  private async useBackup(): Promise<void> {
+    const backup: string = this.backupUrl.trim();
+    if (backup.length === 0 || backup === this.serverUrl) {
+      return;
+    }
+    const primary: string = this.serverUrl;
+    this.serverUrl = backup;
+    this.backupUrl = primary;
+    const ctx = getContext(this) as common.UIAbilityContext;
+    try {
+      const pref = await preferences.getPreferences(ctx, { name: PREF_NAME });
+      await pref.put(PREF_KEY, this.serverUrl);
+      await pref.put(PREF_KEY_BACKUP, this.backupUrl);
+      await pref.put(PREF_KEY_MODE, 'online');
+      await pref.flush();
+    } catch (err) {
+      promptAction.showToast({ message: '地址保存失败' });
+    }
+    this.reload();
   }
 
   /** 失败页的“重试”要区分在线/离线：离线模式下没有 serverUrl 也要能重载离线壳。 */
@@ -701,6 +730,17 @@ struct Index {
           .onClick(() => {
             this.retry();
           })
+        if (!this.offlineMode && this.backupUrl.length > 0 && this.backupUrl !== this.serverUrl) {
+          Button('使用备用地址')
+            .height(46)
+            .width('100%')
+            .backgroundColor(SOFT_BTN)
+            .fontColor(INK)
+            .accessibilityText('切换到备用服务器地址')
+            .onClick(() => {
+              this.useBackup();
+            })
+        }
         Row({ space: 10 }) {
           Button('修改地址')
             .layoutWeight(1)

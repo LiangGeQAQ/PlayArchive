@@ -2,20 +2,31 @@
 export struct SettingsDialog {
   controller?: CustomDialogController;
   currentUrl: string = '';
+  backupUrl: string = '';
   firstRun: boolean = false;
   allowOffline: boolean = false;
-  onSave: (url: string) => void = () => {};
+  onSave: (url: string, backupUrl: string) => void = () => {};
   onSkip: () => void = () => {};
   onOffline: () => void = () => {};
   @State input: string = '';
+  @State backup: string = '';
   @State error: string = '';
 
   aboutToAppear(): void {
     this.input = this.currentUrl;
+    this.backup = this.backupUrl;
+  }
+
+  private normalize(raw: string): string {
+    let url: string = raw.trim();
+    while (url.endsWith('/')) {
+      url = url.slice(0, url.length - 1);
+    }
+    return url;
   }
 
   private submit(): void {
-    let url: string = this.input.trim();
+    let url: string = this.normalize(this.input);
     if (url.length === 0) {
       this.error = '请填写服务器地址';
       return;
@@ -24,13 +35,22 @@ export struct SettingsDialog {
       this.error = '地址需要以 http:// 或 https:// 开头';
       return;
     }
-    while (url.endsWith('/')) {
-      url = url.slice(0, url.length - 1);
+    const backup: string = this.normalize(this.backup);
+    if (backup.length > 0 && !backup.startsWith('http://') && !backup.startsWith('https://')) {
+      this.error = '备用地址需要以 http:// 或 https:// 开头';
+      return;
     }
-    this.onSave(url);
+    this.onSave(url, backup);
     if (this.controller !== undefined) {
       this.controller.close();
     }
+  }
+
+  private swap(): void {
+    const tmp: string = this.input;
+    this.input = this.backup;
+    this.backup = tmp;
+    this.error = '';
   }
 
   build() {
@@ -61,14 +81,49 @@ export struct SettingsDialog {
         .fontColor('#54685E')
         .lineHeight(20)
         .width('100%')
+      Text('主用地址')
+        .fontSize(13)
+        .fontWeight(FontWeight.Medium)
+        .fontColor('#172925')
+        .width('100%')
       TextInput({ text: this.input, placeholder: 'http://192.168.1.10:8787' })
         .width('100%')
         .height(44)
         .type(InputType.Normal)
         .enterKeyType(EnterKeyType.Done)
-        .accessibilityText('服务器地址')
+        .accessibilityText('主用服务器地址')
         .onChange((value: string) => {
           this.input = value;
+          this.error = '';
+        })
+        .onSubmit(() => {
+          this.submit();
+        })
+      Row({ space: 10 }) {
+        Text('备用地址（选填）')
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#172925')
+          .layoutWeight(1)
+        Button('交换主备')
+          .height(30)
+          .fontSize(12)
+          .backgroundColor('#E7EEE9')
+          .fontColor('#155947')
+          .accessibilityText('交换主用和备用地址')
+          .onClick(() => {
+            this.swap();
+          })
+      }
+      .width('100%')
+      TextInput({ text: this.backup, placeholder: '主用连不上时可用' })
+        .width('100%')
+        .height(44)
+        .type(InputType.Normal)
+        .enterKeyType(EnterKeyType.Done)
+        .accessibilityText('备用服务器地址')
+        .onChange((value: string) => {
+          this.backup = value;
           this.error = '';
         })
         .onSubmit(() => {
