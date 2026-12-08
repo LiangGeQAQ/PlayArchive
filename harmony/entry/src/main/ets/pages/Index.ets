@@ -40,13 +40,15 @@ class HarmonyShellProxy {
   private netImageFn: (url: string, cbId: string) => void = () => {};
   private serverOriginFn: () => string = () => '';
   private openExternalFn: (url: string) => void = () => {};
+  private openAppMarketFn: () => void = () => {};
   private saveFileFn: (name: string, content: string) => void = () => {};
   private stash: string = '';
 
   constructor(fn: () => void, stashPersist: (payload: string) => void, offlinePrepared: (payload: string) => void,
     netText: (url: string, cbId: string) => void, netImage: (url: string, cbId: string) => void,
     serverOrigin: () => string = () => '', saveFile: (name: string, content: string) => void = () => {},
-    openExternal: (url: string) => void = () => {}) {
+    openExternal: (url: string) => void = () => {},
+    openAppMarket: () => void = () => {}) {
     this.openSettingsFn = fn;
     this.stashPersistFn = stashPersist;
     this.offlinePreparedFn = offlinePrepared;
@@ -55,6 +57,7 @@ class HarmonyShellProxy {
     this.serverOriginFn = serverOrigin;
     this.saveFileFn = saveFile;
     this.openExternalFn = openExternal;
+    this.openAppMarketFn = openAppMarket;
   }
 
   /** 启动时从文件恢复暂存（内存镜像供 readStash 同步读） */
@@ -74,6 +77,11 @@ class HarmonyShellProxy {
   /** 用系统浏览器打开外部链接（App 内 WebView 不跳转） */
   openExternal(url: string): void {
     this.openExternalFn(url);
+  }
+
+  /** 打开应用市场详情页（鸿蒙不允许应用内自更新，更新必须走应用市场） */
+  openAppMarket(): void {
+    this.openAppMarketFn();
   }
 
   /** 应用版本号（AppScope/app.json5 的 versionName，随发布版本自动更新） */
@@ -154,6 +162,8 @@ struct Index {
     this.saveTextToUser(name, content);
   }, (url: string) => {
     this.openExternalUrl(url);
+  }, () => {
+    this.openAppMarketDetail();
   });
   private stashPath: string = '';
   private prepTimer: number = -1;
@@ -262,6 +272,17 @@ struct Index {
       return '地址无效';
     }
     return '';
+  }
+
+  /** 跳应用市场详情页：优先 store:// 深链（ohos.want.action.appdetail），失败给出提示 */
+  private openAppMarketDetail(): void {
+    const ctx = getContext(this) as common.UIAbilityContext;
+    ctx.startAbility({
+      action: 'ohos.want.action.appdetail',
+      uri: 'store://appgallery.huawei.com/app/detail?id=com.liliaw.playarchive'
+    }).catch(() => {
+      promptAction.showToast({ message: '未找到应用市场，请手动打开应用市场更新' });
+    });
   }
 
   /** 系统浏览器打开外链（发布/调试一致；非法 URL 忽略） */
@@ -709,7 +730,7 @@ struct Index {
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal', 'openAppMarket'],
         controller: this.controller
       })
       .onPageBegin(() => {
@@ -777,7 +798,7 @@ struct Index {
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal', 'openAppMarket'],
         controller: this.controller
       })
       .onInterceptRequest((event: OnInterceptRequestEvent) => {

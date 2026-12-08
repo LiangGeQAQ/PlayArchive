@@ -795,6 +795,14 @@
       }
     },
     installUpdate() {
+      /* 鸿蒙纯净模式不允许应用内下载安装，更新必须跳应用市场详情页 */
+      try {
+        const cv = window.CVShell;
+        if (cv && cv.isHarmony && typeof cv.openAppMarket === 'function') {
+          cv.openAppMarket();
+          return;
+        }
+      } catch { /* 非鸿蒙环境 */ }
       const url = this._updateUrl || '';
       if (url) {
         try {
@@ -807,7 +815,7 @@
         window.open(url, '_blank', 'noopener');
         return;
       }
-      /* 没有下载地址：网页端与在线壳重载即可拿到服务器上的新版本资源 */
+      /* 纯网页：重载即可拿到服务器上的新资源 */
       location.reload();
     },
     async load() {
