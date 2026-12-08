@@ -87,7 +87,7 @@ export function faceArt(release,region){
  const regional=release.regional[key];
  return regional?.original||regional?.fan ? regional : release;
 }
-export async function paintFace({release,region,code,fan,crop,language,base='',banner=true,fanImage=''},small=false,width=672){
+export async function paintFace({release,region,code,fan,crop,language,base='',banner=true,fanImage='',cover=''},small=false,width=672){
  const art=faceArt(release,region);
  const customFan=fan&&typeof fanImage==='string'&&fanImage?fanImage:'';
  const parody=fan&&!customFan&&!!art.fan;
@@ -97,6 +97,7 @@ export async function paintFace({release,region,code,fan,crop,language,base='',b
    // 离线壳 / 断网时封面可能 404，加载失败降级为「无图卡面」而不是整卡空白
    !customFan&&art.whole&&path?null:load(base+'shell'+release.gen+'.webp').catch(()=>null),
     customFan?(offlineResolve(customFan)!==customFan?load(offlineResolve(customFan)):load(customFan)).catch(()=>null)
+    :cover?load(offlineResolve(cover)!==cover?offlineResolve(cover):cover).catch(()=>null)
     :release.custom?.cover?load('data:image/jpeg;base64,'+release.custom.cover).catch(()=>null)
      :path?(thumbnail
        // 离线壳缩略图缺失时依次回退：缓存缩略图 → 缓存原图 → 线上原图

@@ -180,6 +180,10 @@ function syncLibrary(){
   if(!catalog.has(record.release))continue;
   const c=Object.assign(makeCard(record.release,record.region),record);
   if(record.printedCode)c.code=record.printedCode;
+  if(record.dlcKind&&!record.boxImage&&!record.cartImage&&!(record.custom&&record.custom.cover)&&record.parentId){
+   const parent=records.find(r=>r.id===record.parentId);
+   if(parent){c.boxImage=parent.boxImage||parent.cartImage||'';if(!c.boxImage&&parent.custom&&parent.custom.cover)c.custom=Object.assign({},c.custom,{cover:parent.custom.cover});}
+  }
   c.lookup=searchRecordEntry(catalog.get(c.release),c.title,c);
   cards.push(c);
   if(record.collected===false){/* 未收藏 DLC：只在本体详情可见 */}
@@ -237,7 +241,10 @@ const platformIcon=p=>PLATFORM_ICONS[String(p).toUpperCase()]||'';
 const savePlatforms=()=>localStorage.setItem('vault-platforms',JSON.stringify([...state.platforms]));
 let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
-const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false',fanImage:c&&c.fanImage||''});
+const faceSpec=c=>{
+ const cover=c&&(c.boxImage||(c.custom&&c.custom.cover?'data:image/jpeg;base64,'+c.custom.cover:''));
+ return {release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false',fanImage:c&&c.fanImage||'',cover:cover||''};
+};
 const cropDrafts={boxImage:null,cartImage:null};
 let coverAspectDraft=null,editingSteam=false,editingPlatform='NS';
 let msrpAutoValue='';
@@ -417,6 +424,7 @@ function isReleased(c){
  return ds.some(d=>d.slice(0,10)<=today);
 }
 function cardFlag(c){
+ if(c.dlcKind)return 'DLC';
  if(c.wish&&isReleased(c))return t('已发售');
  if(!c.wish&&viewSize==='large'){
   const bought=c.acquired?Date.parse(String(c.acquired)):NaN;
