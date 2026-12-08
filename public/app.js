@@ -1608,7 +1608,7 @@ if(el('releaseAuto'))el('releaseAuto').onclick=async()=>{
  if(dlcMode){
   /* DLC：NS 用 nsuid 的港服日期；Steam 优先小黑盒国区日期（官方常与 Steam 美区差一天） */
   if(!d&&rel?.custom?.nsuid){try{const r=await fetch('/api/release-date?nsuid='+encodeURIComponent(rel.custom.nsuid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
-  if(!d&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q)+'&dlc=1',{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date;if(j&&j.appid&&rel.custom&&!rel.custom.appid)rel.custom.appid=String(j.appid)}}catch{}}
+  if(!d&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q)+'&dlc=1',{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}}catch{}}
   if(!d&&rel?.custom?.appid){try{const r=await fetch('/api/release-date?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
  }else{
   if(!d&&rel?.custom?.appid){try{const r=await fetch('/api/release-date?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
@@ -1654,7 +1654,6 @@ function autoFetchMsrp(){
  if(dlcMode)params.set('dlc','1');
  fetch('/api/price?'+params.toString(),{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
   const price=d&&d.price;
-  if(price&&price.appid&&release.custom&&!release.custom.appid)release.custom.appid=String(price.appid);
   const off=price&&price.official;
   const value=Number(off?off.amount:(price?Number(price.initial)>0?price.initial:price.current:0));
   const currency=String((off&&off.currency)||(price&&price.currency)||'CNY').toUpperCase();
@@ -2404,28 +2403,48 @@ if(el('coverModeBtn'))el('coverModeBtn').onclick=()=>el('hdrCoverMode').click();
 
 /* ---------------- 3D 预览背景自定义 ---------------- */
 const STAGE_BG_KEY='vault-stage-bg';
-function applyStageBg(){
- const v=localStorage.getItem(STAGE_BG_KEY)||'';
+function setStageBg(v){
  const targets=[document.getElementById('model'),...document.querySelectorAll('.stage')].filter(Boolean);
  for(const t of targets){
   t.style.backgroundImage=v?('url("'+v.replace(/"/g,'%22')+'")'):'';
   t.style.backgroundSize='cover';
   t.style.backgroundPosition='center';
  }
- const st=el('stageBgState');if(st)st.textContent=v?(v.startsWith('data:')?'自定义图片':'自定义链接'):'默认';
+}
+function applyStageBg(){
+ const v=localStorage.getItem(STAGE_BG_KEY)||'';
+ const st=el('stageBgState');
+ if(!v){setStageBg('');if(st)st.textContent='默认';return}
+ const probe=new Image();
+ probe.onload=()=>{
+  setStageBg(v);
+  if(st)st.textContent=v.startsWith('data:')?'自定义图片':'自定义链接';
+ };
+ probe.onerror=()=>{
+  setStageBg('');
+  if(st)st.textContent='自定义背景加载失败，已用默认';
+ };
+ probe.src=v;
 }
 function openStageBgDialog(){
  const dlg=document.createElement('dialog');dlg.className='sheet stage-bg-dialog';
  dlg.innerHTML='<div class="section"><h2>3D 预览背景</h2><button type="button" class="icon" data-close aria-label="关闭">×</button></div>'
   +'<label>图片链接<input id="stageBgUrl" placeholder="https://… 或 /uploads/…"></label>'
   +'<div class="actions"><button type="button" class="action-chip" id="stageBgPick">上传图片</button><span></span><button type="button" class="action-chip" id="stageBgReset">恢复默认</button><button type="button" class="action-chip" id="stageBgSave">保存</button></div>'
-  +'<input type="file" id="stageBgFile" accept="image/*" hidden>';
+  +'<p id="stageBgError" hidden></p><input type="file" id="stageBgFile" accept="image/*" hidden>';
  const file=dlg.querySelector('#stageBgFile'),url=dlg.querySelector('#stageBgUrl');
  url.value=localStorage.getItem(STAGE_BG_KEY)||'';
  dlg.querySelector('#stageBgPick').onclick=()=>file.click();
  file.onchange=async()=>{const f=file.files[0];if(!f)return;try{const data=await fileToDataURL(f);url.value=data;el('saveError')?.textContent}catch(e){url.value=''}};
  dlg.querySelector('#stageBgReset').onclick=()=>{localStorage.removeItem(STAGE_BG_KEY);applyStageBg();dlg.close();dlg.remove()};
- dlg.querySelector('#stageBgSave').onclick=()=>{const v=url.value.trim();if(v)localStorage.setItem(STAGE_BG_KEY,v);else localStorage.removeItem(STAGE_BG_KEY);applyStageBg();dlg.close();dlg.remove()};
+ dlg.querySelector('#stageBgSave').onclick=()=>{
+  const v=url.value.trim();
+  if(!v){localStorage.removeItem(STAGE_BG_KEY);applyStageBg();dlg.close();dlg.remove();return}
+  const probe=new Image();
+  probe.onload=()=>{localStorage.setItem(STAGE_BG_KEY,v);applyStageBg();dlg.close();dlg.remove()};
+  probe.onerror=()=>{const err=dlg.querySelector('#stageBgError');if(err){err.hidden=false;err.textContent='图片加载失败，请检查链接或重新上传'}};
+  probe.src=v;
+ };
  dlg.querySelector('[data-close]').onclick=()=>{dlg.close();dlg.remove()};
  dlg.addEventListener('close',()=>dlg.remove());
  document.body.append(dlg);dlg.showModal();
