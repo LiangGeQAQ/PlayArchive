@@ -1581,12 +1581,16 @@ function autoFetchMsrp(){
  const alt=String(release.name||'').trim();
  const trad=String((release.titles&&release.titles['zh-Hant'])||'').trim();
  const appid=(release.custom&&release.custom.appid)||'';
+ const nsuid=(release.custom&&release.custom.nsuid)||'';
+ const dlcMode=!!el('dlcNameBlock')&&!el('dlcNameBlock').hidden;
+ if(dlcMode&&!appid&&!nsuid){if(hint){hint.hidden=false;hint.textContent='附加内容没有价格数据，请手动填写。'}return}
  if(!q&&!appid)return;
  if(hint){hint.hidden=false;hint.textContent='正在获取官方价…'}
  const params=new URLSearchParams({name:q,platform:isSteam?'steam':'ns'});
  if(alt&&alt!==q)params.set('alt',alt);
  if(trad&&trad!==q)params.set('trad',trad);
  if(appid)params.set('appid',appid);
+ if(nsuid)params.set('nsuid',nsuid);
  fetch('/api/price?'+params.toString(),{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
   const price=d&&d.price;
   const off=price&&price.official;
@@ -1649,7 +1653,7 @@ function addDlcFor(parent,name,opts){
  const rel=customRelease(id,gen,{name:String(name||'').trim()||'新附加内容',platform});
  catalog.set(rel.id,rel);
  const card=makeCard(rel.id,parent.region||'');
- editRecord(card,false,{parentId:parent.id,dlcKind:'dlc',platform,cover:opts&&opts.cover||'',appid:opts&&opts.appid||'',wish:!!parent.wish});
+ editRecord(card,false,{parentId:parent.id,dlcKind:'dlc',platform,cover:opts&&opts.cover||'',appid:opts&&opts.appid||'',nsuid:opts&&opts.nsuid||'',wish:!!parent.wish});
 }
 
 /** 添加附加内容：在线搜索 Steam DLC（仅 dlc），搜不到自定义 */
@@ -1680,7 +1684,7 @@ function openDlcPicker(parent){
    if(r.match===false)b.classList.add('dlc-mismatch');
    if(r.cover){const im=document.createElement('img');im.src='/api/image-proxy?url='+encodeURIComponent(r.cover);im.alt='';im.loading='lazy';b.append(im)}
    const text=document.createElement('span');text.className='dlc-result-text';text.append(t,meta);b.append(text);
-   b.onclick=()=>{dlg.close();dlg.remove();addDlcFor(parent,r.name,{platform:isNs?plat:'Steam',cover:r.cover,appid:isNs?'':r.id})};
+   b.onclick=()=>{dlg.close();dlg.remove();addDlcFor(parent,r.name,{platform:isNs?plat:'Steam',cover:r.cover,appid:isNs?'':r.id,nsuid:isNs?r.id:''})};
    box.append(b);
   }
  }
@@ -1856,6 +1860,7 @@ function editRecord(c,wish,dlcCtx=null){
    if(!name){el('saveError').textContent='请填写附加内容名称';return}
    entry.custom=Object.assign({},entry.custom,{name,platform:el('dlcPlatform').value});
    if(dlcCtx&&dlcCtx.appid)entry.custom.appid=String(dlcCtx.appid);
+   if(dlcCtx&&dlcCtx.nsuid)entry.custom.nsuid=String(dlcCtx.nsuid);
    entry.platform=el('dlcPlatform').value;
    entry.dlcKind=el('dlcKindSel').value;
    if(dlcCtx&&dlcCtx.parentId)entry.parentId=dlcCtx.parentId;

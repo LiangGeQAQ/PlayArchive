@@ -896,13 +896,39 @@ async function handleApi(req, res, url) {
     const wantRegion = String(searchParams.get('region') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
     const alt = String(searchParams.get('alt') || '').trim().slice(0, 80);
     const trad = String(searchParams.get('trad') || '').trim().slice(0, 80);
-    if (!q && !appid) return sendJSON(res, 200, { price: null });
-    const cacheKey = q + '|' + appid + '|' + wantPlatform + '|' + alt + '|' + trad;
+    const nsuid = String(searchParams.get('nsuid') || '').replace(/\D/g, '').slice(0, 20);
+    if (!q && !appid && !nsuid) return sendJSON(res, 200, { price: null });
+    const cacheKey = q + '|' + appid + '|' + nsuid + '|' + wantPlatform + '|' + alt + '|' + trad;
     const hit = priceCache.get(cacheKey);
     if (hit && Date.now() - hit.t < 6 * 3600 * 1000) return sendJSON(res, 200, hit.v);
 
     /* 指定地区查价（发售详情页按地区优先级展示）：Steam 用 appdetails cc 映射；
      * NS 仅有港区可靠公开价源（国区无公开接口，返回 null 由前端显示暂无，不编造）。 */
+    if (nsuid) {
+      const cacheKeyN = cacheKey + '|nsuid';
+      const hitN = priceCache.get(cacheKeyN);
+      if (hitN && Date.now() - hitN.t < 6 * 3600 * 1000) return sendJSON(res, 200, hitN.v);
+      try {
+        const raw = await new Promise((resolve, reject) => {
+          execFile('/usr/bin/curl', ['-s', '--compressed', '-m', '12', 'https://api.ec.nintendo.com/v1/price?country=HK&lang=zh&ids=' + nsuid], { maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+        });
+        const j = JSON.parse(raw);
+        const p0 = j && Array.isArray(j.prices) ? j.prices[0] : null;
+        const reg = p0 && p0.regular_price;
+        const disc = p0 && p0.discount_price;
+        const num = (o) => Number((o && o.raw_value) || String((o && o.amount) || '').replace(/[^0-9.]/g, '')) || 0;
+        const amount = num(disc) || num(reg);
+        const v = amount > 0 ? { price: {
+          region: 'HK', regionName: '港区', currency: (reg && reg.currency) || 'HKD',
+          current: amount, initial: num(reg) || amount, discount: 0,
+          source: 'Nintendo 港区 eShop',
+        } } : { price: null };
+        priceCache.set(cacheKeyN, { t: Date.now(), v });
+        if (priceCache.size > 300) priceCache.delete(priceCache.keys().next().value);
+        return sendJSON(res, 200, v);
+      } catch { return sendJSON(res, 200, { price: null }); }
+    }
+
     if (wantRegion) {
       const cacheKeyR = cacheKey + '|' + wantRegion;
       const hitR = priceCache.get(cacheKeyR);
