@@ -1200,7 +1200,7 @@ async function openDetail(c,push=true,keepView=false,navCtx=null){
   const sec=document.createElement('section');sec.id='dlcSection';sec.className='detail-links dlc-section';
   const h=document.createElement('h3');h.textContent='附加内容'+(children.length?' · '+children.length:'');
   const addBtn=document.createElement('button');addBtn.type='button';addBtn.className='action-chip dlc-add';addBtn.textContent='添加 DLC';
-  addBtn.onclick=()=>addDlcFor(c);
+  addBtn.onclick=()=>openDlcPicker(c);
   const headRow=document.createElement('div');headRow.className='dlc-head';headRow.append(h,addBtn);sec.append(headRow);
   const kindName={dlc:'DLC',pass:'通行证',ost:'原声',upgrade:'升级'};
   for(const rec of children){
@@ -1635,13 +1635,59 @@ function addTag(){
 el('addLink').onclick=()=>{linkDrafts.push({label:'',url:''});drawLinks();el('linkList').lastElementChild?.querySelector('input')?.focus()};
 el('addTag').onclick=addTag;
 el('tagInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTag()}});
-function addDlcFor(parent){
+function addDlcFor(parent,name){
  const gen=parent.generation||1;
  const id='custom-'+crypto.randomUUID().toLowerCase();
- const rel=customRelease(id,gen,{name:'新附加内容',platform:platformOf(parent)});
+ const rel=customRelease(id,gen,{name:String(name||'').trim()||'新附加内容',platform:platformOf(parent)});
  catalog.set(rel.id,rel);
  const card=makeCard(rel.id,parent.region||'');
  editRecord(card,false,{parentId:parent.id,dlcKind:'dlc',platform:platformOf(parent)});
+}
+
+/** 添加附加内容：先搜索已有的孤儿 DLC 卡，搜不到让用户自定义 */
+function openDlcPicker(parent){
+ const dlg=document.createElement('dialog');dlg.className='sheet dlc-picker';
+ dlg.innerHTML='<div class="section"><h2>添加附加内容</h2><button type="button" class="icon" data-close aria-label="关闭">×</button></div>'
+  +'<label class="dlc-search"><input id="dlcQuery" type="search" placeholder="搜索已有附加内容名称，找不到可自定义" aria-label="搜索附加内容"></label>'
+  +'<div id="dlcResults" class="dlc-results"></div>'
+  +'<div class="actions"><button type="button" class="action-chip" id="dlcCustom">自定义添加</button></div>';
+ document.body.append(dlg);
+ const input=dlg.querySelector('#dlcQuery'),box=dlg.querySelector('#dlcResults'),custom=dlg.querySelector('#dlcCustom');
+ const kindName={dlc:'DLC',pass:'通行证',ost:'原声',upgrade:'升级'};
+ const candidates=()=>records.filter(r=>r.dlcKind&&!r.parentId);
+ function renderResults(){
+  const q=norm(input.value.trim());box.replaceChildren();
+  const hits=candidates().filter(r=>{
+   if(!q)return true;
+   const card=cards.find(x=>x.id===r.id);const name=norm((card&&card.title)||(r.custom&&r.custom.name)||'');
+   return name.includes(q);
+  }).slice(0,30);
+  if(!hits.length){
+   const p=document.createElement('p');p.className='detail-empty';p.textContent='没有找到匹配的附加内容，可在下方自定义添加。';
+   box.append(p);return;
+  }
+  for(const rec of hits){
+   const card=cards.find(x=>x.id===rec.id);if(!card)continue;
+   const b=document.createElement('button');b.type='button';b.className='dlc-result';
+   const t=document.createElement('b');t.textContent=card.title;
+   const meta=document.createElement('small');
+   const bits=[kindName[rec.dlcKind]||'DLC'];if(rec.acquired)bits.push(rec.acquired);if(rec.paid)bits.push(rec.paid);
+   meta.textContent=bits.join(' · ');
+   b.append(t,meta);
+   b.onclick=()=>{
+    if(!persist(records.map(r=>r.id===rec.id?{...r,parentId:parent.id,collected:true}:r)))return;
+    dlg.close();dlg.remove();
+    const next=cards.find(x=>x.id===rec.id)||card;
+    openDetail(next,true,false,{fromParent:parent.id});
+   };
+   box.append(b);
+  }
+ }
+ input.addEventListener('input',renderResults);
+ custom.onclick=()=>{const name=input.value.trim();dlg.close();dlg.remove();addDlcFor(parent,name)};
+ dlg.querySelector('[data-close]').onclick=()=>{dlg.close();dlg.remove()};
+ dlg.addEventListener('close',()=>dlg.remove());
+ renderResults();dlg.showModal();setTimeout(()=>input.focus(),50);
 }
 function editRecord(c,wish,dlcCtx=null){
  const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
