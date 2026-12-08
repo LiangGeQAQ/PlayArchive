@@ -440,6 +440,7 @@ html.dark .exp-bar[data-l="3"]{background:#6da37e}html.dark .exp-bar[data-l="4"]
 /* 标签行：输入与按钮等高 */
 .tag-add{align-items:end}
 .tag-add label{display:grid;gap:4px}
+#saveForm .tag-add label{margin:0}
 .tag-add input{height:44px;width:100%}
 .tag-add .action-chip{height:44px;min-height:44px;padding:0 16px}
 /* 自定义封面块与封面图块间距 */
@@ -519,3 +520,66 @@ header.tools-collapsed .hdr-extra{display:none!important}
 #dlcFields .dlc-edit-row .dlc-bundled{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:var(--text)}
 #dlcFields .dlc-edit-row .dlc-bundled input{width:auto}
 #dlcFields .dlc-edit-row .dlc-del{justify-self:end;min-height:40px}
+
+/* 附加内容（DLC 卡片） */
+.dlc-section .dlc-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 6px}
+.dlc-section .dlc-head h3{margin:0;font-size:16px;letter-spacing:.2px}
+.dlc-add{min-height:36px;height:36px;font-size:13px;padding:0 12px}
+.dlc-item{display:flex;gap:8px;align-items:stretch}
+.dlc-item .detail-link{flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--surface);text-align:left;font:inherit;color:var(--text);cursor:pointer;overflow-wrap:anywhere}
+.dlc-item .detail-link b{font-weight:600;font-size:14px}
+.dlc-item .detail-link small{font-size:12px;color:var(--muted)}
+.dlc-act{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.dlc-act.danger{color:var(--error);border-color:color-mix(in srgb,var(--error) 35%,var(--line))}
+#dlcParentBar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+#dlcParentBar[hidden]{display:none!important}
+
+/* DLC 专用角标：封面左上角，紫色（Steam DLC 风格），不占用 card-flag */
+.dlc-badge{position:absolute;z-index:6;background:#8b5cf6;color:#fff;font-size:11px;font-weight:700;letter-spacing:.08em;line-height:1;padding:4px 8px;border-radius:8px 0 8px 0;box-shadow:0 2px 6px rgba(60,20,110,.35);pointer-events:none}
+.cardart .dlc-badge{left:0;top:0}
+.cardart:has(.steam-banner) .dlc-badge{top:26%}
+/* 附加内容里的操作按钮不要「↗」外链箭头 */
+.dlc-section .dlc-act::after,.dlc-section .dlc-add::after{content:none}
+.row-art{position:relative;display:inline-flex;align-items:center;flex:none}
+.row-art .dlc-badge{left:-3px;top:-3px;font-size:8px;padding:2px 5px;border-radius:6px 0 6px 0}
+
+/* 添加附加内容：搜索 + 自定义 */
+.dlc-picker{width:min(92vw,480px)}
+.dlc-search{display:block;padding:0 18px}
+.dlc-search input{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--text);font:inherit;padding:0 12px;box-sizing:border-box}
+.dlc-results{display:grid;gap:8px;padding:12px 18px;max-height:46vh;overflow:auto}
+.dlc-result{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px 12px;font:inherit;color:var(--text);cursor:pointer;min-height:44px}
+.dlc-result b{font-size:14px;font-weight:600}
+.dlc-result small{font-size:12px;color:var(--muted)}
+.dlc-picker .actions{padding:0 18px 16px;justify-content:flex-end}
+.dlc-hint{margin:8px 18px 0;font-size:12px;line-height:1.5;color:var(--muted)}
+.dlc-result{flex-direction:row;align-items:center;gap:10px}
+.dlc-result img{width:72px;height:44px;object-fit:cover;border-radius:8px;flex:none}
+.dlc-result-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+
+/* 本体移入藏室：DLC 多选 */
+.dlc-migrate{width:min(92vw,460px)}
+.dlc-migrate-list{display:grid;gap:6px;padding:6px 18px 12px;max-height:46vh;overflow:auto}
+.dlc-migrate-row{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
+.dlc-migrate-row input{width:18px;height:18px;flex:none}
+.dlc-migrate-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dlc-migrate-text small{font-size:12px;color:var(--muted)}
+.dlc-result.dlc-mismatch{border-color:color-mix(in srgb,var(--error) 45%,var(--line))}
+.dlc-section .dlc-total{margin-left:auto;font-size:16px;font-weight:600;letter-spacing:.2px;color:var(--text);white-space:nowrap}
+
+/* 编辑弹窗：自动填充按钮 / 分栏横线 / 输入框等高 / 按钮功能色 */
+#saveForm .autofill-chip{height:36px;min-height:36px;padding:0 12px;border:1px solid color-mix(in srgb,var(--active) 35%,var(--line));border-radius:10px;background:transparent;color:var(--active);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+#saveForm input,#saveForm select,#saveForm textarea,#passwordDialog input{box-sizing:border-box}
+#saveForm form>fieldset,#saveForm form>.pair,#saveForm form>#printedBlock,#saveForm form>#msrpAuto,#saveForm form>#dlcNameBlock,#saveForm form>#dlcMetaPair,#saveForm form>#regionalPackage,#saveForm form>.tag-add{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+#saveForm form>fieldset:first-of-type{border-top:0}
+#saveForm #addLink,#saveForm #addTag,#saveForm .dlc-add{color:var(--active);border-color:color-mix(in srgb,var(--active) 35%,var(--line))}
+/* 弹窗标题栏：让自动填充/关闭靠右，避免 space-between 把中间按钮挤到正中 */
+#saveForm .section{justify-content:flex-start}
+#saveForm .section h2{flex:1;min-width:0}
+
+.link-row input{height:44px;box-sizing:border-box;width:100%}
+.link-row .action-chip{height:44px;min-height:44px;width:44px;padding:0;display:grid;place-items:center}
+
+/* 统一文字类白色按钮：沿用自动填充的绿色描边风格 */
+:root .action-chip{background:transparent;color:var(--active);border-color:color-mix(in srgb,var(--active) 35%,var(--line))}
+:root .action-chip:hover{background:color-mix(in srgb,var(--active) 8%,transparent)}

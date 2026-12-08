@@ -41,6 +41,7 @@ class HarmonyShellProxy {
   private serverOriginFn: () => string = () => '';
   private openExternalFn: (url: string) => void = () => {};
   private openAppMarketFn: () => void = () => {};
+  private navChangedFn: () => void = () => {};
   private saveFileFn: (name: string, content: string) => void = () => {};
   private stash: string = '';
 
@@ -48,7 +49,8 @@ class HarmonyShellProxy {
     netText: (url: string, cbId: string) => void, netImage: (url: string, cbId: string) => void,
     serverOrigin: () => string = () => '', saveFile: (name: string, content: string) => void = () => {},
     openExternal: (url: string) => void = () => {},
-    openAppMarket: () => void = () => {}) {
+    openAppMarket: () => void = () => {},
+    navChanged: () => void = () => {}) {
     this.openSettingsFn = fn;
     this.stashPersistFn = stashPersist;
     this.offlinePreparedFn = offlinePrepared;
@@ -58,6 +60,7 @@ class HarmonyShellProxy {
     this.saveFileFn = saveFile;
     this.openExternalFn = openExternal;
     this.openAppMarketFn = openAppMarket;
+    this.navChangedFn = navChanged;
   }
 
   /** 启动时从文件恢复暂存（内存镜像供 readStash 同步读） */
@@ -82,6 +85,11 @@ class HarmonyShellProxy {
   /** 打开应用市场详情页（鸿蒙不允许应用内自更新，更新必须走应用市场） */
   openAppMarket(): void {
     this.openAppMarketFn();
+  }
+
+  /** 网页历史变化（pushState/popstate）→ 刷新原生返回键 */
+  navChanged(): void {
+    this.navChangedFn();
   }
 
   /** 应用版本号（AppScope/app.json5 的 versionName，随发布版本自动更新） */
@@ -147,6 +155,7 @@ struct Index {
   private controller: webview.WebviewController = new webview.WebviewController();
   private dialog: CustomDialogController | null = null;
   private watchdog: number = -1;
+  private backStateTimer: number = -1;
   private interceptor: RawfileInterceptor = new RawfileInterceptor(getContext(this) as common.UIAbilityContext);
   private shellProxy: HarmonyShellProxy = new HarmonyShellProxy(() => {
     this.openSettings(false);
@@ -164,6 +173,8 @@ struct Index {
     this.openExternalUrl(url);
   }, () => {
     this.openAppMarketDetail();
+  }, () => {
+    this.scheduleBackState();
   });
   private stashPath: string = '';
   private prepTimer: number = -1;
@@ -219,7 +230,7 @@ struct Index {
     try {
       if ((this.offlineMode || this.serverUrl.length > 0) && this.controller.accessBackward()) {
         this.controller.backward();
-        this.updateBackState();
+        this.scheduleBackState();
         return true;
       }
     } catch (err) {
@@ -250,6 +261,17 @@ struct Index {
       clearTimeout(this.watchdog);
       this.watchdog = -1;
     }
+  }
+
+  /** 网页侧历史变化后延迟刷新，等 ArkWeb 的历史栈更新完 */
+  private scheduleBackState(): void {
+    if (this.backStateTimer >= 0) {
+      clearTimeout(this.backStateTimer);
+    }
+    this.backStateTimer = setTimeout(() => {
+      this.backStateTimer = -1;
+      this.updateBackState();
+    }, 80);
   }
 
   /** 刷新原生返回键可见性（Web 历史可回退时显示左上角返回键，2in1/平板无返回手势场景兜底） */
@@ -730,7 +752,7 @@ struct Index {
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal', 'openAppMarket'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal', 'openAppMarket', 'navChanged'],
         controller: this.controller
       })
       .onPageBegin(() => {
@@ -798,7 +820,7 @@ struct Index {
       .javaScriptProxy({
         object: this.shellProxy,
         name: 'HarmonyShell',
-        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal', 'openAppMarket'],
+        methodList: ['openSettings', 'offlinePrepared', 'readStash', 'clearStash', 'mergeStashed', 'fetchText', 'fetchImage', 'serverOrigin', 'saveFile', 'appVersion', 'openExternal', 'openAppMarket', 'navChanged'],
         controller: this.controller
       })
       .onInterceptRequest((event: OnInterceptRequestEvent) => {
@@ -896,6 +918,7 @@ struct Index {
         .onClick(() => {
           try {
             this.controller.backward();
+            this.scheduleBackState();
           } catch (err) {
             /* Web 未挂载时忽略 */
           }

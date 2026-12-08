@@ -35,12 +35,57 @@ const OFFICIAL_CALENDAR = path.join(store.DATA_DIR, 'official-calendar.json');
 function steamFetch(url) {
   const proxy = process.env.CV_PROXY || 'http://127.0.0.1:7890';
   try {
-    return execFileSync('/usr/bin/curl', ['-sL', '-m', '30', '-x', proxy, url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8');
+    return execFileSync('/usr/bin/curl', ['-sL', '--compressed', '-m', '30', '-x', proxy, url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8');
   } catch {
-    try { return execFileSync('/usr/bin/curl', ['-sL', '-m', '30', url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8'); } catch { return ''; }
+    try { return execFileSync('/usr/bin/curl', ['-sL', '--compressed', '-m', '30', url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8'); } catch { return ''; }
   }
 }
+function steamFetchAsync(url) {
+  const proxy = process.env.CV_PROXY || 'http://127.0.0.1:7890';
+  const run = (args) => new Promise((resolve, reject) => {
+    execFile('/usr/bin/curl', args, { maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+  });
+  return run(['-sL', '--compressed', '-m', '25', '-x', proxy, url]).catch(() => run(['-sL', '--compressed', '-m', '25', url]));
+}
 const steamAppCache = new Map();
+const nsHkCache = new Map();
+const t2sCache = new Map();
+function editDistance(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+function nameMatches(owner, parentName) {
+  const norm = (v) => String(v || '').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）【】\[\]]+/g, '');
+  const a = norm(toSimp(owner)), b = norm(toSimp(parentName));
+  if (!a || !b) return null;
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+  return editDistance(a, b) <= 2;
+}
+function toSimp(v) {
+  const key = String(v || '');
+  if (t2sCache.has(key)) return t2sCache.get(key);
+  let out = key;
+  try { out = execFileSync('/usr/bin/opencc', ['-c', 't2s.json'], { input: key, timeout: 2000 }).toString('utf8').trim() || key; } catch { /* ignore */ }
+  t2sCache.set(key, out);
+  return out;
+}
+const s2hkCache = new Map();
+function toHkTraditional(q) {
+  const key = String(q || '');
+  if (s2hkCache.has(key)) return s2hkCache.get(key);
+  let out = key;
+  try { out = execFileSync('/usr/bin/opencc', ['-c', 's2hk.json'], { input: key, timeout: 3000 }).toString('utf8').trim() || key; } catch { /* 无 opencc 时原样 */ }
+  s2hkCache.set(key, out);
+  return out;
+}
 function steamNorm(s) {
   return String(s || '').normalize('NFKC').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）\[\]™®]+/g, '');
 }
@@ -824,7 +869,30 @@ async function handleApi(req, res, url) {
 
   if (pathname === '/api/release-date' && method === 'GET') {
     const name = String(searchParams.get('name') || '').trim().slice(0, 80);
-    if (!name) return sendJSON(res, 400, { error: '缺少游戏名' });
+    const rdAppid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
+    const rdNsuid = String(searchParams.get('nsuid') || '').replace(/\D/g, '').slice(0, 20);
+    if (!name && !rdAppid && !rdNsuid) return sendJSON(res, 400, { error: '缺少游戏名' });
+    if (rdAppid) {
+      try {
+        const raw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + rdAppid + '&l=english&cc=us');
+        const data = JSON.parse(raw)[rdAppid] && JSON.parse(raw)[rdAppid].data;
+        const txt = String(data && data.release_date && data.release_date.date || '');
+        const months = { Jan:'01', Feb:'02', Mar:'03', Apr:'04', May:'05', Jun:'06', Jul:'07', Aug:'08', Sep:'09', Oct:'10', Nov:'11', Dec:'12' };
+        let m = /^(\d{1,2}) ([A-Za-z]{3}),? (\d{4})$/.exec(txt);
+        let date = m ? m[3] + '-' + (months[m[2]] || '01') + '-' + String(m[1]).padStart(2, '0') : '';
+        if (!date) { m = /^([A-Za-z]{3}) (\d{1,2}), (\d{4})$/.exec(txt); if (m) date = m[3] + '-' + (months[m[1]] || '01') + '-' + String(m[2]).padStart(2, '0'); }
+        return sendJSON(res, 200, { date });
+      } catch { return sendJSON(res, 200, { date: '' }); }
+    }
+    if (rdNsuid) {
+      try {
+        const html = await new Promise((resolve, reject) => {
+          execFile('/usr/bin/curl', ['-sL', '--compressed', '-m', '15', 'https://ec.nintendo.com/HK/zh/aocs/' + rdNsuid], { maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+        });
+        const m = html.match(/releaseDateOnEshop\\?":\\?"(\d{4}-\d{2}-\d{2})/);
+        return sendJSON(res, 200, { date: m ? m[1] : '' });
+      } catch { return sendJSON(res, 200, { date: '' }); }
+    }
     try {
       const raw = await new Promise((resolve, reject) => {
         execFile(process.env.HEYBOX_CLI || '/root/.local/bin/xiaoheihe-cli', ['-f', 'json', 'search', '--type', 'game', name], { timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
@@ -833,14 +901,15 @@ async function handleApi(req, res, url) {
       const games = (data && data.data && data.data.result && data.data.result.games) || [];
       const norm = (v) => String(v || '').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）]+/g, '');
       const qn = norm(name);
+      const dlcOnly = searchParams.get('dlc') === '1';
       const notDlc = (g) => !/DLC|扩展|升級|升级|通行证|Season Pass|\bPass\b|Soundtrack|原声|OST/i.test(String(g.name || ''));
-      const pool = games.filter(notDlc);
-      const hit = games.find((g) => norm(g.name) === qn) || pool[0] || games[0];
+      const pool = dlcOnly ? games.filter((g) => g && g.type === 'dlc') : games.filter(notDlc);
+      const hit = pool.find((g) => norm(g.name) === qn) || pool.find((g) => { const n = norm(g.name); return n.includes(qn) || qn.includes(n); }) || pool[0] || (dlcOnly ? null : games[0]);
       let date = String((hit && hit.release_date) || '');
       let m = /^(\d{4})年(\d{1,2})月(\d{1,2})日/.exec(date);
       if (m) date = `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
       else date = (date.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
-      return sendJSON(res, 200, { date, name: hit ? hit.name : '' });
+      return sendJSON(res, 200, { date, name: hit ? hit.name : '', appid: hit && hit.steam_appid ? String(hit.steam_appid) : '' });
     } catch { return sendJSON(res, 200, { date: '' }); }
   }
 
@@ -851,13 +920,40 @@ async function handleApi(req, res, url) {
     const wantRegion = String(searchParams.get('region') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
     const alt = String(searchParams.get('alt') || '').trim().slice(0, 80);
     const trad = String(searchParams.get('trad') || '').trim().slice(0, 80);
-    if (!q && !appid) return sendJSON(res, 200, { price: null });
-    const cacheKey = q + '|' + appid + '|' + wantPlatform + '|' + alt + '|' + trad;
+    const nsuid = String(searchParams.get('nsuid') || '').replace(/\D/g, '').slice(0, 20);
+    const dlcOnly = searchParams.get('dlc') === '1';
+    if (!q && !appid && !nsuid) return sendJSON(res, 200, { price: null });
+    const cacheKey = q + '|' + appid + '|' + nsuid + '|' + wantPlatform + '|' + alt + '|' + trad + (dlcOnly ? '|dlc' : '');
     const hit = priceCache.get(cacheKey);
     if (hit && Date.now() - hit.t < 6 * 3600 * 1000) return sendJSON(res, 200, hit.v);
 
     /* 指定地区查价（发售详情页按地区优先级展示）：Steam 用 appdetails cc 映射；
      * NS 仅有港区可靠公开价源（国区无公开接口，返回 null 由前端显示暂无，不编造）。 */
+    if (nsuid) {
+      const cacheKeyN = cacheKey + '|nsuid';
+      const hitN = priceCache.get(cacheKeyN);
+      if (hitN && Date.now() - hitN.t < 6 * 3600 * 1000) return sendJSON(res, 200, hitN.v);
+      try {
+        const raw = await new Promise((resolve, reject) => {
+          execFile('/usr/bin/curl', ['-s', '--compressed', '-m', '12', 'https://api.ec.nintendo.com/v1/price?country=HK&lang=zh&ids=' + nsuid], { maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+        });
+        const j = JSON.parse(raw);
+        const p0 = j && Array.isArray(j.prices) ? j.prices[0] : null;
+        const reg = p0 && p0.regular_price;
+        const disc = p0 && p0.discount_price;
+        const num = (o) => Number((o && o.raw_value) || String((o && o.amount) || '').replace(/[^0-9.]/g, '')) || 0;
+        const amount = num(disc) || num(reg);
+        const v = amount > 0 ? { price: {
+          region: 'HK', regionName: '港区', currency: (reg && reg.currency) || 'HKD',
+          current: amount, initial: num(reg) || amount, discount: 0,
+          source: 'Nintendo 港区 eShop',
+        } } : { price: null };
+        priceCache.set(cacheKeyN, { t: Date.now(), v });
+        if (priceCache.size > 300) priceCache.delete(priceCache.keys().next().value);
+        return sendJSON(res, 200, v);
+      } catch { return sendJSON(res, 200, { price: null }); }
+    }
+
     if (wantRegion) {
       const cacheKeyR = cacheKey + '|' + wantRegion;
       const hitR = priceCache.get(cacheKeyR);
@@ -901,7 +997,7 @@ async function handleApi(req, res, url) {
       return putR({ price: null });
     }
     // NS：优先国区/港区官方挂牌价（不换算）；查不到再退回小黑盒日本区原币价
-    if (wantPlatform === 'ns') {
+    if (wantPlatform === 'ns' && !dlcOnly) {
       const cands = [q, alt, trad, String(q).replace(/\s+Deluxe$/i, '')]
         .map((x) => String(x || '').trim()).filter((x, i, a) => x && a.indexOf(x) === i);
       for (const cand of cands) {
@@ -927,8 +1023,10 @@ async function handleApi(req, res, url) {
         const byId = games.filter((x) => String(x.steam_appid || '') === appid);
         if (byId.length) matches = byId;
       }
+      if (dlcOnly) matches = matches.filter((x) => x && x.type === 'dlc');
       if (!matches.length) {
         matches = games.filter((x) => {
+          if (dlcOnly && (!x || x.type !== 'dlc')) return false;
           const names = [x.name, x.name_en, x.english, x.alias].filter(Boolean).map(norm);
           return names.some((n) => n && (n === qn || n.includes(qn) || qn.includes(n)));
         });
@@ -1049,6 +1147,169 @@ async function handleApi(req, res, url) {
       return sendJSON(res, 200, { results });
     } catch (err) {
       return sendJSON(res, 502, { error: 'Steam 搜索失败' });
+    }
+  }
+
+  if (pathname === '/api/dlc-search' && method === 'GET') {
+    const q = String(searchParams.get('q') || '').trim().slice(0, 80);
+    const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
+    const ns = searchParams.get('ns') === '1';
+    const parentName = String(searchParams.get('p') || '').trim();
+    const normName = (v) => String(v || '').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）【】\[\]]+/g, '');
+    if (!q && !appid) return sendJSON(res, 200, { results: [] });
+    try {
+      const clean = (name) => String(name || '').replace(/™|®/g, '').trim();
+      if (searchParams.get('hhy') === '1') {
+        /* 小黑盒简中库搜索（可命中 DLC），结果带封面；pc 条目可拿到 steam_appid */
+        try {
+          const out = await new Promise((resolve, reject) => {
+            execFile('/root/.local/bin/xiaoheihe-cli', ['-f', 'json', 'search', q, '--type', 'game'], { timeout: 20000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+          });
+          const data = JSON.parse(out);
+          const games = (((data || {}).data || {}).result || {}).games || [];
+          const ns = searchParams.get('platform') === 'ns';
+          const results = games
+            .filter((g) => g && (g.type === 'dlc' || g.game_type === 'dlc'))
+            .filter((g) => {
+              const plats = (g.platforms || []).map((x) => String(x).toLowerCase());
+              return ns ? (plats.includes('switch') || g.game_type === 'console') : (plats.includes('steam') || g.game_type === 'pc');
+            })
+            .map((g) => ({
+              id: String(g.steam_appid || g.appid || ''),
+              name: String(g.name || '').trim(),
+              cover: String(g.image || g.background || ''),
+              english: '',
+              url: g.steam_appid && Number(g.steam_appid) < 900000000 ? 'https://store.steampowered.com/app/' + g.steam_appid + '/' : '',
+              platform: ns ? 'NS' : 'Steam',
+              source: 'heybox',
+            }))
+            .filter((x) => x.id && x.name)
+            .slice(0, 24);
+          /* 有真实 Steam appid 的条目补英文名（小黑盒简中 → Steam 英文名） */
+          const enrich = results.filter((r) => /^\d+$/.test(r.id) && Number(r.id) < 900000000).slice(0, 8);
+          await Promise.all(enrich.map(async (r) => {
+            try {
+              const one = JSON.parse(await steamFetchAsync('https://store.steampowered.com/api/appdetails?appids=' + r.id + '&l=english&filters=basic'));
+              const d = one[r.id] && one[r.id].data;
+              if (d) {
+                if (d.name) r.english = clean(d.name);
+                if (d.header_image) r.cover = String(d.header_image).replace(/^http:/, 'https:');
+                r.owner = clean((d.fullgame && d.fullgame.name) || '');
+                r.match = parentName && r.owner ? nameMatches(r.owner, parentName) : null;
+              }
+            } catch { /* 单条失败忽略 */ }
+          }));
+          return sendJSON(res, 200, { results });
+        } catch (err) {
+          return sendJSON(res, 200, { results: [] });
+        }
+      }
+
+      if (ns) {
+        /* NS：优先港服（searchshim 找 ec.nintendo.com/HK/zh/aocs 页面，中文标题），没有再回退日服 */
+        const hkCache = nsHkCache.get(q);
+        if (hkCache && Date.now() - hkCache.at < 10 * 60 * 1000) return sendJSON(res, 200, { results: hkCache.results });
+        let results = [];
+        try {
+          const shim = String(process.env.CV_SEARCH_SHIM || 'http://127.0.0.1:8899/search');
+          const url = shim + '?format=json&q=' + encodeURIComponent('site:ec.nintendo.com/HK/zh/aocs ' + toHkTraditional(q) + (/dlc/i.test(q) ? '' : ' DLC'));
+          const raw = await new Promise((resolve, reject) => {
+            execFile('/usr/bin/curl', ['-s', '--compressed', '-m', '20', url], { maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+          });
+          const data = JSON.parse(raw);
+          const allItems = [...(Array.isArray(data && data.results) ? data.results : [])];
+          if (parentName) {
+            try {
+              const term2 = 'site:ec.nintendo.com/HK/zh/aocs ' + toHkTraditional(parentName) + ' 新增內容 擴充票 DLC';
+              const raw2 = await new Promise((resolve, reject) => {
+                execFile('/usr/bin/curl', ['-s', '--compressed', '-m', '20', shim + '?format=json&q=' + encodeURIComponent(term2)], { maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+              });
+              const d2 = JSON.parse(raw2);
+              if (d2 && Array.isArray(d2.results)) allItems.push(...d2.results);
+            } catch { /* 忽略 */ }
+          }
+          const seen = new Set();
+          for (const it of allItems) {
+            const m = String(it.url || '').match(/\/aocs\/(\d+)/);
+            if (!m) continue;
+            const id = m[1];
+            if (seen.has(id)) continue;
+            const name = String(it.title || '').split('｜')[0].trim();
+            if (!name) continue;
+            seen.add(id);
+            const owner = ((String(it.content || '').match(/須有「([^」]+)」/) || [])[1] || '').trim();
+            const match = parentName && owner ? nameMatches(owner, parentName) : null;
+            results.push({ id, name, cover: '', owner, match, url: 'https://ec.nintendo.com/HK/zh/aocs/' + id + '/', platform: 'NS' });
+          }
+        } catch { /* 走日服回退 */ }
+        if (!results.length) {
+          try {
+            const raw = await steamFetchAsync('https://search.nintendo.jp/nintendo_soft/search.json?opt_ss=1&q=' + encodeURIComponent(q) + '&limit=40');
+            const data = JSON.parse(raw);
+            const items = (data && data.result && Array.isArray(data.result.items)) ? data.result.items : [];
+            results = items
+              .filter((it) => it && String(it.sform) === 'DLC' && it.title)
+              .map((it) => {
+                const id = String(it.nsuid || it.id || '');
+                return { id, name: clean(it.title), cover: '', url: 'https://store-jp.nintendo.com/list/software/' + id + '.html', platform: 'NS' };
+              })
+              .filter((x) => x.id && x.name);
+          } catch { results = []; }
+        }
+        nsHkCache.set(q, { at: Date.now(), results });
+        return sendJSON(res, 200, { results });
+      }
+      if (appid) {
+        /* 本体是 Steam 游戏：先列出它的 dlc appid，再逐个取详情（Steam 批量接口已不可用） */
+        const raw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + appid + '&l=schinese&cc=cn&filters=basic');
+        const data = JSON.parse(raw)[appid] && JSON.parse(raw)[appid].data;
+        const ids = (data && Array.isArray(data.dlc) ? data.dlc : []).map(String).slice(0, 24);
+        const results = await Promise.all(ids.map(async (id) => {
+          try {
+            const one = JSON.parse(await steamFetchAsync('https://store.steampowered.com/api/appdetails?appids=' + id + '&l=schinese&cc=cn&filters=basic'));
+            const d = one[id] && one[id].data;
+            if (!d || d.type !== 'dlc') return null;
+            const name = clean(d.name);
+            const owner = clean((d.fullgame && d.fullgame.name) || '');
+            const match = d.fullgame && d.fullgame.appid ? Number(d.fullgame.appid) === Number(appid) : null;
+            if (!name) return null;
+            if (q && !name.toLowerCase().includes(q.toLowerCase())) return null;
+            return { id, name, owner, match, cover: String(d.header_image || '').replace(/^http:/, 'https:'), url: 'https://store.steampowered.com/app/' + id + '/' };
+          } catch { return null; }
+        }));
+        return sendJSON(res, 200, { results: results.filter(Boolean) });
+      }
+      /* 关键词搜索：Steam 商店搜索 category1=21（DLC） */
+      const html = steamFetch('https://store.steampowered.com/search/results/?query&start=0&count=24&term=' + encodeURIComponent(q) + '&category1=21&l=schinese&cc=cn');
+      const results = [];
+      const seen = new Set();
+      const re = /<a href="(https:\/\/store\.steampowered\.com\/app\/(\d+)[^"]*)"[^>]*data-ds-appid="(\d+)"[^>]*>([\s\S]*?)<\/a>/g;
+      let m;
+      while ((m = re.exec(html)) && results.length < 24) {
+        const id = m[3];
+        if (seen.has(id)) continue;
+        const body = m[4];
+        const title = (body.match(/<span class="title">([^<]+)/) || [])[1];
+        if (!title) continue;
+        seen.add(id);
+        const img = (body.match(/<img[^>]+src="([^"]+)"/) || [])[1] || ('https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' + id + '/header.jpg');
+        results.push({ id, name: clean(title), cover: String(img).replace(/^http:/, 'https:'), url: 'https://store.steampowered.com/app/' + id + '/' });
+      }
+      const verify = results.slice(0, 8);
+      await Promise.all(verify.map(async (r) => {
+        try {
+          const one = JSON.parse(await steamFetchAsync('https://store.steampowered.com/api/appdetails?appids=' + r.id + '&l=schinese&filters=basic'));
+          const d = one[r.id] && one[r.id].data;
+          if (!d) return;
+          r.owner = clean((d.fullgame && d.fullgame.name) || '');
+          r.match = parentName && r.owner ? nameMatches(r.owner, parentName) : null;
+          if (d.type !== 'dlc') r.match = false;
+        } catch { /* 忽略 */ }
+      }));
+      results.sort((a, b) => (b.match === true) - (a.match === true));
+      return sendJSON(res, 200, { results });
+    } catch (err) {
+      return sendJSON(res, 502, { error: 'DLC 搜索失败' });
     }
   }
 

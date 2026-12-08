@@ -51,6 +51,12 @@
         if (native && typeof native.openAppMarket === 'function') native.openAppMarket();
       } catch (e) { /* ignore */ }
     },
+    /** 网页通知壳：历史记录变化，刷新原生返回键可见性 */
+    navChanged: function () {
+      try {
+        if (native && typeof native.navChanged === 'function') native.navChanged();
+      } catch (e) { /* ignore */ }
+    },
     /** 应用版本号（app.json5 的 versionName）；非鸿蒙或读取失败返回空串 */
     appVersion: function () {
       try {
