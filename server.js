@@ -35,10 +35,17 @@ const OFFICIAL_CALENDAR = path.join(store.DATA_DIR, 'official-calendar.json');
 function steamFetch(url) {
   const proxy = process.env.CV_PROXY || 'http://127.0.0.1:7890';
   try {
-    return execFileSync('/usr/bin/curl', ['-sL', '-m', '30', '-x', proxy, url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8');
+    return execFileSync('/usr/bin/curl', ['-sL', '--compressed', '-m', '30', '-x', proxy, url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8');
   } catch {
-    try { return execFileSync('/usr/bin/curl', ['-sL', '-m', '30', url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8'); } catch { return ''; }
+    try { return execFileSync('/usr/bin/curl', ['-sL', '--compressed', '-m', '30', url], { maxBuffer: 16 * 1024 * 1024 }).toString('utf8'); } catch { return ''; }
   }
+}
+function steamFetchAsync(url) {
+  const proxy = process.env.CV_PROXY || 'http://127.0.0.1:7890';
+  const run = (args) => new Promise((resolve, reject) => {
+    execFile('/usr/bin/curl', args, { maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+  });
+  return run(['-sL', '--compressed', '-m', '25', '-x', proxy, url]).catch(() => run(['-sL', '--compressed', '-m', '25', url]));
 }
 const steamAppCache = new Map();
 function steamNorm(s) {
@@ -1049,6 +1056,52 @@ async function handleApi(req, res, url) {
       return sendJSON(res, 200, { results });
     } catch (err) {
       return sendJSON(res, 502, { error: 'Steam 搜索失败' });
+    }
+  }
+
+  if (pathname === '/api/dlc-search' && method === 'GET') {
+    const q = String(searchParams.get('q') || '').trim().slice(0, 80);
+    const appid = String(searchParams.get('appid') || '').replace(/\D/g, '').slice(0, 12);
+    if (!q && !appid) return sendJSON(res, 200, { results: [] });
+    try {
+      const clean = (name) => String(name || '').replace(/™|®/g, '').trim();
+      if (appid) {
+        /* 本体是 Steam 游戏：先列出它的 dlc appid，再逐个取详情（Steam 批量接口已不可用） */
+        const raw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + appid + '&l=schinese&cc=cn&filters=basic');
+        const data = JSON.parse(raw)[appid] && JSON.parse(raw)[appid].data;
+        const ids = (data && Array.isArray(data.dlc) ? data.dlc : []).map(String).slice(0, 24);
+        const results = await Promise.all(ids.map(async (id) => {
+          try {
+            const one = JSON.parse(await steamFetchAsync('https://store.steampowered.com/api/appdetails?appids=' + id + '&l=schinese&cc=cn&filters=basic'));
+            const d = one[id] && one[id].data;
+            if (!d || d.type !== 'dlc') return null;
+            const name = clean(d.name);
+            if (!name) return null;
+            if (q && !name.toLowerCase().includes(q.toLowerCase())) return null;
+            return { id, name, cover: String(d.header_image || '').replace(/^http:/, 'https:'), url: 'https://store.steampowered.com/app/' + id + '/' };
+          } catch { return null; }
+        }));
+        return sendJSON(res, 200, { results: results.filter(Boolean) });
+      }
+      /* 关键词搜索：Steam 商店搜索 category1=21（DLC） */
+      const html = steamFetch('https://store.steampowered.com/search/results/?query&start=0&count=24&term=' + encodeURIComponent(q) + '&category1=21&l=schinese&cc=cn');
+      const results = [];
+      const seen = new Set();
+      const re = /<a href="(https:\/\/store\.steampowered\.com\/app\/(\d+)[^"]*)"[^>]*data-ds-appid="(\d+)"[^>]*>([\s\S]*?)<\/a>/g;
+      let m;
+      while ((m = re.exec(html)) && results.length < 24) {
+        const id = m[3];
+        if (seen.has(id)) continue;
+        const body = m[4];
+        const title = (body.match(/<span class="title">([^<]+)/) || [])[1];
+        if (!title) continue;
+        seen.add(id);
+        const img = (body.match(/<img[^>]+src="([^"]+)"/) || [])[1] || ('https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' + id + '/header.jpg');
+        results.push({ id, name: clean(title), cover: String(img).replace(/^http:/, 'https:'), url: 'https://store.steampowered.com/app/' + id + '/' });
+      }
+      return sendJSON(res, 200, { results });
+    } catch (err) {
+      return sendJSON(res, 502, { error: 'DLC 搜索失败' });
     }
   }
 

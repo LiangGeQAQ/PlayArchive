@@ -1635,59 +1635,66 @@ function addTag(){
 el('addLink').onclick=()=>{linkDrafts.push({label:'',url:''});drawLinks();el('linkList').lastElementChild?.querySelector('input')?.focus()};
 el('addTag').onclick=addTag;
 el('tagInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTag()}});
-function addDlcFor(parent,name){
+function addDlcFor(parent,name,opts){
  const gen=parent.generation||1;
  const id='custom-'+crypto.randomUUID().toLowerCase();
- const rel=customRelease(id,gen,{name:String(name||'').trim()||'新附加内容',platform:platformOf(parent)});
+ const platform=(opts&&opts.platform)||platformOf(parent);
+ const rel=customRelease(id,gen,{name:String(name||'').trim()||'新附加内容',platform});
  catalog.set(rel.id,rel);
  const card=makeCard(rel.id,parent.region||'');
- editRecord(card,false,{parentId:parent.id,dlcKind:'dlc',platform:platformOf(parent)});
+ editRecord(card,false,{parentId:parent.id,dlcKind:'dlc',platform,cover:opts&&opts.cover||'',appid:opts&&opts.appid||''});
 }
 
-/** 添加附加内容：先搜索已有的孤儿 DLC 卡，搜不到让用户自定义 */
+/** 添加附加内容：在线搜索 Steam DLC（仅 dlc），搜不到自定义 */
 function openDlcPicker(parent){
  const dlg=document.createElement('dialog');dlg.className='sheet dlc-picker';
  dlg.innerHTML='<div class="section"><h2>添加附加内容</h2><button type="button" class="icon" data-close aria-label="关闭">×</button></div>'
-  +'<label class="dlc-search"><input id="dlcQuery" type="search" placeholder="搜索已有附加内容名称，找不到可自定义" aria-label="搜索附加内容"></label>'
+  +'<label class="dlc-search"><input id="dlcQuery" type="search" placeholder="在线搜索 DLC 名称，找不到可自定义" aria-label="搜索 DLC"></label>'
+  +'<p class="dlc-hint" id="dlcHint">输入名称后自动在线搜索（仅 DLC）</p>'
   +'<div id="dlcResults" class="dlc-results"></div>'
   +'<div class="actions"><button type="button" class="action-chip" id="dlcCustom">自定义添加</button></div>';
  document.body.append(dlg);
- const input=dlg.querySelector('#dlcQuery'),box=dlg.querySelector('#dlcResults'),custom=dlg.querySelector('#dlcCustom');
- const kindName={dlc:'DLC',pass:'通行证',ost:'原声',upgrade:'升级'};
- const candidates=()=>records.filter(r=>r.dlcKind&&!r.parentId);
- function renderResults(){
-  const q=norm(input.value.trim());box.replaceChildren();
-  const hits=candidates().filter(r=>{
-   if(!q)return true;
-   const card=cards.find(x=>x.id===r.id);const name=norm((card&&card.title)||(r.custom&&r.custom.name)||'');
-   return name.includes(q);
-  }).slice(0,30);
-  if(!hits.length){
-   const p=document.createElement('p');p.className='detail-empty';p.textContent='没有找到匹配的附加内容，可在下方自定义添加。';
-   box.append(p);return;
-  }
-  for(const rec of hits){
-   const card=cards.find(x=>x.id===rec.id);if(!card)continue;
+ const input=dlg.querySelector('#dlcQuery'),box=dlg.querySelector('#dlcResults'),hint=dlg.querySelector('#dlcHint'),custom=dlg.querySelector('#dlcCustom');
+ const appid=String(parent&&parent.custom&&parent.custom.appid||'').replace(/\D/g,'');
+ let timer=0,seq=0;
+ function setHint(text){hint.textContent=text;hint.hidden=!text}
+ function renderResults(list){
+  box.replaceChildren();
+  if(!list.length)return;
+  for(const r of list){
    const b=document.createElement('button');b.type='button';b.className='dlc-result';
-   const t=document.createElement('b');t.textContent=card.title;
-   const meta=document.createElement('small');
-   const bits=[kindName[rec.dlcKind]||'DLC'];if(rec.acquired)bits.push(rec.acquired);if(rec.paid)bits.push(rec.paid);
-   meta.textContent=bits.join(' · ');
-   b.append(t,meta);
-   b.onclick=()=>{
-    if(!persist(records.map(r=>r.id===rec.id?{...r,parentId:parent.id,collected:true}:r)))return;
-    dlg.close();dlg.remove();
-    const next=cards.find(x=>x.id===rec.id)||card;
-    openDetail(next,true,false,{fromParent:parent.id});
-   };
+   const t=document.createElement('b');t.textContent=r.name;
+   const meta=document.createElement('small');meta.textContent='Steam DLC';
+   if(r.cover){const im=document.createElement('img');im.src='/api/image-proxy?url='+encodeURIComponent(r.cover);im.alt='';im.loading='lazy';b.append(im)}
+   const text=document.createElement('span');text.className='dlc-result-text';text.append(t,meta);b.append(text);
+   b.onclick=()=>{dlg.close();dlg.remove();addDlcFor(parent,r.name,{platform:'Steam',cover:r.cover,appid:r.id})};
    box.append(b);
   }
  }
- input.addEventListener('input',renderResults);
+ async function search(){
+  const q=input.value.trim();
+  if(!q&&!appid){renderResults([]);setHint('输入名称后自动在线搜索（仅 DLC）');return}
+  const mine=++seq;
+  setHint('正在搜索…');
+  try{
+   const r=await fetch('/api/dlc-search?q='+encodeURIComponent(q)+(appid?'&appid='+appid:''),{credentials:'same-origin'});
+   if(mine!==seq)return;
+   if(!r.ok)throw new Error('HTTP '+r.status);
+   const data=await r.json();
+   const list=Array.isArray(data&&data.results)?data.results:[];
+   renderResults(list);
+   setHint(list.length?'':'没有找到匹配的 DLC，可在下方自定义添加。');
+  }catch(e){
+   if(mine!==seq)return;
+   renderResults([]);setHint('在线搜索失败，可在下方自定义添加。');
+  }
+ }
+ input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(search,420)});
  custom.onclick=()=>{const name=input.value.trim();dlg.close();dlg.remove();addDlcFor(parent,name)};
  dlg.querySelector('[data-close]').onclick=()=>{dlg.close();dlg.remove()};
- dlg.addEventListener('close',()=>dlg.remove());
- renderResults();dlg.showModal();setTimeout(()=>input.focus(),50);
+ dlg.addEventListener('close',()=>{clearTimeout(timer);dlg.remove()});
+ dlg.showModal();setTimeout(()=>input.focus(),50);
+ if(appid)search();
 }
 function editRecord(c,wish,dlcCtx=null){
  const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
@@ -1718,6 +1725,7 @@ function editRecord(c,wish,dlcCtx=null){
   const [msrpCurrency,msrpAmount]=(existing?.msrp||((existing?.currency||currency||defaultCurrency)+' ')).split(' ');
   el('msrp').value=msrpAmount||'';el('msrpCurrency').value=msrpCurrency;updateMsrpCurrency();
  el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.cartImage||existing?.boxImage||(existing?.custom?.cover?'data:image/jpeg;base64,'+existing.custom.cover:'')||(selectedRelease?.custom?.cover?'data:image/jpeg;base64,'+selectedRelease.custom.cover:'');cropDrafts.boxImage=existing?.cartCrop||existing?.boxCrop||null;syncArtPreviews();
+ if(dlcCtx&&dlcCtx.cover&&!existing){el('boxImage').value=dlcCtx.cover;syncArtPreviews()}
  el('physicalEdition').value=existing?.physicalEdition||(editingSteam?'数字版':'');
  el('fanImage').value=existing?.fanImage||'';syncFanPreview();
  const rd0=existing?.releaseDate||selectedRelease?.releaseDate||(c.date&&c.date!=='—'?c.date:'');el('releaseDate').value=String(rd0).slice(0,10);
@@ -1795,6 +1803,7 @@ function editRecord(c,wish,dlcCtx=null){
    const name=String(el('dlcName').value||'').trim();
    if(!name){el('saveError').textContent='请填写附加内容名称';return}
    entry.custom=Object.assign({},entry.custom,{name,platform:el('dlcPlatform').value});
+   if(dlcCtx&&dlcCtx.appid)entry.custom.appid=String(dlcCtx.appid);
    entry.platform=el('dlcPlatform').value;
    entry.dlcKind=el('dlcKindSel').value;
    if(dlcCtx&&dlcCtx.parentId)entry.parentId=dlcCtx.parentId;
