@@ -819,14 +819,21 @@ async function handleApi(req, res, url) {
       };
       let buf = await fsp.readFile(cacheFile).catch(() => null);
       if (!buf) {
-        const run = (useProxy) => new Promise((resolve, reject) => {
-          const args = ['-sL', '--compressed', '-m', '15', '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36', '-e', target.origin + '/'];
+        const run = (useProxy, referer) => new Promise((resolve, reject) => {
+          const args = ['-sL', '--compressed', '-m', '15', '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'];
+          if (referer) args.push('-e', referer);
           if (useProxy) args.push('-x', process.env.CV_PROXY || 'http://127.0.0.1:7890');
           args.push(raw);
           execFile('/usr/bin/curl', args, { maxBuffer: 20 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(Buffer.from(stdout || '')));
         });
-        try { buf = await run(true); } catch { buf = null; }
-        if (!buf || !buf.length) { try { buf = await run(false); } catch { buf = null; } }
+        const hostReferer = /(^|\.)hdslb\.com$/i.test(target.hostname) || /bilibili/i.test(target.hostname) ? 'https://www.bilibili.com/'
+          : /gcores\.com$/i.test(target.hostname) ? 'https://www.gcores.com/'
+          : /18183\.com$/i.test(target.hostname) ? 'https://www.18183.com/' : '';
+        const attempts = [[true, target.origin + '/'], [true, hostReferer || ''], [true, ''], [false, '']];
+        for (const [useProxy, referer] of attempts) {
+          try { buf = await run(useProxy, referer); } catch { buf = null; }
+          if (buf && buf.length) break;
+        }
         if (!buf || !buf.length) return sendJSON(res, 502, { error: '图片源不可达' });
         if (buf.length > 15 * 1024 * 1024) return sendJSON(res, 413, { error: '图片过大' });
         try { await fsp.mkdir(cacheDir, { recursive: true }); await fsp.writeFile(cacheFile, buf); } catch { /* ignore */ }

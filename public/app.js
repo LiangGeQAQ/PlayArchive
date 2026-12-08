@@ -2264,9 +2264,11 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
       openCropEditor(inputId,editingSteam?'auto':'3 / 4',editingSteam);
       return;
      }
-     const probe=(u)=>new Promise((ok)=>{const im=new Image();im.onload=()=>ok(true);im.onerror=()=>ok(false);im.src=artPreviewUrl(u)});
+     const probe=(u)=>new Promise((ok)=>{const im=new Image();im.onload=()=>ok(true);im.onerror=()=>ok(false);im.src=u});
+     const probeAny=async(u)=> (u && (await probe(u) || await probe(artPreviewUrl(u)))) ? u : '';
      el('saveError').textContent='正在加载图片…';
-     let use=(await probe(x.url))?x.url:((x.thumb&&await probe(x.thumb))?x.thumb:'');
+     let use=await probeAny(x.url);
+     if(!use&&x.thumb)use=await probeAny(x.thumb);
      if(!use){el('saveError').textContent='这张图无法访问，换一张试试';return}
      el(inputId).value=use;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;more.hidden=true;el('saveError').textContent='已选择图片';
      openCropEditor(inputId,editingSteam?'auto':'3 / 4',editingSteam)};
