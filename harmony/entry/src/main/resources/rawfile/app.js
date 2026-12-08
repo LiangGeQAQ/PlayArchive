@@ -245,7 +245,7 @@ const proxyCover=v=>v&&/^https?:\/\//i.test(v)?('/api/image-proxy?url='+encodeUR
 const faceSpec=c=>{
  const raw=c&&(c.boxImage||(c.custom&&c.custom.cover?'data:image/jpeg;base64,'+c.custom.cover:''));
  const cover=raw&&!/^data:/i.test(raw)?proxyCover(raw):raw;
- return {release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false',fanImage:c&&c.fanImage||'',cover:cover||''};
+ return {release:catalog.get(c.release),region:c.region,code:c.code,crop,fan:state.fan,language,base:'library/',banner:localStorage.getItem('vault-banner')!=='false',fanImage:c&&c.fanImage||'',cover:cover||'',dlc:!!(c&&c.dlcKind)};
 };
 const cropDrafts={boxImage:null,cartImage:null};
 let coverAspectDraft=null,editingSteam=false,editingPlatform='NS';
@@ -342,7 +342,14 @@ async function steamInnerTexture(card,width){
  x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.restore();
  x.save();x.beginPath();x.rect(48,71,576,804);x.clip();drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784);x.restore();
  const release=catalog.get(card.release);
- await paintOverlay(x,release,card.region,card.code,localStorage.getItem('vault-banner')!=='false');
+ const bannerOn=localStorage.getItem('vault-banner')!=='false';
+ await paintOverlay(x,release,card.region,card.code,bannerOn);
+ if(card.dlcKind){
+  const bw=88,bh=46,bx=62,by=(bannerOn?Math.round(804*.25):0)+85;
+  x.save();x.fillStyle='#8b5cf6';x.beginPath();x.roundRect(bx,by,bw,bh,11);x.fill();
+  x.fillStyle='#fff';x.font='700 26px -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif';
+  x.textAlign='center';x.textBaseline='middle';x.fillText('DLC',bx+bw/2,by+bh/2+1);x.restore();
+ }
  return c;
 }
 
@@ -443,7 +450,7 @@ function row(c,grid,action,detailArrow=false){
  if(detailArrow){entry.className='row shelf-row';entry.append(b)}
  entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
  const img=cardFace(c,!grid);
-  if(grid){const art=document.createElement('span');art.className='well'+(platformOf(c)==='Steam'?' steam-well':'');art.style.setProperty('--well',c.color||'#e2eae0');const holder=document.createElement('span');holder.className='cardart';holder.append(img);if(c.dlcKind){const db=document.createElement('span');db.className='dlc-badge';db.textContent='DLC';holder.append(db)}art.append(holder);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;art.append(f)}if(c.favorite){const st=document.createElement('button');st.type='button';st.className='fav-badge';st.title=t('取消收藏');st.setAttribute('aria-label',t('取消收藏')+' · '+c.title);st.innerHTML='<i>'+icon('star')+'</i>';st.onpointerdown=e=>e.stopPropagation();st.onclick=e=>{e.preventDefault();e.stopPropagation();toggleFavorite(c)};art.append(st)}if(c.wish){const pt=document.createElement('span');pt.className='price-tag';pt.hidden=true;art.append(pt);const lt=document.createElement('span');lt.className='low-tag';lt.textContent=t('史低');lt.hidden=true;art.append(lt)}b.append(art)}else {const wrap=document.createElement('span');wrap.className='row-art';wrap.append(img);if(c.dlcKind){const db=document.createElement('span');db.className='dlc-badge';db.textContent='DLC';wrap.append(db)}b.append(wrap)}
+  if(grid){const art=document.createElement('span');art.className='well'+(platformOf(c)==='Steam'?' steam-well':'');art.style.setProperty('--well',c.color||'#e2eae0');const holder=document.createElement('span');holder.className='cardart';holder.append(img);if(c.dlcKind&&platformOf(c)==='Steam'){const db=document.createElement('span');db.className='dlc-badge';db.textContent='DLC';holder.append(db)}art.append(holder);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;art.append(f)}if(c.favorite){const st=document.createElement('button');st.type='button';st.className='fav-badge';st.title=t('取消收藏');st.setAttribute('aria-label',t('取消收藏')+' · '+c.title);st.innerHTML='<i>'+icon('star')+'</i>';st.onpointerdown=e=>e.stopPropagation();st.onclick=e=>{e.preventDefault();e.stopPropagation();toggleFavorite(c)};art.append(st)}if(c.wish){const pt=document.createElement('span');pt.className='price-tag';pt.hidden=true;art.append(pt);const lt=document.createElement('span');lt.className='low-tag';lt.textContent=t('史低');lt.hidden=true;art.append(lt)}b.append(art)}else {const wrap=document.createElement('span');wrap.className='row-art';wrap.append(img);if(c.dlcKind&&platformOf(c)==='Steam'){const db=document.createElement('span');db.className='dlc-badge';db.textContent='DLC';wrap.append(db)}b.append(wrap)}
   const copy=document.createElement('span');copy.className='copy';
   const title=document.createElement('b');title.textContent=c.title;
   if(c.favorite){const st=document.createElement('span');st.className='fav-inline';st.title=t('已收藏');st.setAttribute('aria-hidden','true');st.innerHTML=icon('star');copy.append(st)}
