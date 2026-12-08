@@ -1743,7 +1743,7 @@ function addDlcFor(parent,name,opts){
  const rel=customRelease(id,gen,{name:String(name||'').trim()||'新附加内容',platform});
  catalog.set(rel.id,rel);
  const card=makeCard(rel.id,parent.region||'');
- editRecord(card,false,{parentId:parent.id,dlcKind:'dlc',platform,cover:opts&&opts.cover||'',appid:opts&&opts.appid||'',nsuid:opts&&opts.nsuid||'',wish:!!parent.wish});
+ editRecord(card,false,{parentId:parent.id,dlcKind:'dlc',platform,cover:opts&&opts.cover||'',appid:opts&&opts.appid||'',nsuid:opts&&opts.nsuid||'',wish:!!parent.wish,collected:!!parent.wish});
 }
 
 /** 添加附加内容：在线搜索 Steam DLC（仅 dlc），搜不到自定义 */
@@ -1955,7 +1955,7 @@ function editRecord(c,wish,dlcCtx=null){
    entry.dlcKind=el('dlcKindSel').value;
    if(dlcCtx&&dlcCtx.parentId)entry.parentId=dlcCtx.parentId;
    if(!entry.parentId&&existing?.parentId)entry.parentId=existing.parentId;
-   entry.collected=existing?existing.collected!==false:true;
+   entry.collected=existing?existing.collected!==false:(dlcCtx&&dlcCtx.collected===false?false:true);
    entry.wish=existing?!!existing.wish:!!(dlcCtx&&dlcCtx.wish);
    delete entry.printedCode;
    delete entry.physicalEdition;
