@@ -1659,6 +1659,34 @@ function autoFetchMsrp(){
  }).catch(()=>{if(hint){hint.hidden=false;hint.textContent='官方价获取失败，可以手动填写。'}});
 }
 el('msrpAuto').onclick=autoFetchMsrp;
+/* 编辑弹窗右上角：把能自动获取的字段一次性填上（只补空，封面不覆盖） */
+async function autoFillAll(){
+ const btn=el('autoFill');
+ if(!btn||btn.disabled)return;
+ const waitFor=async(fn,ms=6000)=>new Promise((resolve)=>{const t0=Date.now();(function loop(){let ok=false;try{ok=!!fn()}catch{}if(ok)return resolve(true);if(Date.now()-t0>ms)return resolve(false);setTimeout(loop,150)})()});
+ btn.disabled=true;
+ const out=[];
+ try{
+  if(!el('releaseDate').value.trim()){
+   el('releaseAuto')?.click();
+   out.push('日期'+(await waitFor(()=>el('releaseDate').value.trim(),7000)?'✓':'✗'));
+  }else out.push('日期已有');
+  if(!el('msrp').value.trim()){
+   autoFetchMsrp();
+   out.push('价格'+(await waitFor(()=>el('msrp').value.trim(),9000)?'✓':'✗'));
+  }else out.push('价格已有');
+  if(!el('boxImage').value.trim()){
+   el('coverSearchBox')?.click();
+   const hit=await waitFor(()=>document.querySelector('#boxResults .cover-result'),12000);
+   let got=false;
+   if(hit){document.querySelector('#boxResults .cover-result').click();got=await waitFor(()=>el('boxImage').value.trim(),5000)}
+   out.push('封面'+(got?'✓':'✗'));
+  }else out.push('封面已有');
+  el('saveError').textContent='自动填充：'+out.join(' · ');
+ }finally{btn.disabled=false}
+}
+el('autoFill').onclick=autoFillAll;
+
 function drawLinks(){
  const list=el('linkList');list.replaceChildren();
  linkDrafts.forEach((l,i)=>{
