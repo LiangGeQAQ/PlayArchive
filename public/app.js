@@ -1592,7 +1592,6 @@ function detailActions(c){
  if(!saved)actions.append(textButton('加入藏室（已拥有）',()=>editRecord(c,false)));
  if(!saved)actions.append(textButton(t('加入心愿单'),()=>editRecord(c,true)));
  const mkMenu=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b};
- menu.append(mkMenu(t('刷新'),()=>{closeDetailMenu();reloadKeepState()}));
  menu.append(mkMenu(t('横幅'),()=>{closeDetailMenu();el('detailBanner').click()}));
  menu.append(mkMenu(t('封面显示'),()=>{closeDetailMenu();el('detailCoverMode').click()}));
  if(saved)menu.append(mkMenu(t('移除'),()=>openRemove()));
