@@ -1556,7 +1556,7 @@ if(el('releaseAuto'))el('releaseAuto').onclick=async()=>{
  const dlcMode=!!el('dlcNameBlock')&&!el('dlcNameBlock').hidden;
  if(!d&&rel?.custom?.appid){try{const r=await fetch('/api/release-date?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
  if(!d&&rel?.custom?.nsuid){try{const r=await fetch('/api/release-date?nsuid='+encodeURIComponent(rel.custom.nsuid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
- if(!d&&!dlcMode&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}}catch{}}
+ if(!d&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q)+(dlcMode?'&dlc=1':''),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date;if(j&&j.appid&&rel.custom&&!rel.custom.appid)rel.custom.appid=String(j.appid)}}catch{}}
  if(d){el('releaseDate').value=String(d).slice(0,10);el('saveError').textContent=''}
  else{notice(dlcMode?'附加内容没有可用的发售日期数据，请手动填写。':'没有查到这款游戏的发售日期，请手动填写。')}
 };
@@ -1587,16 +1587,17 @@ function autoFetchMsrp(){
  const appid=(release.custom&&release.custom.appid)||'';
  const nsuid=(release.custom&&release.custom.nsuid)||'';
  const dlcMode=!!el('dlcNameBlock')&&!el('dlcNameBlock').hidden;
- if(dlcMode&&!appid&&!nsuid){if(hint){hint.hidden=false;hint.textContent='附加内容没有价格数据，请手动填写。'}return}
- if(!q&&!appid)return;
+ if(!q&&!appid&&!nsuid)return;
  if(hint){hint.hidden=false;hint.textContent='正在获取官方价…'}
  const params=new URLSearchParams({name:q,platform:isSteam?'steam':'ns'});
  if(alt&&alt!==q)params.set('alt',alt);
  if(trad&&trad!==q)params.set('trad',trad);
  if(appid)params.set('appid',appid);
  if(nsuid)params.set('nsuid',nsuid);
+ if(dlcMode)params.set('dlc','1');
  fetch('/api/price?'+params.toString(),{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
   const price=d&&d.price;
+  if(price&&price.appid&&release.custom&&!release.custom.appid)release.custom.appid=String(price.appid);
   const off=price&&price.official;
   const value=Number(off?off.amount:(price?Number(price.initial)>0?price.initial:price.current:0));
   const currency=String((off&&off.currency)||(price&&price.currency)||'CNY').toUpperCase();

@@ -901,14 +901,15 @@ async function handleApi(req, res, url) {
       const games = (data && data.data && data.data.result && data.data.result.games) || [];
       const norm = (v) => String(v || '').toLowerCase().replace(/[\s:：\-–—_・.,!?'"()（）]+/g, '');
       const qn = norm(name);
+      const dlcOnly = searchParams.get('dlc') === '1';
       const notDlc = (g) => !/DLC|扩展|升級|升级|通行证|Season Pass|\bPass\b|Soundtrack|原声|OST/i.test(String(g.name || ''));
-      const pool = games.filter(notDlc);
-      const hit = games.find((g) => norm(g.name) === qn) || pool[0] || games[0];
+      const pool = dlcOnly ? games.filter((g) => g && g.type === 'dlc') : games.filter(notDlc);
+      const hit = pool.find((g) => norm(g.name) === qn) || pool.find((g) => { const n = norm(g.name); return n.includes(qn) || qn.includes(n); }) || pool[0] || (dlcOnly ? null : games[0]);
       let date = String((hit && hit.release_date) || '');
       let m = /^(\d{4})年(\d{1,2})月(\d{1,2})日/.exec(date);
       if (m) date = `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
       else date = (date.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
-      return sendJSON(res, 200, { date, name: hit ? hit.name : '' });
+      return sendJSON(res, 200, { date, name: hit ? hit.name : '', appid: hit && hit.steam_appid ? String(hit.steam_appid) : '' });
     } catch { return sendJSON(res, 200, { date: '' }); }
   }
 
@@ -920,8 +921,9 @@ async function handleApi(req, res, url) {
     const alt = String(searchParams.get('alt') || '').trim().slice(0, 80);
     const trad = String(searchParams.get('trad') || '').trim().slice(0, 80);
     const nsuid = String(searchParams.get('nsuid') || '').replace(/\D/g, '').slice(0, 20);
+    const dlcOnly = searchParams.get('dlc') === '1';
     if (!q && !appid && !nsuid) return sendJSON(res, 200, { price: null });
-    const cacheKey = q + '|' + appid + '|' + nsuid + '|' + wantPlatform + '|' + alt + '|' + trad;
+    const cacheKey = q + '|' + appid + '|' + nsuid + '|' + wantPlatform + '|' + alt + '|' + trad + (dlcOnly ? '|dlc' : '');
     const hit = priceCache.get(cacheKey);
     if (hit && Date.now() - hit.t < 6 * 3600 * 1000) return sendJSON(res, 200, hit.v);
 
@@ -995,7 +997,7 @@ async function handleApi(req, res, url) {
       return putR({ price: null });
     }
     // NS：优先国区/港区官方挂牌价（不换算）；查不到再退回小黑盒日本区原币价
-    if (wantPlatform === 'ns') {
+    if (wantPlatform === 'ns' && !dlcOnly) {
       const cands = [q, alt, trad, String(q).replace(/\s+Deluxe$/i, '')]
         .map((x) => String(x || '').trim()).filter((x, i, a) => x && a.indexOf(x) === i);
       for (const cand of cands) {
@@ -1021,8 +1023,10 @@ async function handleApi(req, res, url) {
         const byId = games.filter((x) => String(x.steam_appid || '') === appid);
         if (byId.length) matches = byId;
       }
+      if (dlcOnly) matches = matches.filter((x) => x && x.type === 'dlc');
       if (!matches.length) {
         matches = games.filter((x) => {
+          if (dlcOnly && (!x || x.type !== 'dlc')) return false;
           const names = [x.name, x.name_en, x.english, x.alias].filter(Boolean).map(norm);
           return names.some((n) => n && (n === qn || n.includes(qn) || qn.includes(n)));
         });
