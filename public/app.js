@@ -82,24 +82,19 @@ function orphanKind(name){
  return 'dlc';
 }
 function attachOrphanDlcs(baseEntry,list){
- const baseTitle=recordTitle(baseEntry);let bn=normTitle(baseTitle);
+ /* 新模型：孤儿 DLC 卡（有 dlcKind、没有 parentId）按标题匹配回挂到本体 */
+ let bn=normTitle(recordTitle(baseEntry));
  if(bn==='土豆兄弟')bn='brotato';
- const dlc=[...(baseEntry.dlc||[])];const moved=[];const keep=[];
- for(const r of list){
-  if(!r||r.id===baseEntry.id){keep.push(r);continue}
-  if(r.orphanDlc!==true){keep.push(r);continue}
-  const t=recordTitle(r);const n=normTitle(t);
-  const hit=bn.length>=3&&(n.includes(bn)||bn.includes(n));
-  if(!hit){keep.push(r);continue}
-  const [cur,amt]=String(r.paid||'').split(' ');
-  const item={name:t,kind:orphanKind(t),bundled:false};
-  if(r.acquired)item.date=r.acquired;
-  if(Number(amt)>0){item.amount=Number(amt);item.currency=cur||r.currency||'CNY'}
-  dlc.push(item);moved.push(t);
- }
- if(!moved.length)return {records:list,dlc,moved};
- const out=keep.map(x=>x.id===baseEntry.id?{...x,dlc}:x);
- return {records:out,dlc,moved};
+ const moved=[];
+ if(bn.length<3)return {records:list,moved};
+ const out=list.map(r=>{
+  if(!r||r.id===baseEntry.id||!r.dlcKind||r.parentId)return r;
+  const n=normTitle(recordTitle(r));
+  if(!(n&&(n.includes(bn)||bn.includes(n))))return r;
+  moved.push(recordTitle(r));
+  return {...r,parentId:baseEntry.id};
+ });
+ return {records:out,moved};
 }
 const records=saved?JSON.parse(saved):[];
 if(!Array.isArray(records))throw new Error('Invalid library');
@@ -108,6 +103,30 @@ for(const record of records){
  record.id??=crypto.randomUUID().toUpperCase();
 }
 if(migrated&&!VaultLibrary.write(JSON.stringify(records)))throw new Error('Migration failed');
+/* 旧数据迁移：内嵌 dlc 数组拆成未收藏的 DLC 卡（parentId 指向本体） */
+(function migrateInlineDlc(){
+ let changed=false;const add=[];
+ for(const rec of records){
+  const items=Array.isArray(rec.dlc)?rec.dlc:[];
+  if(!items.length)continue;
+  const gen=Number(String(rec.release||'').split('.').pop())||1;
+  for(const d of items){
+   const name=String(d&&d.name||'').trim();if(!name)continue;
+   const id='custom-'+crypto.randomUUID().toLowerCase();
+   const currency=(d.currency||rec.currency||defaultCurrency);
+   const item={id,release:id+'.'+gen,custom:{name,platform:rec.platform||('NS'+gen)},
+    parentId:rec.id,dlcKind:d.kind||'dlc',collected:false,
+    platform:rec.platform||('NS'+gen),region:rec.region||'',currency,wish:false,
+    addedAt:Date.now(),updatedAt:Date.now()};
+   if(d.date)item.acquired=d.date;
+   if(d.amount!=null&&Number(d.amount)>0)item.paid=currency+' '+d.amount;
+   add.push(item);
+  }
+  delete rec.dlc;changed=true;
+ }
+ if(changed){records.push(...add);VaultLibrary.write(JSON.stringify(records));}
+})();
+
 /* 联网后壳桥把内联 dataURL 封面转存成 /uploads 地址：同步更新内存里的记录并重绘 */
 document.addEventListener('vault-images-migrated',e=>{
  const pairs=e&&e.detail&&Array.isArray(e.detail.pairs)?e.detail.pairs:[];
@@ -162,7 +181,9 @@ function syncLibrary(){
   const c=Object.assign(makeCard(record.release,record.region),record);
   if(record.printedCode)c.code=record.printedCode;
   c.lookup=searchRecordEntry(catalog.get(c.release),c.title,c);
-  cards.push(c);(c.wish?wishes:owned).push(c);
+  cards.push(c);
+  if(record.collected===false){/* 未收藏 DLC：只在本体详情可见 */}
+  else (c.wish?wishes:owned).push(c);
   if(c.physicalEdition){
    const game=catalog.get(c.release).game;
    if(!physicalNames.has(game))physicalNames.set(game,new Map());
@@ -220,7 +241,7 @@ const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,c
 const cropDrafts={boxImage:null,cartImage:null};
 let coverAspectDraft=null,editingSteam=false,editingPlatform='NS';
 let msrpAutoValue='';
-let linkDrafts=[],tagDrafts=[],dlcDrafts=[];
+let linkDrafts=[],tagDrafts=[];
 let ratesCache=null;
 try{ratesCache=JSON.parse(localStorage.getItem('vault-rates'))}catch{ratesCache=null}
 function convertCNY(text){
@@ -1110,11 +1131,11 @@ function openFilterPanel(){
  };
  dlg.addEventListener('close',()=>dlg.remove());
 }
-async function openDetail(c,push=true,keepView=false){
+async function openDetail(c,push=true,keepView=false,navCtx=null){
  const keep=keepView&&viewer?{yaw:viewer.yaw.rotation.y,pitch:viewer.pitch.rotation.x}:null;
  const prevDetail=state.detail;
  const v=++version;if(push){returnFocus=document.activeElement;play('open-card')}state.detail=c.id;
- if(push)history.pushState({screen:'detail'},'','#card-'+c.id);
+ if(push)history.pushState(Object.assign({screen:'detail'},navCtx||{}),'','#card-'+c.id);
  el('app').inert=true;el('detail').hidden=false;el('detail').scrollTop=0;el('fields').parentElement.scrollTop=0;el('close').focus();
  el('detailTitle').textContent=c.title;el('english').textContent=c.english===c.title?'':c.english;
  const isSteam=(c.platform||'').toLowerCase()==='steam';
@@ -1128,13 +1149,25 @@ async function openDetail(c,push=true,keepView=false){
  const currentRelease=catalog.get(c.release),packaging=currentRelease.regional[dataMarket(c.region)]?.package;
  if(packaging)rows.push(['地区包装',t(packaging)]);
  const record=cardBy(c.id);
+ const isDlc=!!(record&&record.dlcKind)||!!c.dlcKind;
+ if(isDlc){
+  const kindName={dlc:'DLC',pass:'通行证',ost:'原声',upgrade:'升级'};
+  rows=[['平台',platformOf(c)],['地区',market(c)],['类型',t(kindName[record?.dlcKind||c.dlcKind]||'DLC')]];
+  if(c.date&&c.date!=='—')rows.push(['发售日期',c.date]);
+  if(record?.paid)rows.push(['入手价',record.paid]);
+  if(record?.acquired)rows.push(['购买日期',record.acquired]);
+  if(record?.source)rows.push(['购买渠道',record.source]);
+  if(record?.note)rows.push(['备注',record.note]);
+  if(record?.msrp)rows.push(['官方价',record.msrp]);
+  el('detailGen').textContent=platformOf(c)+' · '+market(c)+' · 附加内容';
+ }
  const boxArt=el('detailBoxArt');
  if(boxArt){const src=record?.cartImage||record?.boxImage||('/api/boxart?release='+encodeURIComponent(c.release));boxArt.onerror=()=>{boxArt.hidden=true};boxArt.onload=()=>{boxArt.hidden=false};boxArt.hidden=true;
  if((record?.boxImage||record?.cartImage)&&(record.boxCrop||record.cartCrop)){croppedCanvas(src,record.boxCrop||record.cartCrop,120,160).then(c=>{boxArt.src=c.toDataURL('image/jpeg',0.85);boxArt.hidden=false}).catch(()=>{boxArt.src=artPreviewUrl(src)})}
  else boxArt.src=artPreviewUrl(src);
 }
 
- if(record){
+ if(record&&!isDlc){
   if(c.physicalEdition)rows.push(['实体版本',c.physicalEdition]);
    if(!c.wish)rows.push(['入手价',c.paid],['购买日期',c.acquired],['购买渠道',c.source],['备注',c.note]);
    if(c.msrp){
@@ -1149,23 +1182,53 @@ async function openDetail(c,push=true,keepView=false){
   const pair=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
   dt.textContent=t(key);dd.textContent=value||'—';pair.append(dt,dd);return pair;
  }));
- const dlcs=Array.isArray(c.dlc)?c.dlc:[];
  const oldDlc=document.getElementById('dlcSection');if(oldDlc)oldDlc.remove();
- if(dlcs.length){
-  const sec=document.createElement('section');sec.id='dlcSection';sec.className='detail-dlcs';
-  const h=document.createElement('h3');h.textContent='附加内容 · '+dlcs.length;sec.append(h);
-  const kindLabel={dlc:'DLC',pass:'通行证',ost:'原声',upgrade:'升级'};
-  for(const d of dlcs){
-   const row=document.createElement('div');row.className='dlc-row';
-   const name=document.createElement('span');name.className='dlc-name';name.textContent=d.name||'';
-   const meta=document.createElement('span');meta.className='dlc-meta';
-   const bits=[];if(d.kind)bits.push(kindLabel[d.kind]||d.kind);
-   if(d.date)bits.push(d.date);
-   if(d.bundled)bits.push('随本体购买');else if(d.amount)bits.push((d.currency||'CNY')+' '+d.amount);else bits.push('价格见消费记录');
+ if(!isDlc){
+  const children=records.filter(r=>r.parentId===c.id);
+  const sec=document.createElement('section');sec.id='dlcSection';sec.className='detail-links dlc-section';
+  const h=document.createElement('h3');h.textContent='附加内容'+(children.length?' · '+children.length:'');
+  const addBtn=document.createElement('button');addBtn.type='button';addBtn.className='action-chip dlc-add';addBtn.textContent='添加 DLC';
+  addBtn.onclick=()=>addDlcFor(c);
+  const headRow=document.createElement('div');headRow.className='dlc-head';headRow.append(h,addBtn);sec.append(headRow);
+  const kindName={dlc:'DLC',pass:'通行证',ost:'原声',upgrade:'升级'};
+  for(const rec of children){
+   const card=cards.find(x=>x.id===rec.id);if(!card)continue;
+   const item=document.createElement('div');item.className='dlc-item';
+   const open=document.createElement('button');open.type='button';open.className='detail-link';
+   const nm=document.createElement('b');nm.textContent=card.title;
+   const meta=document.createElement('small');
+   const bits=[kindName[rec.dlcKind]||'DLC'];
+   if(rec.acquired)bits.push(rec.acquired);
+   if(rec.paid)bits.push(rec.paid);
    meta.textContent=bits.join(' · ');
-   row.append(name,meta);sec.append(row);
+   open.append(nm,meta);
+   open.onclick=()=>openDetail(card,true,false,{fromParent:c.id});
+   const unbind=document.createElement('button');unbind.type='button';unbind.className='dlc-act';unbind.textContent='解绑';
+   unbind.setAttribute('aria-label','解绑 '+card.title);
+   unbind.onclick=async()=>{if(!await uiConfirm('解绑后「'+card.title+'」会变成独立卡片，继续？'))return;if(!persist(records.map(r=>r.id===rec.id?{...r,parentId:undefined,collected:true}:r)))return;openDetail(c,false)};
+   const del=document.createElement('button');del.type='button';del.className='dlc-act danger';del.textContent='删除';
+   del.setAttribute('aria-label','删除 '+card.title);
+   del.onclick=async()=>{if(!await uiConfirm('删除「'+card.title+'」？'))return;if(!persist(records.filter(r=>r.id!==rec.id)))return;openDetail(c,false)};
+   item.append(open,unbind,del);sec.append(item);
   }
+  if(!children.length){const p=document.createElement('p');p.className='detail-empty';p.textContent='暂无附加内容';sec.append(p)}
   el('fields').after(sec);
+ }
+ const bar=el('dlcParentBar');bar.replaceChildren();bar.hidden=!isDlc;
+ if(isDlc&&record){
+  if(record.parentId){
+   const parent=cards.find(x=>x.id===record.parentId);
+   if(parent){
+    const b=document.createElement('button');b.type='button';b.className='action-chip dlc-back';b.textContent='返回《'+parent.title+'》';
+    b.onclick=()=>{if(history.state&&history.state.fromParent===parent.id)history.back();else openDetail(parent,true)};
+    bar.append(b);
+   }
+  }
+  if(record.collected===false){
+   const add=document.createElement('button');add.type='button';add.className='action-chip dlc-back';add.textContent='添加到藏室';
+   add.onclick=()=>{if(persist(records.map(r=>r.id===record.id?{...r,collected:true}:r)))openDetail(c,true,false)};
+   bar.append(add);
+  }
  }
 
  const tags=[...new Set((c.tags||[]).filter(Boolean))];
@@ -1274,7 +1337,7 @@ function closeDetail(){
 window.onpopstate=e=>{
  if(releasePageEl){const rm=location.hash.match(/^#release-(.+)$/);if(!rm||decodeURIComponent(rm[1])!==releasePageKey)closeReleasePage();return}
  const m=location.hash.match(/^#card-(.+)$/);
- if(m){const c=cards.find(x=>x.id===m[1]);if(c){if(!state.detail)openDetail(c,false);else closeDetail();return}}
+ if(m){const c=cards.find(x=>x.id===m[1]);if(c){if(!state.detail)openDetail(c,false);else if(state.detail!==c.id)openDetail(c,false);else closeDetail();return}}
  if(state.detail)closeDetail();else if(state.search){state.search=false;state.query='';render();el('pages').scrollTop=scrollBeforeSearch;el('searchOpen').focus()}};
 el('close').onclick=()=>history.back();
 document.onkeydown=e=>{if(e.key==='Escape'&&(closeDetailMenu(true)||closeAppMenu(true))){e.preventDefault();return}if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&(state.search||state.detail)){e.preventDefault();history.back()}};
@@ -1446,7 +1509,9 @@ function detailActions(c){
  const openRemove=()=>{
   el('removeTitle').textContent=t(saved.wish?'从心愿单移除？':'从收藏中移除？');
   el('removeName').textContent=c.title;el('removeForm').showModal();
-  el('removeYes').onclick=()=>{if(!persist(records.filter(r=>r.id!==c.id)))return;el('removeForm').close();history.back()};
+  el('removeYes').onclick=()=>{
+  const next=records.filter(r=>r.id!==c.id).map(r=>r.parentId===c.id?{...r,parentId:undefined,collected:true}:r);
+  if(!persist(next))return;el('removeForm').close();history.back()};
  };
  editBtn.onclick=saved?()=>editRecord(c,saved.wish):null;removeBtn.onclick=saved?openRemove:null;
  const acquire=el('acquireWish');acquire.hidden=!saved?.wish;acquire.textContent='移到藏室';
@@ -1555,61 +1620,43 @@ function addTag(){
  if(!tagDrafts.includes(value)){tagDrafts.push(value);drawTags()}
  el('tagInput').value='';
 }
-function drawDlcs(){
- const box=el('dlcList');if(!box)return;box.replaceChildren();
- dlcDrafts.forEach((d,i)=>{
-  const row=document.createElement('div');row.className='dlc-edit-row';
-  const mk=(labelText,html,cls)=>{const l=document.createElement('label');if(cls)l.className=cls;l.innerHTML='<span>'+labelText+'</span>'+html;return l};
-  const kinds=[['dlc','DLC'],['pass','通行证'],['ost','原声'],['upgrade','升级']];
-  const nameL=mk('名称','<input data-k="name" maxlength="80" placeholder="例如：资料片名称">','dlc-name');
-  const kindL=mk('类型','<select data-k="kind">'+kinds.map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')+'</select>');
-  const dateL=mk('日期','<input data-k="date" type="date">');
-  const amountL=mk('金额','<input data-k="amount" type="number" min="0" step="0.01" placeholder="选填">');
-  const curL=mk('币种','<select data-k="currency">'+currencies.map(c=>'<option>'+c+'</option>').join('')+'</select>');
-  const bundledL=document.createElement('label');bundledL.className='dlc-bundled';
-  bundledL.innerHTML='<input data-k="bundled" type="checkbox"><span>随本体购买</span>';
-  const del=document.createElement('button');del.type='button';del.className='action-chip dlc-del';del.textContent='删除';
-  del.setAttribute('aria-label','删除附加内容 '+(d.name||''));
-  del.onclick=()=>{dlcDrafts.splice(i,1);drawDlcs()};
-  row.append(nameL,kindL,dateL,amountL,curL,bundledL,del);
-  row.querySelector('[data-k=name]').value=d.name||'';
-  row.querySelector('[data-k=kind]').value=d.kind||'dlc';
-  row.querySelector('[data-k=date]').value=d.date||'';
-  row.querySelector('[data-k=amount]').value=d.amount==null?'':d.amount;
-  row.querySelector('[data-k=currency]').value=d.currency||defaultCurrency;
-  row.querySelector('[data-k=bundled]').checked=!!d.bundled;
-  row.querySelectorAll('[data-k]').forEach(inp=>{
-   const key=inp.dataset.k;
-   const sync=()=>{
-    if(key==='name')d.name=inp.value;
-    else if(key==='kind')d.kind=inp.value;
-    else if(key==='date')d.date=inp.value;
-    else if(key==='amount'){const n=Number(inp.value);d.amount=inp.value.trim()===''||!Number.isFinite(n)?null:n}
-    else if(key==='currency')d.currency=inp.value;
-    else if(key==='bundled')d.bundled=inp.checked;
-   };
-   inp.addEventListener(inp.tagName==='SELECT'||inp.type==='checkbox'?'change':'input',sync);
-  });
-  box.append(row);
- });
-}
-el('addDlc').onclick=()=>{
- dlcDrafts.push({name:'',kind:'dlc',date:'',amount:null,currency:defaultCurrency,bundled:false});
- drawDlcs();el('dlcList').lastElementChild?.querySelector('input')?.focus();
-};
 el('addLink').onclick=()=>{linkDrafts.push({label:'',url:''});drawLinks();el('linkList').lastElementChild?.querySelector('input')?.focus()};
 el('addTag').onclick=addTag;
 el('tagInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTag()}});
-function editRecord(c,wish){
+function addDlcFor(parent){
+ const gen=parent.generation||1;
+ const id='custom-'+crypto.randomUUID().toLowerCase();
+ const rel=customRelease(id,gen,{name:'新附加内容',platform:platformOf(parent)});
+ catalog.set(rel.id,rel);
+ const card=makeCard(rel.id,parent.region||'');
+ editRecord(card,false,{parentId:parent.id,dlcKind:'dlc',platform:platformOf(parent)});
+}
+function editRecord(c,wish,dlcCtx=null){
  const existing=records.find(r=>r.id===c.id),converting=existing?.wish&&!wish;
+ const isDlc=!!dlcCtx||!!existing?.dlcKind;
  const selectedRelease=catalog.get(c.release);
  editingSteam=(c.platform||selectedRelease.platform)==='Steam';if(el('marketLabelText'))el('marketLabelText').textContent=t(editingSteam?'账号地区':'卡带地区');editingPlatform=c.platform||selectedRelease.platform||'NS';coverAspectDraft=existing?.coverAspect||null;
  const editions=selectedRelease.custom?[selectedRelease]:(games.get(selectedRelease.game)?.editions||[selectedRelease]);
  const dlg=el('saveForm'),field='paid';
  const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
- el('saveTitle').textContent=existing?(converting?'移到藏室':'编辑'):(wish?'加入心愿单':'记录到藏室');
+ el('saveTitle').textContent=isDlc?(existing?'编辑附加内容':'添加附加内容'):(existing?(converting?'移到藏室':'编辑'):(wish?'加入心愿单':'记录到藏室'));
  el('saveGame').textContent=c.title;el('amountLabel').textContent=t('入手价');el('pricePair').hidden=wish;
   el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
+ /* DLC 专用字段：名称 / 类型 / 平台；本体表单里这些隐藏 */
+ el('dlcNameBlock').hidden=!isDlc;el('dlcMetaPair').hidden=!isDlc;
+ if(isDlc){
+  el('dlcName').value=existing?.custom?.name||selectedRelease?.custom?.name||'';
+  el('dlcKindSel').value=existing?.dlcKind||dlcCtx?.dlcKind||'dlc';
+  el('dlcPlatform').value=existing?.platform||dlcCtx?.platform||platformOf(c);
+  if(el('marketLabelText'))el('marketLabelText').textContent=t('地区');
+  el('editionLabel').hidden=true;
+  el('printedBlock').hidden=true;
+  if(el('physicalEdition')&&el('physicalEdition').parentElement)el('physicalEdition').parentElement.hidden=true;
+  if(el('pickPhysical'))el('pickPhysical').hidden=true;
+ }else{
+  if(el('physicalEdition')&&el('physicalEdition').parentElement)el('physicalEdition').parentElement.hidden=false;
+ }
+ if(el('dlcName'))el('dlcName').oninput=()=>{el('saveGame').textContent=el('dlcName').value||'新附加内容'};
   const [msrpCurrency,msrpAmount]=(existing?.msrp||((existing?.currency||currency||defaultCurrency)+' ')).split(' ');
   el('msrp').value=msrpAmount||'';el('msrpCurrency').value=msrpCurrency;updateMsrpCurrency();
  el('purchase').hidden=wish;el('saveError').textContent='';el('boxImage').value=existing?.cartImage||existing?.boxImage||(existing?.custom?.cover?'data:image/jpeg;base64,'+existing.custom.cover:'')||(selectedRelease?.custom?.cover?'data:image/jpeg;base64,'+selectedRelease.custom.cover:'');cropDrafts.boxImage=existing?.cartCrop||existing?.boxCrop||null;syncArtPreviews();
@@ -1619,8 +1666,7 @@ function editRecord(c,wish){
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  linkDrafts=(existing?.links||[]).map(l=>({label:l.label||'',url:l.url||''}));
  tagDrafts=[...(existing?.tags||[])];
- dlcDrafts=(existing?.dlc||[]).map(d=>({name:d.name||'',kind:d.kind||'dlc',date:d.date||'',amount:d.amount==null?null:Number(d.amount),currency:d.currency||existing?.currency||defaultCurrency,bundled:!!d.bundled}));
- drawLinks();drawTags();drawDlcs();
+ drawLinks();drawTags();
  el('edition').replaceChildren(...editions.map(r=>new Option('NS'+r.gen,r.id)));el('edition').value=c.release;
  function pickRegion(){
   const edition=catalog.get(el('edition').value);
@@ -1684,8 +1730,22 @@ function editRecord(c,wish){
   }
   const entry={...existing,id:existing?.id||crypto.randomUUID().toUpperCase(),release,region,wish,
    currency:el('currency').value,printedCode:el('printed').value.trim().toUpperCase()};
+
  const rd=el('releaseDate').value.trim();if(rd)entry.releaseDate=rd.slice(0,10);else delete entry.releaseDate;
   if(selectedRelease.custom){entry.custom=selectedRelease.custom;if(selectedRelease.platform)entry.platform=selectedRelease.platform}
+  if(isDlc){
+   const name=String(el('dlcName').value||'').trim();
+   if(!name){el('saveError').textContent='请填写附加内容名称';return}
+   entry.custom=Object.assign({},entry.custom,{name,platform:el('dlcPlatform').value});
+   entry.platform=el('dlcPlatform').value;
+   entry.dlcKind=el('dlcKindSel').value;
+   if(dlcCtx&&dlcCtx.parentId)entry.parentId=dlcCtx.parentId;
+   if(!entry.parentId&&existing?.parentId)entry.parentId=existing.parentId;
+   entry.collected=existing?existing.collected!==false:true;
+   entry.wish=false;
+   delete entry.printedCode;
+   delete entry.physicalEdition;
+  }
   const coverImage=el('boxImage').value.trim();
   if(coverImage){entry.boxImage=coverImage;entry.cartImage=coverImage}else{delete entry.boxImage;delete entry.cartImage}
   if(coverImage&&cropDrafts.boxImage){entry.boxCrop=cropDrafts.boxImage;entry.cartCrop=cropDrafts.boxImage}else{delete entry.boxCrop;delete entry.cartCrop}
@@ -1713,15 +1773,7 @@ function editRecord(c,wish){
     try{new URL(l.url)}catch{el('saveError').textContent=t('链接格式不正确：')+l.url;return}
    }
    if(links.length)entry.links=links;else delete entry.links;
-   const dlcs=dlcDrafts.map(d=>{
-    const item={name:String(d.name||'').trim(),kind:d.kind||'dlc'};
-    if(!item.name)return null;
-    if(d.bundled)item.bundled=true;
-    if(d.date)item.date=d.date;
-    if(d.amount!=null&&Number.isFinite(Number(d.amount))&&Number(d.amount)>=0){item.amount=Number(d.amount);item.currency=d.currency||entry.currency||'CNY'}
-    return item;
-   }).filter(Boolean);
-   if(dlcs.length)entry.dlc=dlcs;else delete entry.dlc;
+
    const tags=[...new Set(tagDrafts.map(s=>s.trim()).filter(Boolean))];
    if(tags.length)entry.tags=tags;else delete entry.tags;
    entry.updatedAt=Date.now();

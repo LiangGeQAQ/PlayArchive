@@ -67,22 +67,24 @@ export function exportBackup(records) {
     if(entry.physicalEdition?.trim())base.physicalEdition=entry.physicalEdition.trim();
     if(entry.links?.length)base.links=entry.links;
     if(entry.tags?.length)base.tags=entry.tags;
+    if(entry.parentId)base.parentId=entry.parentId;
+    if(entry.dlcKind)base.dlcKind=entry.dlcKind;
     if(entry.msrp)base.msrpPrice=amount(entry.msrp);
     if(entry.wish){
       /* 目标价已下线：心愿单只保留币种，导出不再带 targetCents */
       wishes.push({...base,currency:entry.currency||'CNY'});
     }else{
       rows.push({...base,...amount(entry.paid,entry.currency||'CNY'),paidUnrecorded:!entry.paid,
-        printedCode:entry.printedCode||null,
+        printedCode:entry.printedCode||null,collected:entry.collected===false?false:undefined,
         addedAt:entry.addedAt==null?null:(entry.addedAt-cocoaEpoch)/1000,
         note:entry.note||'',source:entry.source||'',acquired:entry.acquired||''});
     }
   }
   const hasEdition=rows.some(r=>r.physicalEdition)||wishes.some(r=>r.physicalEdition);
-  return {version:records.some(r=>r.custom)?6:hasEdition?5:3,rows,wishes};
+  return {version:records.some(r=>r.parentId||r.dlcKind)?7:(records.some(r=>r.custom)?6:hasEdition?5:3),rows,wishes};
 }
 export function importBackup(doc,catalog){
-  check(doc&&[1,2,3,4,5,6].includes(doc.version)&&Array.isArray(doc.rows)&&(doc.version<3||Array.isArray(doc.wishes)));
+  check(doc&&[1,2,3,4,5,6,7].includes(doc.version)&&Array.isArray(doc.rows)&&(doc.version<3||Array.isArray(doc.wishes)));
   const ids=new Set(),wishVersions=new Set();
   const aliases=new Map();
   for(const release of catalog.values()) for(const old of release.legacyIDs||[]) aliases.set(old,release.game);
@@ -100,6 +102,9 @@ export function importBackup(doc,catalog){
     const currency=value.currency??'CNY';check(currencies.includes(currency));
     const record={id,release,region,wish,currency};
     if(value.custom)record.custom=value.custom;
+    if(value.parentId!=null){check(typeof value.parentId==='string'&&value.parentId.length<=64);record.parentId=value.parentId}
+    if(value.dlcKind!=null){check(['dlc','pass','ost','upgrade'].includes(value.dlcKind));record.dlcKind=value.dlcKind}
+    if(value.collected===false)record.collected=false;
     check(value.physicalEdition==null||typeof value.physicalEdition==='string');
     if(value.physicalEdition?.trim())record.physicalEdition=value.physicalEdition.trim();
     if(value.links!=null){
