@@ -929,6 +929,32 @@ async function handleApi(req, res, url) {
 
     /* 指定地区查价（发售详情页按地区优先级展示）：Steam 用 appdetails cc 映射；
      * NS 仅有港区可靠公开价源（国区无公开接口，返回 null 由前端显示暂无，不编造）。 */
+    if (appid && wantPlatform !== 'ns') {
+      const cacheKeyA = cacheKey + '|steam-appid';
+      const hitA = priceCache.get(cacheKeyA);
+      if (hitA && Date.now() - hitA.t < 6 * 3600 * 1000) return sendJSON(res, 200, hitA.v);
+      try {
+        const ccMap = { CHN: 'cn', HK: 'hk', TW: 'tw', JPN: 'jp', KOR: 'kr', USA: 'us', EUR: 'de', ARG: 'ar', TR: 'tr', RUS: 'ru' };
+        const ccName = { cn: '国区', hk: '港区', tw: '台区', jp: '日区', kr: '韩区', us: '美区', de: '欧区', ar: '阿根廷区', tr: '土耳其区', ru: '俄区' };
+        const cc = ccMap[wantRegion] || 'cn';
+        const raw = steamFetch('https://store.steampowered.com/api/appdetails?appids=' + appid + '&cc=' + cc + '&l=schinese&filters=price_overview');
+        const j = raw ? JSON.parse(raw) : null;
+        const data = j && j[appid] && j[appid].success ? j[appid].data : null;
+        const po = data && data.price_overview;
+        const v = po && po.final > 0 ? { price: {
+          region: wantRegion || 'CHN', regionName: ccName[cc] || cc,
+          currency: po.currency, current: po.final / 100, initial: po.initial / 100,
+          discount: Number(po.discount_percent) || 0,
+          official: { amount: po.initial / 100, currency: po.currency, text: po.currency + ' ' + (po.initial / 100) },
+          source: 'Steam ' + (ccName[cc] || cc),
+          appid: Number(appid),
+        } } : { price: null };
+        priceCache.set(cacheKeyA, { t: Date.now(), v });
+        if (priceCache.size > 300) priceCache.delete(priceCache.keys().next().value);
+        return sendJSON(res, 200, v);
+      } catch (err) { return sendJSON(res, 200, { price: null }); }
+    }
+
     if (nsuid) {
       const cacheKeyN = cacheKey + '|nsuid';
       const hitN = priceCache.get(cacheKeyN);
