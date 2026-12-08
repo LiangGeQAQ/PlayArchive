@@ -2390,6 +2390,7 @@ function backToPreferences(){
  showPreferences();
  el('chooseLanguage').focus();
 }
+if(el('coverModeBtn'))el('coverModeBtn').onclick=()=>el('hdrCoverMode').click();
 el('settingsBtn').onclick=openPreferences;
 const gitRepoBtn=el('gitRepo');
 if(gitRepoBtn)gitRepoBtn.onclick=()=>openExternalUrl('https://github.com/LiangGeQAQ/PlayArchive');
