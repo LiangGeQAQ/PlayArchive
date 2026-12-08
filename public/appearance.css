@@ -579,3 +579,7 @@ header.tools-collapsed .hdr-extra{display:none!important}
 
 .link-row input{height:44px;box-sizing:border-box;width:100%}
 .link-row .action-chip{height:44px;min-height:44px;width:44px;padding:0;display:grid;place-items:center}
+
+/* 统一文字类白色按钮：沿用自动填充的绿色描边风格 */
+:root .action-chip{background:transparent;color:var(--active);border-color:color-mix(in srgb,var(--active) 35%,var(--line))}
+:root .action-chip:hover{background:color-mix(in srgb,var(--active) 8%,transparent)}
