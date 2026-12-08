@@ -2607,9 +2607,16 @@ async function openReleaseDetail(p) {
   const releaseId = String(p.release || '');
   let rel = releaseId ? catalog.get(releaseId) : null;
   if (!rel && (p.appid || p.title)) {
-    /* 不在随包目录的 Steam 官方条目：临时注册自定义 release，供收藏/心愿单复用 */
-    rel = customRelease('custom-' + crypto.randomUUID(), 1, { name: String(p.title || 'Steam 游戏'), platform: 'Steam' });
-    if (p.appid) rel.custom.appid = String(p.appid);
+    /* 不在随包目录的官方条目：按事件平台注册自定义 release，避免 NS 被误当成 Steam */
+    const stated = String(p.platform || '');
+    const nsEvent = /^NS/i.test(stated);
+    const gen = nsEvent && /2$/.test(stated) ? 2 : 1;
+    const platformName = nsEvent ? 'NS' + gen : 'Steam';
+    rel = customRelease('custom-' + crypto.randomUUID(), gen, {
+      name: String(p.title || (nsEvent ? 'Nintendo 游戏' : 'Steam 游戏')),
+      platform: platformName,
+    });
+    if (!nsEvent && p.appid) rel.custom.appid = String(p.appid);
     catalog.set(rel.id, rel);
   }
   if (!rel) return;
