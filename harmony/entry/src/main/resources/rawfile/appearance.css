@@ -440,6 +440,7 @@ html.dark .exp-bar[data-l="3"]{background:#6da37e}html.dark .exp-bar[data-l="4"]
 /* 标签行：输入与按钮等高 */
 .tag-add{align-items:end}
 .tag-add label{display:grid;gap:4px}
+#saveForm .tag-add label{margin:0}
 .tag-add input{height:44px;width:100%}
 .tag-add .action-chip{height:44px;min-height:44px;padding:0 16px}
 /* 自定义封面块与封面图块间距 */
