@@ -145,7 +145,7 @@ document.addEventListener('vault-images-migrated',e=>{
   const hit=pairs.find(p=>p.old===rec[key]);
   if(hit)rec[key]=hit.now;
  }
- syncLibrary();render();applyStageBg();
+ syncLibrary();render();
 });
 const dataMarket=region=>['HK','TW'].includes(region)?'CHT':region;
 function makeCard(release,region=''){
@@ -2562,7 +2562,7 @@ el('items').addEventListener('scroll',onShelfScroll,{passive:true});
 el('pages').addEventListener('scroll',onShelfScroll,{passive:true});
 applyLayout();
 try{const savedTab=sessionStorage.getItem('cv-ui-tab');if(savedTab&&['shelf','wish','expenses','timeline'].includes(savedTab))state.tab=savedTab}catch{}
-render();layout();
+render();layout();applyStageBg();
 try{const dm=location.hash.match(/^#card-(.+)$/);if(dm){const dc=cards.find(x=>x.id===decodeURIComponent(dm[1]));if(dc)openDetail(dc,false)}}catch{}
 
 
