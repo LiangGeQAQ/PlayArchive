@@ -1164,8 +1164,19 @@ async function handleApi(req, res, url) {
             execFile('/usr/bin/curl', ['-s', '--compressed', '-m', '20', url], { maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
           });
           const data = JSON.parse(raw);
+          const allItems = [...(Array.isArray(data && data.results) ? data.results : [])];
+          if (parentName) {
+            try {
+              const term2 = 'site:ec.nintendo.com/HK/zh/aocs ' + toHkTraditional(parentName) + ' 新增內容 擴充票 DLC';
+              const raw2 = await new Promise((resolve, reject) => {
+                execFile('/usr/bin/curl', ['-s', '--compressed', '-m', '20', shim + '?format=json&q=' + encodeURIComponent(term2)], { maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+              });
+              const d2 = JSON.parse(raw2);
+              if (d2 && Array.isArray(d2.results)) allItems.push(...d2.results);
+            } catch { /* 忽略 */ }
+          }
           const seen = new Set();
-          for (const it of (Array.isArray(data && data.results) ? data.results : [])) {
+          for (const it of allItems) {
             const m = String(it.url || '').match(/\/aocs\/(\d+)/);
             if (!m) continue;
             const id = m[1];
