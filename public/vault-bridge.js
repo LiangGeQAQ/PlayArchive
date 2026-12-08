@@ -756,12 +756,60 @@
       } catch { /* ignore */ }
       return window.CV_APP_VERSION || '1.0.0';
     },
-    checkUpdate(auto) {
-      if (typeof window.updateStatus === 'function') {
-        setTimeout(() => window.updateStatus(JSON.stringify({ state: 'current' })), auto ? 600 : 300);
+    async checkUpdate(auto) {
+      /* 与服务端部署版本对比：/api/version 返回 public/version.js 里的版本号 */
+      const report = (data) => {
+        if (typeof window.updateStatus === 'function') window.updateStatus(JSON.stringify(data));
+      };
+      const compare = (a, b) => {
+        const pa = String(a || '').split(/[^0-9]+/).filter(Boolean).map(Number);
+        const pb = String(b || '').split(/[^0-9]+/).filter(Boolean).map(Number);
+        for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+          const x = pa[i] || 0, y = pb[i] || 0;
+          if (x !== y) return x > y ? 1 : -1;
+        }
+        return 0;
+      };
+      let timer = 0;
+      try {
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        if (ctrl) timer = setTimeout(() => ctrl.abort(), 8000);
+        const res = await fetch('api/version', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          signal: ctrl ? ctrl.signal : undefined,
+        });
+        if (timer) clearTimeout(timer);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const latest = String(data.version || '');
+        this._updateUrl = String(data.url || '');
+        if (latest && compare(latest, this.version()) > 0) {
+          report({ state: 'available', version: latest, url: this._updateUrl, prompt: auto === false });
+        } else {
+          report({ state: 'current' });
+        }
+      } catch (err) {
+        if (timer) clearTimeout(timer);
+        report({ state: 'checkFailed' });
       }
     },
-    installUpdate() { /* web 版无自更新 */ },
+    installUpdate() {
+      const url = this._updateUrl || '';
+      if (url) {
+        try {
+          const cv = window.CVShell;
+          if (cv && typeof cv.openExternal === 'function') {
+            cv.openExternal(url);
+            return;
+          }
+        } catch { /* 非鸿蒙环境 */ }
+        window.open(url, '_blank', 'noopener');
+        return;
+      }
+      /* 没有下载地址：网页端与在线壳重载即可拿到服务器上的新版本资源 */
+      location.reload();
+    },
     async load() {
       await bootPromise;
       return state.json;
