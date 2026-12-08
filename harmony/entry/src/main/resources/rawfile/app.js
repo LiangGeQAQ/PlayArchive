@@ -615,17 +615,12 @@ function paintStack(position){
   face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*7.5+'px) rotateX(var(--tilt-x,0deg)) rotateY(calc(var(--tilt-y,0deg) + var(--turn,0deg))) scale('+scale+')';
  }
 }
-let railDragging=false;
-rail.addEventListener('pointerdown',()=>{railDragging=true},{passive:true});
-for(const ev of ['pointerup','pointercancel','pointerleave'])rail.addEventListener(ev,()=>{railDragging=false},{passive:true});
 rail.addEventListener('scroll',()=>{
  if(!step||state.tab!=='shelf'||state.search||paintFrame)return;
  paintFrame=requestAnimationFrame(()=>{
   paintFrame=0;const position=rail.scrollLeft/step,index=Math.round(position);
   paintStack(position);
   if(index!==shown&&shelfCards[index]){updateCaption(index);play('shelf-step')}
-  /* 拖动卡带滑条时显示当前卡的分组标签（首字母/月份），松手 700ms 后自动消失 */
-  if(railDragging&&shelfCards[index])showSortHint(sortHintLabel(shelfCards[index]),index,shelfCards.length);
  });
 },{passive:true});
 function measureRail(){
