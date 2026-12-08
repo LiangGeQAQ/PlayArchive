@@ -132,6 +132,8 @@ struct Index {
   @State loading: boolean = false;
   @State failed: boolean = false;
   @State failDetail: string = '';
+  /** 本次导航是否已收到主框架错误：onPageEnd 不能无条件清掉失败态，否则会露出白页 */
+  private navError: boolean = false;
   @State booted: boolean = false;
   @State canGoBack: boolean = false;
   private controller: webview.WebviewController = new webview.WebviewController();
@@ -225,6 +227,7 @@ struct Index {
       if (this.loading && !this.failed) {
         this.loading = false;
         this.failed = true;
+        this.navError = true;
         this.failDetail = this.offlineMode
           ? '离线页面加载超时，安装包里的离线资源可能不完整。'
           : '连接超时（15 秒无响应）。服务器可能没开机，或当前网络访问不到这个地址。';
@@ -710,18 +713,22 @@ struct Index {
         controller: this.controller
       })
       .onPageBegin(() => {
+        this.navError = false;
         this.loading = true;
         this.armWatchdog();
       })
       .onPageEnd(() => {
         this.clearWatchdog();
         this.loading = false;
-        this.failed = false;
-        this.failDetail = '';
+        if (!this.navError) {
+          this.failed = false;
+          this.failDetail = '';
+        }
         this.updateBackState();
       })
       .onErrorReceive((event) => {
         if (event.request.isMainFrame()) {
+          this.navError = true;
           this.clearWatchdog();
           this.failed = true;
           this.loading = false;
@@ -731,6 +738,7 @@ struct Index {
       })
       .onHttpErrorReceive((event) => {
         if (event.request.isMainFrame() && event.response.getResponseCode() >= 400) {
+          this.navError = true;
           this.clearWatchdog();
           this.failed = true;
           this.loading = false;
@@ -776,18 +784,22 @@ struct Index {
         return this.interceptor.intercept(event.request.getRequestUrl());
       })
       .onPageBegin(() => {
+        this.navError = false;
         this.loading = true;
         this.armWatchdog();
       })
       .onPageEnd(() => {
         this.clearWatchdog();
         this.loading = false;
-        this.failed = false;
-        this.failDetail = '';
+        if (!this.navError) {
+          this.failed = false;
+          this.failDetail = '';
+        }
         this.updateBackState();
       })
       .onErrorReceive((event) => {
         if (event.request.isMainFrame()) {
+          this.navError = true;
           this.clearWatchdog();
           this.failed = true;
           this.loading = false;
