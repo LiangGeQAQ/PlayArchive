@@ -1112,9 +1112,10 @@ function openFilterPanel(){
  document.body.append(dlg);dlg.showModal();
  const range=dlg.querySelector('[data-range]'),box=dlg.querySelector('[data-platforms]');
  const mk=(label,cls,fn)=>{const b=document.createElement('button');b.type='button';b.className='filter-option'+(cls?' '+cls:'');b.textContent=label;b.onclick=fn;return b};
+ const rangeAll=mk(t('全部'),'filter-master',()=>{staged.recent=false;staged.fav=false;sync()});
  const recentBtn=mk(t('近期入库'),'',()=>{staged.recent=!staged.recent;sync()});
  const favBtn=mk(t('收藏'),'',()=>{staged.fav=!staged.fav;sync()});
- range.append(recentBtn,favBtn);
+ range.append(rangeAll,recentBtn,favBtn);
  const checks=[];
  if(!allPlatforms.length){const p=document.createElement('p');p.className='note';p.textContent=t('暂无平台');box.append(p)}
  const platAll=mk(t('全选'),'filter-master',()=>{staged.platforms.clear();sync()});
