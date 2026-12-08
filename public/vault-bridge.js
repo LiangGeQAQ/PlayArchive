@@ -201,7 +201,8 @@
         const cached = window.VaultAssetCache && window.VaultAssetCache.get(url);
         if (typeof cached === 'string' && cached) return cached;
       } catch { /* ignore */ }
-      const hit = offlineCovers.map[url];
+      let hit = offlineCovers.map[url];
+      if (!hit && /[?&]v=\d+/.test(url)) hit = offlineCovers.map[url.replace(/[?&]v=\d+/, '')];
       return typeof hit === 'string' && hit ? hit : url;
     },
   };

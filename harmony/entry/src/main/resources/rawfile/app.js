@@ -256,7 +256,8 @@ const platformIcon=p=>PLATFORM_ICONS[String(p).toUpperCase()]||'';
 const savePlatforms=()=>localStorage.setItem('vault-platforms',JSON.stringify([...state.platforms]));
 let wide=false,viewer,version=0,returnFocus,scrollBeforeSearch=0;
 let crop=localStorage.getItem('vault-cover-layout')==='crop';
-const proxyCover=v=>v&&/^https?:\/\//i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v;
+const imgProxy=u=>'/api/image-proxy?url='+encodeURIComponent(u)+'&v=2';
+const proxyCover=v=>v&&/^https?:\/\//i.test(v)?(imgProxy(v)):v;
 const faceSpec=c=>{
  const relForFace=c&&c.faceRelease?catalog.get(c.faceRelease):catalog.get(c.release);
  const raw=c&&(c.boxImage||(c.custom&&c.custom.cover?'data:image/jpeg;base64,'+c.custom.cover:''));
@@ -316,7 +317,7 @@ function drawCropped(ctx,img,crop,x,y,w,h){
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(img,dx,dy,dw,dh);ctx.restore();
 }
 async function croppedCanvas(url,crop,w,h){
- const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=/^https?:/i.test(url)?('/api/image-proxy?url='+encodeURIComponent(url)):url});
+ const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=/^https?:/i.test(url)?(imgProxy(url)):url});
  const c=document.createElement('canvas');c.width=w;c.height=h;drawCropped(c.getContext('2d'),im,crop,0,0,w,h);return c;
 }
 async function steamTexture(card,width){
@@ -355,7 +356,7 @@ async function steamInnerTexture(card,width){
   const hasFan=!!(spec.fan&&(art?.fan||rel?.fan));
   const customImage=card.cartImage||card.boxImage;
   if(!customImage||hasFan)return paintFace(spec,false,width);
-  const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=offlineCover(/^https?:/i.test(customImage)?('/api/image-proxy?url='+encodeURIComponent(customImage)):customImage)});
+  const im=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=offlineCover(/^https?:/i.test(customImage)?(imgProxy(customImage)):customImage)});
  const c=document.createElement('canvas');c.width=width;c.height=Math.round(width*992/672);const x=c.getContext('2d');x.scale(width/672,width*992/672/992);
  x.save();x.beginPath();x.roundRect(48,71,576,804,27);x.clip();x.restore();
  x.save();x.beginPath();x.rect(48,71,576,804);x.clip();drawCropped(x,im,card.cartCrop||card.boxCrop,58,81,556,784);x.restore();
@@ -423,9 +424,9 @@ function btn(cls,html,fn){const b=document.createElement('button');b.className=c
  const raw=c?.cartImage||c?.boxImage||(c?.custom?.cover?'data:image/jpeg;base64,'+c.custom.cover:'');
  if(!raw)return '';
  try{const local=offlineCover(raw);if(local!==raw&&!/^https?:/i.test(local))return local}catch{}
- return /^https?:/i.test(raw)?('/api/image-proxy?url='+encodeURIComponent(raw)):raw;
+ return /^https?:/i.test(raw)?(imgProxy(raw)):raw;
 }
-function coverWithProxy(img,url){try{if(url&&/^https?:/i.test(url)){img.addEventListener('error',()=>{if(img.dataset.proxy)return;img.dataset.proxy='1';img.src='/api/image-proxy?url='+encodeURIComponent(url);},{once:true})}}catch{}}
+function coverWithProxy(img,url){try{if(url&&/^https?:/i.test(url)){img.addEventListener('error',()=>{if(img.dataset.proxy)return;img.dataset.proxy='1';img.src=imgProxy(url);},{once:true})}}catch{}}
 function makeSteamCard(c,depth=24,banner=localStorage.getItem('vault-banner')!=='false'){
  const cover=steamCoverOf(c),half=depth/2;let layers='';
  for(let i=0;i<9;i++){const z=half-(depth*i/8);layers+='<div class="steam-layer" style="transform:translateZ('+z.toFixed(2)+'px)"></div>'}
@@ -1779,7 +1780,7 @@ function openDlcPicker(parent){
    if(r.english)bits.push(r.english);
    const meta=document.createElement('small');meta.textContent=bits.join(' · ');
    if(r.match===false)b.classList.add('dlc-mismatch');
-   if(r.cover){const im=document.createElement('img');im.src='/api/image-proxy?url='+encodeURIComponent(r.cover);im.alt='';im.loading='lazy';b.append(im)}
+   if(r.cover){const im=document.createElement('img');im.src=imgProxy(r.cover);im.alt='';im.loading='lazy';b.append(im)}
    const text=document.createElement('span');text.className='dlc-result-text';text.append(t,meta);b.append(text);
    b.onclick=()=>{dlg.close();dlg.remove();addDlcFor(parent,r.name,{platform:isNs?plat:'Steam',cover:r.cover,appid:isNs?'':r.id,nsuid:isNs?r.id:''})};
    box.append(b);
@@ -2080,7 +2081,7 @@ async function fileToDataURL(file){
  canvas.getContext('2d').drawImage(source,0,0,w,h);
  return canvas.toDataURL('image/jpeg',.86);
 }
- function artPreviewUrl(v){return offlineCover(/^https?:/i.test(v)?('/api/image-proxy?url='+encodeURIComponent(v)):v)}
+ function artPreviewUrl(v){return offlineCover(/^https?:/i.test(v)?(imgProxy(v)):v)}
 function loadArtImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=artPreviewUrl(url)})}
 async function cartPreviewData(url){
  try{
@@ -2259,7 +2260,7 @@ function bindCoverSearch(btnId,resultsId,inputId,kind,moreId){
       try{data=await shellFetchImage(x.url)}catch{}
       if(!data&&x.thumb){try{data=await shellFetchImage(x.thumb)}catch{}}
       if(!data){el('saveError').textContent='这张图无法访问，换一张试试';return}
-      try{window.VaultAssetCache&&window.VaultAssetCache.put('/api/image-proxy?url='+encodeURIComponent(x.url),data)}catch{}
+      try{window.VaultAssetCache&&window.VaultAssetCache.put(imgProxy(x.url),data)}catch{}
       el(inputId).value=x.url;cropDrafts[inputId]=null;syncArtPreviews();box.hidden=true;more.hidden=true;el('saveError').textContent='已选择图片（离线已缓存）';
       openCropEditor(inputId,editingSteam?'auto':'3 / 4',editingSteam);
       return;
@@ -2312,7 +2313,7 @@ async function imageCoverData(url){
  let blob;
  if(/^data:/.test(url)){blob=dataUrlBlob(url);if(!blob)throw Error('cover')}
  else if(/^https?:/i.test(url)&&!VaultLibrary.online()&&window.HarmonyShell&&typeof window.HarmonyShell.fetchImage==='function'){blob=await(await shellFetchImage(url)).blob()}
- else{const src=/^https?:/i.test(url)?('/api/image-proxy?url='+encodeURIComponent(url)):url;const r=await fetch(src,{credentials:'same-origin'});if(!r.ok)throw Error('cover');blob=await r.blob()}
+ else{const src=/^https?:/i.test(url)?(imgProxy(url)):url;const r=await fetch(src,{credentials:'same-origin'});if(!r.ok)throw Error('cover');blob=await r.blob()}
  const bmp=await createImageBitmap(blob);
  const c=document.createElement('canvas');c.width=576;c.height=718;const x=c.getContext('2d');
  const s=Math.max(c.width/bmp.width,c.height/bmp.height),w=bmp.width*s,h=bmp.height*s;

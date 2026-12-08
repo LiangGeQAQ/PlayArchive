@@ -815,33 +815,40 @@ async function handleApi(req, res, url) {
         return b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg'
           : b[0] === 0x89 && b[1] === 0x50 ? 'image/png'
           : t === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp'
-          : b.subarray(0, 3).toString() === 'GIF' ? 'image/gif' : '';
+          : b.subarray(0, 3).toString() === 'GIF' ? 'image/gif'
+          : b.subarray(4, 8).toString() === 'ftyp' ? 'image/avif' : '';
       };
       let buf = await fsp.readFile(cacheFile).catch(() => null);
+      if (buf && (!sniff(buf) || buf.length <= 1000)) { buf = null; await fsp.unlink(cacheFile).catch(() => {}); }
       if (!buf) {
         const run = (useProxy, referer) => new Promise((resolve, reject) => {
           const args = ['-sL', '--compressed', '-m', '15', '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'];
           if (referer) args.push('-e', referer);
           if (useProxy) args.push('-x', process.env.CV_PROXY || 'http://127.0.0.1:7890');
           args.push(raw);
-          execFile('/usr/bin/curl', args, { maxBuffer: 20 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(Buffer.from(stdout || '')));
+          execFile('/usr/bin/curl', args, { maxBuffer: 20 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => err ? reject(err) : resolve(Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout || '')));
         });
         const hostReferer = /(^|\.)hdslb\.com$/i.test(target.hostname) || /bilibili/i.test(target.hostname) ? 'https://www.bilibili.com/'
           : /gcores\.com$/i.test(target.hostname) ? 'https://www.gcores.com/'
           : /18183\.com$/i.test(target.hostname) ? 'https://www.18183.com/' : '';
-        const attempts = [[true, target.origin + '/'], [true, hostReferer || ''], [true, ''], [false, '']];
+        const steamHost = /(^|\.)steamstatic\.com$/i.test(target.hostname) || /steamcdn|akamaihd/i.test(target.hostname);
+        const attempts = steamHost
+          ? [[false, ''], [false, target.origin + '/'], [true, target.origin + '/'], [true, '']]
+          : [[true, target.origin + '/'], [true, hostReferer || ''], [true, ''], [false, '']];
         for (const [useProxy, referer] of attempts) {
           try { buf = await run(useProxy, referer); } catch { buf = null; }
-          if (buf && buf.length) break;
+          if (buf && buf.length > 1000 && sniff(buf)) break;
+          buf = null;
         }
+        if (!buf) return sendJSON(res, 502, { error: '图片源不可达' });
         if (!buf || !buf.length) return sendJSON(res, 502, { error: '图片源不可达' });
         if (buf.length > 15 * 1024 * 1024) return sendJSON(res, 413, { error: '图片过大' });
         try { await fsp.mkdir(cacheDir, { recursive: true }); await fsp.writeFile(cacheFile, buf); } catch { /* ignore */ }
       }
       const mime = sniff(buf) || 'image/jpeg';
-      res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=604800', 'ETag': '"' + key + '"', ...securityHeaders() });
+      res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Cache-Control': 'no-cache', 'ETag': '"v2-' + key + '"', ...securityHeaders() });
       return res.end(buf);
-    } catch { return sendJSON(res, 502, { error: '图片源不可达' }); }
+    } catch (err) { console.error('[image-proxy]', raw, err && err.message); return sendJSON(res, 502, { error: '图片源不可达' }); }
   }
 
   if (pathname === '/api/cover-search' && method === 'GET') {
@@ -871,12 +878,11 @@ async function handleApi(req, res, url) {
         const assetBase = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' + resolvedAppid + '/';
         const pageUrl = 'https://store.steampowered.com/app/' + resolvedAppid + '/';
         const detail = steamAppDetails(resolvedAppid);
-        const official = [
-          { url: assetBase + 'library_600x900_2x.jpg', thumb: assetBase + 'library_600x900_2x.jpg', title: '官方库封面 2x', pageUrl, official: true },
-          { url: assetBase + 'library_600x900.jpg', thumb: assetBase + 'library_600x900.jpg', title: '官方库封面', pageUrl, official: true },
-        ];
+        const official = [];
         if (detail?.header_image) official.push({ url: detail.header_image, thumb: detail.header_image, title: '官方横幅', pageUrl, official: true });
         if (detail?.capsule_image) official.push({ url: detail.capsule_image, thumb: detail.capsule_image, title: '官方胶囊图', pageUrl, official: true });
+        official.push({ url: assetBase + 'library_600x900_2x.jpg', thumb: assetBase + 'library_600x900_2x.jpg', title: '官方库封面 2x', pageUrl, official: true });
+        official.push({ url: assetBase + 'library_600x900.jpg', thumb: assetBase + 'library_600x900.jpg', title: '官方库封面', pageUrl, official: true });
         const urls = new Set(official.map((x) => x.url));
         results = [...official, ...results.filter((r) => !urls.has(r.url))];
       }
