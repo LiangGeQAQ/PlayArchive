@@ -1554,9 +1554,15 @@ if(el('releaseAuto'))el('releaseAuto').onclick=async()=>{
  const rel=catalog.get(el('edition')?.value);const region=el('market')?.value;let d='';
  if(rel){d=rel.releaseDate||((rel.dates&&(rel.dates[dataMarket(region)]||Object.values(rel.dates).find(Boolean)))||'')}
  const dlcMode=!!el('dlcNameBlock')&&!el('dlcNameBlock').hidden;
- if(!d&&rel?.custom?.appid){try{const r=await fetch('/api/release-date?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
- if(!d&&rel?.custom?.nsuid){try{const r=await fetch('/api/release-date?nsuid='+encodeURIComponent(rel.custom.nsuid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
- if(!d&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q)+(dlcMode?'&dlc=1':''),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date;if(j&&j.appid&&rel.custom&&!rel.custom.appid)rel.custom.appid=String(j.appid)}}catch{}}
+ if(dlcMode){
+  /* DLC：NS 用 nsuid 的港服日期；Steam 优先小黑盒国区日期（官方常与 Steam 美区差一天） */
+  if(!d&&rel?.custom?.nsuid){try{const r=await fetch('/api/release-date?nsuid='+encodeURIComponent(rel.custom.nsuid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
+  if(!d&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q)+'&dlc=1',{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date;if(j&&j.appid&&rel.custom&&!rel.custom.appid)rel.custom.appid=String(j.appid)}}catch{}}
+  if(!d&&rel?.custom?.appid){try{const r=await fetch('/api/release-date?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
+ }else{
+  if(!d&&rel?.custom?.appid){try{const r=await fetch('/api/release-date?appid='+encodeURIComponent(rel.custom.appid),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}catch{}}
+  if(!d&&rel){try{const q=rel.english||rel.name||'';if(q){const r=await fetch('/api/release-date?name='+encodeURIComponent(q),{credentials:'same-origin'});const j=await r.json();if(j&&j.date)d=j.date}}catch{}}
+ }
  if(d){el('releaseDate').value=String(d).slice(0,10);el('saveError').textContent=''}
  else{notice(dlcMode?'附加内容没有可用的发售日期数据，请手动填写。':'没有查到这款游戏的发售日期，请手动填写。')}
 };
