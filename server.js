@@ -1076,6 +1076,50 @@ async function handleApi(req, res, url) {
     if (!q && !appid) return sendJSON(res, 200, { results: [] });
     try {
       const clean = (name) => String(name || '').replace(/™|®/g, '').trim();
+      if (searchParams.get('hhy') === '1') {
+        /* 小黑盒简中库搜索（可命中 DLC），结果带封面；pc 条目可拿到 steam_appid */
+        try {
+          const out = await new Promise((resolve, reject) => {
+            execFile('/root/.local/bin/xiaoheihe-cli', ['-f', 'json', 'search', q, '--type', 'game'], { timeout: 20000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
+          });
+          const data = JSON.parse(out);
+          const games = (((data || {}).data || {}).result || {}).games || [];
+          const ns = searchParams.get('platform') === 'ns';
+          const results = games
+            .filter((g) => g && (g.type === 'dlc' || g.game_type === 'dlc'))
+            .filter((g) => {
+              const plats = (g.platforms || []).map((x) => String(x).toLowerCase());
+              return ns ? (plats.includes('switch') || g.game_type === 'console') : (plats.includes('steam') || g.game_type === 'pc');
+            })
+            .map((g) => ({
+              id: String(g.steam_appid || g.appid || ''),
+              name: String(g.name || '').trim(),
+              cover: String(g.image || g.background || ''),
+              english: '',
+              url: g.steam_appid && Number(g.steam_appid) < 900000000 ? 'https://store.steampowered.com/app/' + g.steam_appid + '/' : '',
+              platform: ns ? 'NS' : 'Steam',
+              source: 'heybox',
+            }))
+            .filter((x) => x.id && x.name)
+            .slice(0, 24);
+          /* 有真实 Steam appid 的条目补英文名（小黑盒简中 → Steam 英文名） */
+          const enrich = results.filter((r) => /^\d+$/.test(r.id) && Number(r.id) < 900000000).slice(0, 8);
+          await Promise.all(enrich.map(async (r) => {
+            try {
+              const one = JSON.parse(await steamFetchAsync('https://store.steampowered.com/api/appdetails?appids=' + r.id + '&l=english&filters=basic'));
+              const d = one[r.id] && one[r.id].data;
+              if (d) {
+                if (d.name) r.english = clean(d.name);
+                if (d.header_image) r.cover = String(d.header_image).replace(/^http:/, 'https:');
+              }
+            } catch { /* 单条失败忽略 */ }
+          }));
+          return sendJSON(res, 200, { results });
+        } catch (err) {
+          return sendJSON(res, 200, { results: [] });
+        }
+      }
+
       if (ns) {
         /* NS：优先港服（searchshim 找 ec.nintendo.com/HK/zh/aocs 页面，中文标题），没有再回退日服 */
         const hkCache = nsHkCache.get(q);

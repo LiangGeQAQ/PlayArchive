@@ -1666,7 +1666,7 @@ function openDlcPicker(parent){
   for(const r of list){
    const b=document.createElement('button');b.type='button';b.className='dlc-result';
    const t=document.createElement('b');t.textContent=r.name;
-   const meta=document.createElement('small');meta.textContent=isNs?'Nintendo DLC':'Steam DLC';
+   const meta=document.createElement('small');meta.textContent=(isNs?'Nintendo DLC':'Steam DLC')+(r.english?' · '+r.english:'');
    if(r.cover){const im=document.createElement('img');im.src='/api/image-proxy?url='+encodeURIComponent(r.cover);im.alt='';im.loading='lazy';b.append(im)}
    const text=document.createElement('span');text.className='dlc-result-text';text.append(t,meta);b.append(text);
    b.onclick=()=>{dlg.close();dlg.remove();addDlcFor(parent,r.name,{platform:isNs?plat:'Steam',cover:r.cover,appid:isNs?'':r.id})};
@@ -1679,12 +1679,18 @@ function openDlcPicker(parent){
   const mine=++seq;
   setHint('正在搜索…');
   try{
-   const qs='/api/dlc-search?q='+encodeURIComponent(q)+(isNs?'&ns=1':(appid?'&appid='+appid:''));
-   const r=await fetch(qs,{credentials:'same-origin'});
+   const get=async(u)=>{const r=await fetch(u,{credentials:'same-origin'});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();return Array.isArray(d&&d.results)?d.results:[]};
+   let list=[];
+   if(isNs){
+    list=await get('/api/dlc-search?ns=1&q='+encodeURIComponent(q));
+   }else if(appid){
+    list=await get('/api/dlc-search?q='+encodeURIComponent(q)+'&appid='+appid);
+   }else{
+    /* Steam 本体没有 appid：先小黑盒简中库（有封面+英文名），没有再走 Steam 商店 */
+    list=await get('/api/dlc-search?hhy=1&platform=steam&q='+encodeURIComponent(q));
+    if(!list.length)list=await get('/api/dlc-search?q='+encodeURIComponent(q));
+   }
    if(mine!==seq)return;
-   if(!r.ok)throw new Error('HTTP '+r.status);
-   const data=await r.json();
-   const list=Array.isArray(data&&data.results)?data.results:[];
    renderResults(list);
    setHint(list.length?'':'没有找到匹配的 DLC，可在下方自定义添加。');
   }catch(e){
