@@ -754,7 +754,7 @@
           if (v) return v;
         }
       } catch { /* ignore */ }
-      return '1.0.0';
+      return window.CV_APP_VERSION || '1.0.0';
     },
     checkUpdate(auto) {
       if (typeof window.updateStatus === 'function') {

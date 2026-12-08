@@ -11,7 +11,7 @@
 //   6. 断言产物中无根绝对路径静态资源引用（resource://rawfile 下会 404）
 //   7. 体积超 150MB 在写入前直接失败，输出目录保持原样
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const EXCLUDE = ['uploads'];
 const HEAVY = ['library/art/', 'library/fan-art/', 'library/thumbs/'];
@@ -23,6 +23,25 @@ const [publicDir, outDir] = args;
 if (!publicDir || !outDir) {
   console.error('usage: node tools/sync-web-assets.mjs <publicDir> <rawfileOutDir> [--all] [--prune] [--full]');
   process.exit(2);
+}
+
+// 版本号唯一来源：harmony/AppScope/app.json5 的 versionName，生成 public/version.js 供页面显示
+let appJson5 = null;
+for (let dir = outDir, i = 0; i < 6 && !appJson5; i++) {
+  dir = dirname(dir);
+  const candidate = join(dir, 'AppScope', 'app.json5');
+  if (existsSync(candidate)) appJson5 = candidate;
+}
+if (appJson5) {
+  const version = (readFileSync(appJson5, 'utf8').match(/"versionName"\s*:\s*"([^"]+)"/) || [])[1];
+  if (!version) {
+    console.error('sync-web-assets: 无法从 ' + appJson5 + ' 读取 versionName');
+    process.exit(1);
+  }
+  writeFileSync(join(publicDir, 'version.js'), '// 自动生成，来源 harmony/AppScope/app.json5，请勿手改\nwindow.CV_APP_VERSION = ' + JSON.stringify(version) + ';\n');
+  console.log('version.js <- app.json5 versionName=' + version);
+} else {
+  console.log('version.js skipped: AppScope/app.json5 not found');
 }
 const ALL = flags.has('--all');
 const PRUNE = flags.has('--prune');

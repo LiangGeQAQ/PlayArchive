@@ -497,3 +497,16 @@ header.tools-collapsed .hdr-extra{display:none!important}
 #detailTools.tools-collapsed .detail-extra{display:none!important}
 #detailTools:not(.tools-collapsed) #detailMore{display:none}
 #detailTools:not(.tools-collapsed) #detailMenu{display:none}
+
+/* 设置底部：删除本地数据（危险操作） */
+.prefs-danger{margin:18px 0 6px}
+#options .prefs-row.danger{color:var(--error);border:1px solid color-mix(in srgb,var(--error) 34%,var(--line));border-radius:15px;background:var(--surface)}
+#options .prefs-row.danger i{color:var(--error)}
+.prefs-hint{margin:8px 4px 0;font-size:12px;line-height:1.55;color:var(--muted)}
+.danger-sheet{width:min(92vw,420px)}
+.danger-sheet .confirm-msg{margin:0;padding:0 18px;font-size:14px;line-height:1.6;color:var(--text)}
+.danger-sheet .confirm-msg b{color:var(--error)}
+.danger-sheet .actions{padding:0 18px 16px;justify-content:flex-end}
+.danger-sheet .actions .danger{background:var(--error);border-color:var(--error);color:#fff}
+#clearConfirm .actions .danger{background:var(--error);border-color:var(--error);color:#fff}
+#clearConfirm .actions .danger:focus-visible{outline:2px solid var(--error);outline-offset:2px}

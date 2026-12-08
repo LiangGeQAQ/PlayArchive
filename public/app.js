@@ -34,7 +34,8 @@ const glyphs = {
   view:'<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>',
   lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   star:'<path d="m12 3.2 2.6 5.5 6 .8-4.4 4.1 1.2 5.9-5.4-3-5.4 3 1.2-5.9L3.4 9.5l6-.8L12 3.2z"/>',
-  pin:'<path d="M9 3h6l-.8 6.2 3.3 3.3H6.5l3.3-3.3L9 3z"/><path d="M12 12.5V21"/>'
+  pin:'<path d="M9 3h6l-.8 6.2 3.3 3.3H6.5l3.3-3.3L9 3z"/><path d="M12 12.5V21"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v6m4-6v6"/>'
 };
 function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+glyphs[k]+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
@@ -827,6 +828,47 @@ function uiToast(msg){
  const t=document.createElement('div');t.className='cv-toast';t.setAttribute('role','status');t.textContent=msg;
  document.body.append(t);setTimeout(()=>t.remove(),2600);
 }
+
+/* ---------------- 删除本地数据 ---------------- */
+function confirmClearLocalData(){
+ return new Promise(resolve=>{
+  const d=document.createElement('dialog');d.className='sheet danger-sheet';d.id='clearConfirm';
+  d.innerHTML='<div class="section"><h2>删除本地数据？</h2><button type="button" class="icon" data-close aria-label="关闭">×</button></div>'
+   +'<p class="confirm-msg">将清除这台设备上的离线收藏副本、封面与相册缓存，以及尚未同步回服务器的本地改动。<b>服务器上的收藏不会被删除</b>，外观、语言等偏好设置会保留。清除后需要联网重新同步。</p>'
+   +'<div class="actions"><button type="button" class="action-chip" data-no>取消</button><button type="button" class="action-chip danger" data-yes>删除</button></div>';
+  const done=v=>{d.close();resolve(v)};
+  d.querySelector('[data-close]').onclick=()=>done(false);
+  d.querySelector('[data-no]').onclick=()=>done(false);
+  d.querySelector('[data-yes]').onclick=()=>done(true);
+  d.addEventListener('close',()=>resolve(false));
+  document.body.append(d);d.showModal();
+ });
+}
+async function wipeLocalData(){
+ const keys=['vault-library-v1','vault-sync-base-v1','vault-offline-covers-v1','vault-expenses-v1','vault-rates','cv-calendar-cache-v1','cv-steam-calendar-v1','cv-heat-view'];
+ keys.forEach(k=>{try{localStorage.removeItem(k)}catch{/* ignore */}});
+ try{
+  if(window.caches&&caches.keys){const list=await caches.keys();await Promise.all(list.map(k=>caches.delete(k)))}
+ }catch{/* ignore */}
+ for(const db of ['nsvault-sync','nsvault-game-albums']){
+  try{await new Promise(done=>{const req=indexedDB.deleteDatabase(db);req.onsuccess=req.onerror=req.onblocked=()=>done()})}catch{/* ignore */}
+ }
+ try{window.CVShell?.clearStash?.()}catch{/* 非鸿蒙环境 */}
+}
+const clearLocalBtn=el('clearLocalData');
+if(clearLocalBtn)clearLocalBtn.onclick=async()=>{
+ if(!await confirmClearLocalData())return;
+ clearLocalBtn.disabled=true;
+ try{
+  await wipeLocalData();
+  el('options').close();
+  uiToast('本地数据已删除');
+  setTimeout(()=>location.reload(),600);
+ }catch(e){
+  clearLocalBtn.disabled=false;
+  uiToast('删除失败：'+(e&&e.message||'请重试'));
+ }
+};
 let expenseFilter={year:'',month:'',day:''};
 let expenseSort='date-desc';
 const HEAT_VIEW_KEY='cv-heat-view';
@@ -2577,7 +2619,13 @@ function openRegionPriorityDialog(platformName, onSaved) {
     row.onclick = () => openRegionPriorityDialog(name, sync);
     group.append(row);
   }
-  host.append(h3, group);
+  const anchor = el('deviceSync');
+  if (anchor && anchor.parentElement === host) {
+    host.insertBefore(h3, anchor);
+    host.insertBefore(group, anchor);
+  } else {
+    host.append(h3, group);
+  }
 })();
 
 import('./update.js');
