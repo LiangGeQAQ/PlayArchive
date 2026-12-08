@@ -424,7 +424,6 @@ function isReleased(c){
  return ds.some(d=>d.slice(0,10)<=today);
 }
 function cardFlag(c){
- if(c.dlcKind)return 'DLC';
  if(c.wish&&isReleased(c))return t('已发售');
  if(!c.wish&&viewSize==='large'){
   const bought=c.acquired?Date.parse(String(c.acquired)):NaN;
@@ -442,7 +441,7 @@ function row(c,grid,action,detailArrow=false){
  if(detailArrow){entry.className='row shelf-row';entry.append(b)}
  entry.classList.toggle('on',selected);entry.setAttribute('aria-current',String(selected));entry.dataset.card=c.id;
  const img=cardFace(c,!grid);
-  if(grid){const art=document.createElement('span');art.className='well'+(platformOf(c)==='Steam'?' steam-well':'');art.style.setProperty('--well',c.color||'#e2eae0');const holder=document.createElement('span');holder.className='cardart';holder.append(img);art.append(holder);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;art.append(f)}if(c.favorite){const st=document.createElement('button');st.type='button';st.className='fav-badge';st.title=t('取消收藏');st.setAttribute('aria-label',t('取消收藏')+' · '+c.title);st.innerHTML='<i>'+icon('star')+'</i>';st.onpointerdown=e=>e.stopPropagation();st.onclick=e=>{e.preventDefault();e.stopPropagation();toggleFavorite(c)};art.append(st)}if(c.wish){const pt=document.createElement('span');pt.className='price-tag';pt.hidden=true;art.append(pt);const lt=document.createElement('span');lt.className='low-tag';lt.textContent=t('史低');lt.hidden=true;art.append(lt)}b.append(art)}else b.append(img);
+  if(grid){const art=document.createElement('span');art.className='well'+(platformOf(c)==='Steam'?' steam-well':'');art.style.setProperty('--well',c.color||'#e2eae0');const holder=document.createElement('span');holder.className='cardart';holder.append(img);if(c.dlcKind){const db=document.createElement('span');db.className='dlc-badge';db.textContent='DLC';holder.append(db)}art.append(holder);const flag=cardFlag(c);if(flag){const f=document.createElement('span');f.className='card-flag';f.textContent=flag;art.append(f)}if(c.favorite){const st=document.createElement('button');st.type='button';st.className='fav-badge';st.title=t('取消收藏');st.setAttribute('aria-label',t('取消收藏')+' · '+c.title);st.innerHTML='<i>'+icon('star')+'</i>';st.onpointerdown=e=>e.stopPropagation();st.onclick=e=>{e.preventDefault();e.stopPropagation();toggleFavorite(c)};art.append(st)}if(c.wish){const pt=document.createElement('span');pt.className='price-tag';pt.hidden=true;art.append(pt);const lt=document.createElement('span');lt.className='low-tag';lt.textContent=t('史低');lt.hidden=true;art.append(lt)}b.append(art)}else {const wrap=document.createElement('span');wrap.className='row-art';wrap.append(img);if(c.dlcKind){const db=document.createElement('span');db.className='dlc-badge';db.textContent='DLC';wrap.append(db)}b.append(wrap)}
   const copy=document.createElement('span');copy.className='copy';
   const title=document.createElement('b');title.textContent=c.title;
   if(c.favorite){const st=document.createElement('span');st.className='fav-inline';st.title=t('已收藏');st.setAttribute('aria-hidden','true');st.innerHTML=icon('star');copy.append(st)}
