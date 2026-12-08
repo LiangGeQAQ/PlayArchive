@@ -34,7 +34,8 @@ const glyphs = {
   view:'<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>',
   lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   star:'<path d="m12 3.2 2.6 5.5 6 .8-4.4 4.1 1.2 5.9-5.4-3-5.4 3 1.2-5.9L3.4 9.5l6-.8L12 3.2z"/>',
-  pin:'<path d="M9 3h6l-.8 6.2 3.3 3.3H6.5l3.3-3.3L9 3z"/><path d="M12 12.5V21"/>'
+  pin:'<path d="M9 3h6l-.8 6.2 3.3 3.3H6.5l3.3-3.3L9 3z"/><path d="M12 12.5V21"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v6m4-6v6"/>'
 };
 function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+glyphs[k]+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
@@ -219,7 +220,7 @@ const faceSpec=c=>({release:catalog.get(c.release),region:c.region,code:c.code,c
 const cropDrafts={boxImage:null,cartImage:null};
 let coverAspectDraft=null,editingSteam=false,editingPlatform='NS';
 let msrpAutoValue='';
-let linkDrafts=[],tagDrafts=[];
+let linkDrafts=[],tagDrafts=[],dlcDrafts=[];
 let ratesCache=null;
 try{ratesCache=JSON.parse(localStorage.getItem('vault-rates'))}catch{ratesCache=null}
 function convertCNY(text){
@@ -565,12 +566,17 @@ function paintStack(position){
   face.style.transform='translate(-50%,-50%) translateX('+dx+'px) perspective('+faceWidth*7.5+'px) rotateX(var(--tilt-x,0deg)) rotateY(calc(var(--tilt-y,0deg) + var(--turn,0deg))) scale('+scale+')';
  }
 }
+let railDragging=false;
+rail.addEventListener('pointerdown',()=>{railDragging=true},{passive:true});
+for(const ev of ['pointerup','pointercancel','pointerleave'])rail.addEventListener(ev,()=>{railDragging=false},{passive:true});
 rail.addEventListener('scroll',()=>{
  if(!step||state.tab!=='shelf'||state.search||paintFrame)return;
  paintFrame=requestAnimationFrame(()=>{
   paintFrame=0;const position=rail.scrollLeft/step,index=Math.round(position);
   paintStack(position);
   if(index!==shown&&shelfCards[index]){updateCaption(index);play('shelf-step')}
+  /* 拖动卡带滑条时显示当前卡的分组标签（首字母/月份），松手 700ms 后自动消失 */
+  if(railDragging&&shelfCards[index])showSortHint(sortHintLabel(shelfCards[index]),index,shelfCards.length);
  });
 },{passive:true});
 function measureRail(){
@@ -640,14 +646,16 @@ function showSortHint(label,index,total){
  node.querySelector('b').textContent=label;
  node.querySelector('small').textContent=(index+1)+' / '+total;
  node.classList.add('show');
- clearTimeout(sortHintTimer);sortHintTimer=setTimeout(()=>node.classList.remove('show'),700);
+ clearTimeout(sortHintTimer);sortHintTimer=setTimeout(()=>node.classList.remove('show'),400);
 }
 function onShelfScroll(){
  const list=el('items');
  if(state.tab!=='shelf'||state.search||!shelfItems.length)return;
  const rows=[...list.querySelectorAll('[data-card]')];
  if(!rows.length)return;
- const top=list.getBoundingClientRect().top+2;
+ /* 实际滚动容器是 #pages（#items 自身不滚动），用它的可视区判断当前第一张卡 */
+ const scroller=el('pages');
+ const top=(scroller||list).getBoundingClientRect().top+2;
  const first=rows.find(node=>node.getBoundingClientRect().bottom>top)||rows[0];
  const card=shelfItems.find(c=>c.id===first.dataset.card);
  if(card)showSortHint(sortHintLabel(card),Math.max(0,shelfItems.indexOf(card)),shelfItems.length);
@@ -827,6 +835,47 @@ function uiToast(msg){
  const t=document.createElement('div');t.className='cv-toast';t.setAttribute('role','status');t.textContent=msg;
  document.body.append(t);setTimeout(()=>t.remove(),2600);
 }
+
+/* ---------------- 删除本地数据 ---------------- */
+function confirmClearLocalData(){
+ return new Promise(resolve=>{
+  const d=document.createElement('dialog');d.className='sheet danger-sheet';d.id='clearConfirm';
+  d.innerHTML='<div class="section"><h2>删除本地数据？</h2><button type="button" class="icon" data-close aria-label="关闭">×</button></div>'
+   +'<p class="confirm-msg">将清除这台设备上的离线收藏副本、封面与相册缓存，以及尚未同步回服务器的本地改动。<b>服务器上的收藏不会被删除</b>，外观、语言等偏好设置会保留。清除后需要联网重新同步。</p>'
+   +'<div class="actions"><button type="button" class="action-chip" data-no>取消</button><button type="button" class="action-chip danger" data-yes>删除</button></div>';
+  const done=v=>{d.close();resolve(v)};
+  d.querySelector('[data-close]').onclick=()=>done(false);
+  d.querySelector('[data-no]').onclick=()=>done(false);
+  d.querySelector('[data-yes]').onclick=()=>done(true);
+  d.addEventListener('close',()=>resolve(false));
+  document.body.append(d);d.showModal();
+ });
+}
+async function wipeLocalData(){
+ const keys=['vault-library-v1','vault-sync-base-v1','vault-offline-covers-v1','vault-expenses-v1','vault-rates','cv-calendar-cache-v1','cv-steam-calendar-v1','cv-heat-view'];
+ keys.forEach(k=>{try{localStorage.removeItem(k)}catch{/* ignore */}});
+ try{
+  if(window.caches&&caches.keys){const list=await caches.keys();await Promise.all(list.map(k=>caches.delete(k)))}
+ }catch{/* ignore */}
+ for(const db of ['nsvault-sync','nsvault-game-albums']){
+  try{await new Promise(done=>{const req=indexedDB.deleteDatabase(db);req.onsuccess=req.onerror=req.onblocked=()=>done()})}catch{/* ignore */}
+ }
+ try{window.CVShell?.clearStash?.()}catch{/* 非鸿蒙环境 */}
+}
+const clearLocalBtn=el('clearLocalData');
+if(clearLocalBtn)clearLocalBtn.onclick=async()=>{
+ if(!await confirmClearLocalData())return;
+ clearLocalBtn.disabled=true;
+ try{
+  await wipeLocalData();
+  el('options').close();
+  uiToast('本地数据已删除');
+  setTimeout(()=>location.reload(),600);
+ }catch(e){
+  clearLocalBtn.disabled=false;
+  uiToast('删除失败：'+(e&&e.message||'请重试'));
+ }
+};
 let expenseFilter={year:'',month:'',day:''};
 let expenseSort='date-desc';
 const HEAT_VIEW_KEY='cv-heat-view';
@@ -1088,7 +1137,6 @@ async function openDetail(c,push=true,keepView=false){
  if(record){
   if(c.physicalEdition)rows.push(['实体版本',c.physicalEdition]);
    if(!c.wish)rows.push(['入手价',c.paid],['购买日期',c.acquired],['购买渠道',c.source],['备注',c.note]);
-   rows.push(['目标价',c.target]);
    if(c.msrp){
     const unit=String(c.msrp).split(' ')[0];
     const cny=convertCNY(c.msrp);
@@ -1507,6 +1555,48 @@ function addTag(){
  if(!tagDrafts.includes(value)){tagDrafts.push(value);drawTags()}
  el('tagInput').value='';
 }
+function drawDlcs(){
+ const box=el('dlcList');if(!box)return;box.replaceChildren();
+ dlcDrafts.forEach((d,i)=>{
+  const row=document.createElement('div');row.className='dlc-edit-row';
+  const mk=(labelText,html,cls)=>{const l=document.createElement('label');if(cls)l.className=cls;l.innerHTML='<span>'+labelText+'</span>'+html;return l};
+  const kinds=[['dlc','DLC'],['pass','通行证'],['ost','原声'],['upgrade','升级']];
+  const nameL=mk('名称','<input data-k="name" maxlength="80" placeholder="例如：资料片名称">','dlc-name');
+  const kindL=mk('类型','<select data-k="kind">'+kinds.map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')+'</select>');
+  const dateL=mk('日期','<input data-k="date" type="date">');
+  const amountL=mk('金额','<input data-k="amount" type="number" min="0" step="0.01" placeholder="选填">');
+  const curL=mk('币种','<select data-k="currency">'+currencies.map(c=>'<option>'+c+'</option>').join('')+'</select>');
+  const bundledL=document.createElement('label');bundledL.className='dlc-bundled';
+  bundledL.innerHTML='<input data-k="bundled" type="checkbox"><span>随本体购买</span>';
+  const del=document.createElement('button');del.type='button';del.className='action-chip dlc-del';del.textContent='删除';
+  del.setAttribute('aria-label','删除附加内容 '+(d.name||''));
+  del.onclick=()=>{dlcDrafts.splice(i,1);drawDlcs()};
+  row.append(nameL,kindL,dateL,amountL,curL,bundledL,del);
+  row.querySelector('[data-k=name]').value=d.name||'';
+  row.querySelector('[data-k=kind]').value=d.kind||'dlc';
+  row.querySelector('[data-k=date]').value=d.date||'';
+  row.querySelector('[data-k=amount]').value=d.amount==null?'':d.amount;
+  row.querySelector('[data-k=currency]').value=d.currency||defaultCurrency;
+  row.querySelector('[data-k=bundled]').checked=!!d.bundled;
+  row.querySelectorAll('[data-k]').forEach(inp=>{
+   const key=inp.dataset.k;
+   const sync=()=>{
+    if(key==='name')d.name=inp.value;
+    else if(key==='kind')d.kind=inp.value;
+    else if(key==='date')d.date=inp.value;
+    else if(key==='amount'){const n=Number(inp.value);d.amount=inp.value.trim()===''||!Number.isFinite(n)?null:n}
+    else if(key==='currency')d.currency=inp.value;
+    else if(key==='bundled')d.bundled=inp.checked;
+   };
+   inp.addEventListener(inp.tagName==='SELECT'||inp.type==='checkbox'?'change':'input',sync);
+  });
+  box.append(row);
+ });
+}
+el('addDlc').onclick=()=>{
+ dlcDrafts.push({name:'',kind:'dlc',date:'',amount:null,currency:defaultCurrency,bundled:false});
+ drawDlcs();el('dlcList').lastElementChild?.querySelector('input')?.focus();
+};
 el('addLink').onclick=()=>{linkDrafts.push({label:'',url:''});drawLinks();el('linkList').lastElementChild?.querySelector('input')?.focus()};
 el('addTag').onclick=addTag;
 el('tagInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTag()}});
@@ -1515,10 +1605,10 @@ function editRecord(c,wish){
  const selectedRelease=catalog.get(c.release);
  editingSteam=(c.platform||selectedRelease.platform)==='Steam';if(el('marketLabelText'))el('marketLabelText').textContent=t(editingSteam?'账号地区':'卡带地区');editingPlatform=c.platform||selectedRelease.platform||'NS';coverAspectDraft=existing?.coverAspect||null;
  const editions=selectedRelease.custom?[selectedRelease]:(games.get(selectedRelease.game)?.editions||[selectedRelease]);
- const dlg=el('saveForm'),field=wish?'target':'paid';
+ const dlg=el('saveForm'),field='paid';
  const [currency,amount]=(existing?.[field]||((existing?.currency||defaultCurrency)+' ')).split(' ');
  el('saveTitle').textContent=existing?(converting?'移到藏室':'编辑'):(wish?'加入心愿单':'记录到藏室');
- el('saveGame').textContent=c.title;el('amountLabel').textContent=t(wish?'目标价':'入手价');
+ el('saveGame').textContent=c.title;el('amountLabel').textContent=t('入手价');el('pricePair').hidden=wish;
   el('amount').value=amount||'';el('currency').value=currency;updateCurrency();
   const [msrpCurrency,msrpAmount]=(existing?.msrp||((existing?.currency||currency||defaultCurrency)+' ')).split(' ');
   el('msrp').value=msrpAmount||'';el('msrpCurrency').value=msrpCurrency;updateMsrpCurrency();
@@ -1529,7 +1619,8 @@ function editRecord(c,wish){
  for(const key of ['acquired','source','note'])el(key).value=existing?.[key]||'';
  linkDrafts=(existing?.links||[]).map(l=>({label:l.label||'',url:l.url||''}));
  tagDrafts=[...(existing?.tags||[])];
- drawLinks();drawTags();
+ dlcDrafts=(existing?.dlc||[]).map(d=>({name:d.name||'',kind:d.kind||'dlc',date:d.date||'',amount:d.amount==null?null:Number(d.amount),currency:d.currency||existing?.currency||defaultCurrency,bundled:!!d.bundled}));
+ drawLinks();drawTags();drawDlcs();
  el('edition').replaceChildren(...editions.map(r=>new Option('NS'+r.gen,r.id)));el('edition').value=c.release;
  function pickRegion(){
   const edition=catalog.get(el('edition').value);
@@ -1605,7 +1696,12 @@ function editRecord(c,wish){
   if(entry.printedCode&&!pattern.test(entry.printedCode)&&!Array.from(el('codes').options).some(o=>o.value===entry.printedCode)){
    el('saveError').textContent=t('请按卡面格式填写完整编号。');return;
   }
-   try{entry[field]=money(el('amount').value,entry.currency)}catch(error){el('saveError').textContent=t(error.message);return}
+   delete entry.target;
+   if(!wish){
+    try{entry[field]=money(el('amount').value,entry.currency)}catch(error){el('saveError').textContent=t(error.message);return}
+   }else{
+    delete entry.paid;
+   }
    try{const msrpValue=money(el('msrp').value,el('msrpCurrency').value);if(msrpValue)entry.msrp=msrpValue;else delete entry.msrp}catch(error){el('saveError').textContent=t(error.message);return}
    if(!wish){
     for(const key of ['acquired','source','note'])entry[key]=el(key).value.trim();
@@ -1617,6 +1713,15 @@ function editRecord(c,wish){
     try{new URL(l.url)}catch{el('saveError').textContent=t('链接格式不正确：')+l.url;return}
    }
    if(links.length)entry.links=links;else delete entry.links;
+   const dlcs=dlcDrafts.map(d=>{
+    const item={name:String(d.name||'').trim(),kind:d.kind||'dlc'};
+    if(!item.name)return null;
+    if(d.bundled)item.bundled=true;
+    if(d.date)item.date=d.date;
+    if(d.amount!=null&&Number.isFinite(Number(d.amount))&&Number(d.amount)>=0){item.amount=Number(d.amount);item.currency=d.currency||entry.currency||'CNY'}
+    return item;
+   }).filter(Boolean);
+   if(dlcs.length)entry.dlc=dlcs;else delete entry.dlc;
    const tags=[...new Set(tagDrafts.map(s=>s.trim()).filter(Boolean))];
    if(tags.length)entry.tags=tags;else delete entry.tags;
    entry.updatedAt=Date.now();
@@ -2156,6 +2261,7 @@ function layout(){
 }
 window.addEventListener('resize',layout);
 el('items').addEventListener('scroll',onShelfScroll,{passive:true});
+el('pages').addEventListener('scroll',onShelfScroll,{passive:true});
 applyLayout();
 try{const savedTab=sessionStorage.getItem('cv-ui-tab');if(savedTab&&['shelf','wish','expenses','timeline'].includes(savedTab))state.tab=savedTab}catch{}
 render();layout();
@@ -2577,7 +2683,13 @@ function openRegionPriorityDialog(platformName, onSaved) {
     row.onclick = () => openRegionPriorityDialog(name, sync);
     group.append(row);
   }
-  host.append(h3, group);
+  const anchor = el('deviceSync');
+  if (anchor && anchor.parentElement === host) {
+    host.insertBefore(h3, anchor);
+    host.insertBefore(group, anchor);
+  } else {
+    host.append(h3, group);
+  }
 })();
 
 import('./update.js');

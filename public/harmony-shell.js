@@ -45,6 +45,12 @@
       } catch (e) { /* ignore */ }
       return false;
     },
+    /** 打开应用市场详情页（鸿蒙应用更新只能走应用市场）；非鸿蒙为 no-op */
+    openAppMarket: function () {
+      try {
+        if (native && typeof native.openAppMarket === 'function') native.openAppMarket();
+      } catch (e) { /* ignore */ }
+    },
     /** 应用版本号（app.json5 的 versionName）；非鸿蒙或读取失败返回空串 */
     appVersion: function () {
       try {

@@ -20,6 +20,16 @@ const ALBUM_DIR = path.join(store.DATA_DIR, 'albums');
 let artSources = null;
 
 
+/* 部署版本：public/version.js（构建时由 AppScope/app.json5 生成），回退 package.json */
+function appVersion() {
+  try {
+    const text = fs.readFileSync(path.join(PUBLIC_DIR, 'version.js'), 'utf8');
+    const m = text.match(/CV_APP_VERSION\s*=\s*"([^"]+)"/);
+    if (m) return m[1];
+  } catch { /* fall through */ }
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || ''; } catch { return ''; }
+}
+
 const STEAM_CACHE = path.join(store.DATA_DIR, 'steam-calendar.json');
 const OFFICIAL_CALENDAR = path.join(store.DATA_DIR, 'official-calendar.json');
 function steamFetch(url) {
@@ -560,6 +570,10 @@ async function handleApi(req, res, url) {
   const method = req.method;
 
   if (pathname === '/api/health') return sendJSON(res, 200, { ok: true, auth: auth.enabled(), time: new Date().toISOString() });
+
+  if (pathname === '/api/version') {
+    return sendJSON(res, 200, { version: appVersion(), url: process.env.CV_UPDATE_URL || '' });
+  }
 
   if (pathname === '/api/session' && method === 'GET') {
     return sendJSON(res, 200, { authRequired: auth.enabled(), signedIn: Boolean(auth.sessionFromReq(req)) });

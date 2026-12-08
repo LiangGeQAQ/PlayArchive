@@ -276,7 +276,7 @@ html.dark .fav-toggle.on{color:#e8b84b}
 #filters .filter-btn:focus-visible{outline:2px solid var(--active);outline-offset:2px}
 
 /* 名称/时间/价格排序拖动时的居中提示 */
-.sort-hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);min-width:240px;width:max-content;max-width:90vw;min-height:200px;padding:26px 30px;border-radius:22px;background:rgba(20,32,27,.5);color:#fff;display:grid;place-items:center;gap:0;z-index:80;opacity:0;pointer-events:none;transition:opacity .16s ease;backdrop-filter:blur(2px);box-sizing:border-box}
+.sort-hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);min-width:240px;width:max-content;max-width:90vw;min-height:200px;padding:26px 30px;border-radius:22px;background:rgba(20,32,27,.3);color:#fff;display:grid;place-items:center;gap:0;z-index:80;opacity:0;pointer-events:none;transition:opacity .16s ease;backdrop-filter:blur(2px);box-sizing:border-box}
 .sort-hint.show{opacity:1}
 .sort-hint b{font-size:clamp(40px, 11vw, 60px);line-height:1.1;font-weight:700;white-space:nowrap;max-width:100%}
 .sort-hint small{font-size:13px;color:rgba(255,255,255,.82);margin-top:8px;white-space:nowrap}
@@ -497,3 +497,25 @@ header.tools-collapsed .hdr-extra{display:none!important}
 #detailTools.tools-collapsed .detail-extra{display:none!important}
 #detailTools:not(.tools-collapsed) #detailMore{display:none}
 #detailTools:not(.tools-collapsed) #detailMenu{display:none}
+
+/* 设置底部：删除本地数据（危险操作） */
+.prefs-danger{margin:18px 0 6px}
+#options .prefs-row.danger{color:var(--error);border:1px solid color-mix(in srgb,var(--error) 34%,var(--line));border-radius:15px;background:var(--surface)}
+#options .prefs-row.danger i{color:var(--error)}
+.prefs-hint{margin:8px 4px 0;font-size:12px;line-height:1.55;color:var(--muted)}
+.danger-sheet{width:min(92vw,420px)}
+.danger-sheet .confirm-msg{margin:0;padding:0 18px;font-size:14px;line-height:1.6;color:var(--text)}
+.danger-sheet .confirm-msg b{color:var(--error)}
+.danger-sheet .actions{padding:0 18px 16px;justify-content:flex-end}
+.danger-sheet .actions .danger{background:var(--error);border-color:var(--error);color:#fff}
+#clearConfirm .actions .danger{background:var(--error);border-color:var(--error);color:#fff}
+#clearConfirm .actions .danger:focus-visible{outline:2px solid var(--error);outline-offset:2px}
+
+/* 附加内容手动编辑 */
+#dlcFields .dlc-edit-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;align-items:end;background:var(--surface)}
+#dlcFields .dlc-edit-row label{display:grid;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+#dlcFields .dlc-edit-row label.dlc-name{grid-column:1/-1}
+#dlcFields .dlc-edit-row label.dlc-name input{width:100%}
+#dlcFields .dlc-edit-row .dlc-bundled{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:var(--text)}
+#dlcFields .dlc-edit-row .dlc-bundled input{width:auto}
+#dlcFields .dlc-edit-row .dlc-del{justify-self:end;min-height:40px}
