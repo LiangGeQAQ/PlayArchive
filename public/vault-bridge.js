@@ -207,8 +207,14 @@
     },
   };
 
-  /* 断开前由壳触发：打包 base + 封面缓存回传壳 */
-  window.__vaultPrepareOffline = async function () {
+  /* 断开前由壳触发：打包 base + 封面缓存回传壳。
+   * options.auto = true：后台自动快照，只带库文本（封面与时间线沿用上一次完整快照），
+   * 避免每次保存都去预取大图和 /api/calendar。 */
+  let autoSnapTimer = 0;
+  window.__vaultPrepareOffline = async function (options) {
+    const auto = !!(options && options.auto);
+    const withCovers = !auto;
+    if (!auto && autoSnapTimer) { clearTimeout(autoSnapTimer); autoSnapTimer = 0; }
     const native = window.HarmonyShell;
     if (!native || typeof native.offlinePrepared !== 'function') return '';
     let payload = '';
@@ -216,47 +222,71 @@
       const text = state.json != null ? state.json : (typeof window.VaultLibrary === 'object' ? window.VaultLibrary.read() : null);
       if (text) {
         const covers = {};
-        let budget = 6 * 1024 * 1024;
-        const seen = new Set();
-        for (const record of parseArray(text)) {
-          const raw = record && typeof record === 'object' ? (record.cartImage || record.boxImage) : null;
-          if (typeof raw !== 'string' || !raw || raw.startsWith('data:') || seen.has(raw)) continue;
-          const key = /^https?:/i.test(raw) ? '/api/image-proxy?url=' + encodeURIComponent(raw) : raw;
-          if (seen.has(key)) continue;
-          if (!(key.startsWith('/uploads/') || key.startsWith('/api/image-proxy'))) continue;
-          seen.add(key);
-          if (budget <= 0) break;
-          try {
-            const res = await fetch(key, { credentials: 'same-origin' });
-            if (!res.ok) continue;
-            const blob = await res.blob();
-            if (blob.size <= 0 || blob.size > budget) continue;
-            const data = await new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result));
-              reader.onerror = () => reject(reader.error);
-              reader.readAsDataURL(blob);
-            });
-            covers[key] = data;
-            budget -= data.length;
-          } catch { /* 单张失败跳过 */ }
-        }
-        /* 发售时间线：断开时把服务器 /api/calendar（与在线版同一份官方数据）随快照带进离线壳，
-         * 离线优先显示这份快照，网络可达时再直连官方商店刷新。 */
         let calendar = [];
-        try {
-          const res = await fetch('/api/calendar', { credentials: 'same-origin', cache: 'no-store' });
-          if (res.ok) {
-            const d = await res.json();
-            if (Array.isArray(d && d.events)) calendar = d.events;
+        if (withCovers) {
+          let budget = 6 * 1024 * 1024;
+          const seen = new Set();
+          for (const record of parseArray(text)) {
+            const raw = record && typeof record === 'object' ? (record.cartImage || record.boxImage) : null;
+            if (typeof raw !== 'string' || !raw || raw.startsWith('data:') || seen.has(raw)) continue;
+            const key = /^https?:/i.test(raw) ? '/api/image-proxy?url=' + encodeURIComponent(raw) : raw;
+            if (seen.has(key)) continue;
+            if (!(key.startsWith('/uploads/') || key.startsWith('/api/image-proxy'))) continue;
+            seen.add(key);
+            if (budget <= 0) break;
+            try {
+              const res = await fetch(key, { credentials: 'same-origin' });
+              if (!res.ok) continue;
+              const blob = await res.blob();
+              if (blob.size <= 0 || blob.size > budget) continue;
+              const data = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result));
+                reader.onerror = () => reject(reader.error);
+                reader.readAsDataURL(blob);
+              });
+              covers[key] = data;
+              budget -= data.length;
+            } catch { /* 单张失败跳过 */ }
           }
-        } catch { /* 失败则不带 */ }
-        payload = JSON.stringify({ kind: 'offline', base: text, covers, calendar });
+          /* 发售时间线：断开时把服务器 /api/calendar（与在线版同一份官方数据）随快照带进离线壳，
+           * 离线优先显示这份快照，网络可达时再直连官方商店刷新。 */
+          try {
+            const res = await fetch('/api/calendar', { credentials: 'same-origin', cache: 'no-store' });
+            if (res.ok) {
+              const d = await res.json();
+              if (Array.isArray(d && d.events)) calendar = d.events;
+            }
+          } catch { /* 失败则不带 */ }
+        }
+        payload = withCovers
+          ? JSON.stringify({ kind: 'offline', base: text, covers, calendar })
+          : JSON.stringify({ kind: 'offline', base: text, auto: true });
       }
     } catch { /* 失败则空载荷，壳按无快照处理 */ }
     try { native.offlinePrepared(payload); } catch { /* ignore */ }
     return '1';
   };
+
+  /* 在线页自动留存离线快照：服务器突然挂掉 / 手滑进离线时，也有最近一次收藏可看。
+   * 只写库文本，不预取封面；有离线改动待回传（stash=merge）时不覆盖。 */
+  function stashKind() {
+    const raw = shellStash();
+    if (!raw) return '';
+    try { return String((JSON.parse(raw) || {}).kind || ''); } catch { return ''; }
+  }
+  function scheduleAutoSnapshot(delay) {
+    if (!state.online) return;
+    const native = window.HarmonyShell;
+    if (!native || typeof native.offlinePrepared !== 'function') return;
+    if (stashKind() === 'merge') return;
+    clearTimeout(autoSnapTimer);
+    autoSnapTimer = setTimeout(function () {
+      autoSnapTimer = 0;
+      if (!state.online || stashKind() === 'merge') return;
+      Promise.resolve(window.__vaultPrepareOffline({ auto: true })).catch(function () {});
+    }, delay == null ? 2000 : delay);
+  }
 
   /* 壳 stash 消费：离线页安装断开快照；在线页执行重连合并。返回处理后的库文本。 */
   async function syncStash(serverText) {
@@ -426,6 +456,7 @@
       try { localStorage.setItem(STORAGE_KEY, finalText); } catch { /* ignore quota */ }
     }
     state.booted = true;
+    scheduleAutoSnapshot(1500);
     setTimeout(() => { migrateInlineImages().catch(() => {}); }, 1500);
     return state.json;
   }
@@ -493,12 +524,15 @@
     if (pending == null) return;
     const json = pending;
     pending = null;
-    api.save(json, keepalive).catch(() => {});
+    api.save(json, keepalive).then((ok) => { if (ok) scheduleAutoSnapshot(60000); }).catch(() => {});
   }
 
   window.addEventListener('pagehide', () => flush(true));
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flush(true);
+    if (document.visibilityState === 'hidden') {
+      flush(true);
+      scheduleAutoSnapshot(0);
+    }
   });
 
   /* ---------------- 相册跨设备同步 ---------------- */

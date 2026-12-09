@@ -435,6 +435,12 @@ struct Index {
 
   /** 进入离线模式：在线状态先做断开快照（在线页抓服务器库 + 封面回传壳），再切换 */
   private async enterOffline(): Promise<void> {
+    /* 页面已加载失败时，Web 里没有可执行的在线页脚本，做快照只会等到超时；
+       直接进离线壳，沿用上一次保存的快照。 */
+    if (this.failed || this.navError) {
+      this.finishEnterOffline();
+      return;
+    }
     if (this.serverUrl.length > 0 && !this.offlineMode) {
       this.prepareOfflineSnapshot();
       return;
@@ -455,16 +461,14 @@ struct Index {
     }
   }
 
-  /** 快照回传/超时后的统一入口：清掉空快照避免陈旧数据，再执行切换 */
+  /** 快照回传/超时后的统一入口。空载荷时保留上一次的快照，
+   *  否则服务器刚好断线会让离线壳变成空白（旧快照比没有好）。 */
   private onOfflinePrepared(payload: string): void {
     if (!this.offlinePrepPending) {
       return;
     }
     this.offlinePrepPending = false;
     clearTimeout(this.prepTimer);
-    if (payload.length === 0) {
-      this.shellProxy.clearStash();
-    }
     this.finishEnterOffline();
   }
 
