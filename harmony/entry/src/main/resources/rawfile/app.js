@@ -920,7 +920,7 @@ function confirmClearLocalData(){
  });
 }
 async function wipeLocalData(){
- const keys=['vault-library-v1','vault-sync-base-v1','vault-offline-covers-v1','vault-expenses-v1','vault-rates','cv-calendar-cache-v1','cv-steam-calendar-v1','cv-heat-view'];
+ const keys=['vault-library-v1','vault-sync-base-v1','vault-offline-covers-v1','vault-expenses-v1','vault-expenses-base-v1','vault-expenses-deleted-v1','cv-expense-sync-report-v1','vault-rates','cv-calendar-cache-v1','cv-steam-calendar-v1','cv-heat-view'];
  keys.forEach(k=>{try{localStorage.removeItem(k)}catch{/* ignore */}});
  try{
   if(window.caches&&caches.keys){const list=await caches.keys();await Promise.all(list.map(k=>caches.delete(k)))}
@@ -946,6 +946,101 @@ if(clearLocalBtn)clearLocalBtn.onclick=async()=>{
 };
 let expenseFilter={year:'',month:'',day:''};
 let expenseSort='date-desc';
+let expenseConflictList=[];
+
+async function fetchExpenseConflicts(){
+ if(!VaultLibrary.online())return [];
+ try{
+  const r=await fetch('/api/expenses/conflicts',{credentials:'same-origin',cache:'no-store'});
+  if(!r.ok)return [];
+  const d=await r.json();
+  return Array.isArray(d&&d.conflicts)?d.conflicts:[];
+ }catch{return []}
+}
+function expenseStateText(state,time){
+ if(!state)return '已删除';
+ const when=time?new Date(time).toLocaleString(language,{hour12:false}):'时间未知';
+ const money=(state.currency==='CNY'?'¥':state.currency+' ')+Number(state.amount||0).toFixed(2);
+ return (state.title||'（无标题）')+' · '+money+' · '+when;
+}
+function expenseSyncTime(time){
+ try{return time?new Date(time).toLocaleString(language,{hour12:false}):''}catch{return ''}
+}
+function showExpenseSyncDialog(report){
+ const d=document.createElement('dialog');d.className='sheet expense-dialog';
+ d.innerHTML='<div class="section"><h2>消费记录同步</h2><button type="button" class="icon" data-close aria-label="关闭">×</button></div>'
+  +'<p class="confirm-msg" id="expSyncMsg"></p><p id="expSyncHint" class="note"></p>'
+  +'<div class="actions"><button type="button" class="action-chip" data-close2>知道了</button><button type="button" class="action-chip" id="expSyncConflicts" hidden></button></div>';
+ const msg=d.querySelector('#expSyncMsg'),hint=d.querySelector('#expSyncHint');
+ if(report.error){
+  msg.textContent='同步失败：'+report.error;
+  hint.textContent='离线数据已保留，下次连上服务器会自动重试。';
+ }else{
+  const s=report.stats||{};
+  msg.textContent='新增 '+(s.added||0)+' · 更新 '+(s.updated||0)+' · 删除 '+(s.deleted||0)+' · 冲突 '+(s.conflicts||0);
+  hint.textContent=(s.conflicts?'冲突已按“修改时间更晚的一方”自动采用，可点下面按钮逐条改为另一边。':'全部已同步，没有冲突。');
+ }
+ const cbtn=d.querySelector('#expSyncConflicts');
+ const n=(report.conflicts||[]).length;
+ if(n){cbtn.hidden=false;cbtn.textContent='处理冲突 ('+n+')';cbtn.onclick=()=>{d.close();openExpenseConflictDialog()}}
+ d.querySelector('[data-close]').onclick=()=>d.close();
+ d.querySelector('[data-close2]').onclick=()=>d.close();
+ d.addEventListener('close',()=>d.remove());
+ document.body.append(d);d.showModal();
+}
+async function openExpenseConflictDialog(){
+ const list=await fetchExpenseConflicts();
+ expenseConflictList=list;
+ if(!list.length){uiToast('没有待处理的消费冲突');return}
+ const d=document.createElement('dialog');d.className='sheet expense-dialog';
+ d.innerHTML='<div class="section"><h2>消费记录冲突</h2><button type="button" class="icon" data-close aria-label="关闭">×</button></div>'
+  +'<p class="note">共 '+list.length+' 条。默认已按修改时间较晚的一方采用，可逐条改用另一边。</p><div id="expConflictBody"></div>';
+ const body=d.querySelector('#expConflictBody');
+ const draw=()=>{
+  body.replaceChildren();
+  for(const c of expenseConflictList){
+   const wrap=document.createElement('div');
+   wrap.style.cssText='border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;display:grid;gap:6px';
+   const h=document.createElement('b');h.textContent=c.title||c.id;
+   const s1=document.createElement('small');s1.textContent='服务器版：'+expenseStateText(c.server,c.serverTime);
+   const s2=document.createElement('small');s2.textContent='离线版：'+expenseStateText(c.local,c.localTime);
+   const s3=document.createElement('small');s3.style.color='var(--green)';s3.textContent='自动采用：'+(c.winner==='local'?'离线版':'服务器版')+'（'+expenseSyncTime(c.winner==='local'?c.localTime:c.serverTime)+'）';
+   const acts=document.createElement('div');acts.className='actions';
+   const b1=document.createElement('button');b1.type='button';b1.className='action-chip';b1.textContent='用服务器版';
+   const b2=document.createElement('button');b2.type='button';b2.className='action-chip';b2.textContent='用离线版';
+   const resolve=async(keep)=>{b1.disabled=b2.disabled=true;try{
+    const r=await fetch('/api/expenses/conflicts/resolve',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,keep})});
+    const d2=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d2.error||'处理失败');
+    expenseConflictList=Array.isArray(d2.conflicts)?d2.conflicts:[];
+    uiToast('已应用'+(keep==='local'?'离线版':'服务器版'));
+    if(!expenseConflictList.length){d.close();if(state.tab==='expenses')renderExpenses();return}
+    draw();
+    if(state.tab==='expenses')renderExpenses();
+   }catch(e){uiToast('处理失败：'+String(e&&e.message||e));b1.disabled=b2.disabled=false}
+   };
+   b1.onclick=()=>resolve('server');b2.onclick=()=>resolve('local');
+   acts.append(b1,b2);wrap.append(h,s1,s2,s3,acts);body.append(wrap);
+  }
+ };
+ draw();
+ d.querySelector('[data-close]').onclick=()=>d.close();
+ d.addEventListener('close',()=>d.remove());
+ document.body.append(d);d.showModal();
+}
+async function initExpenseSyncUi(){
+ let report=null;
+ try{const raw=localStorage.getItem('cv-expense-sync-report-v1');if(raw)report=JSON.parse(raw);localStorage.removeItem('cv-expense-sync-report-v1')}catch{/* ignore */}
+ if(report)setTimeout(()=>showExpenseSyncDialog(report),700);
+ if(VaultLibrary.online()){
+  expenseConflictList=await fetchExpenseConflicts();
+  if(expenseConflictList.length&&!report){
+   const last=Number(localStorage.getItem('cv-expense-conflict-toast-at')||0);
+   if(Date.now()-last>12*3600*1000){try{localStorage.setItem('cv-expense-conflict-toast-at',String(Date.now()))}catch{/* ignore */}setTimeout(()=>uiToast('有 '+expenseConflictList.length+' 条消费记录冲突待处理'),1200)}
+  }
+  if(state.tab==='expenses')renderExpenses();
+ }
+}
 const HEAT_VIEW_KEY='cv-heat-view';
 let heatView=['day','month','year'].includes(localStorage.getItem(HEAT_VIEW_KEY))?localStorage.getItem(HEAT_VIEW_KEY):'day';
 const expenseCmp={
@@ -954,6 +1049,17 @@ const expenseCmp={
  'amount-desc':(a,b)=>Number(b.amount||0)-Number(a.amount||0),
  'amount-asc':(a,b)=>Number(a.amount||0)-Number(b.amount||0),
 };
+function expenseImagePlaceholder(w,h){
+ const s=document.createElement('span');s.textContent='图';s.title='离线状态不加载服务器图片，联网后自动恢复';
+ s.style.cssText='width:'+w+'px;height:'+h+'px;flex:none;display:grid;place-items:center;border:1px dashed var(--line);border-radius:8px;color:#7b8c82;font-size:11px;background:#f3f6f2';
+ return s;
+}
+function expenseImageNode(url,className,w,h){
+ if(!VaultLibrary.online()&&/^\/uploads\//.test(String(url||'')))return expenseImagePlaceholder(w,h);
+ const im=document.createElement('img');if(className)im.className=className;im.alt='';im.src=url;
+ im.onerror=()=>{try{im.replaceWith(expenseImagePlaceholder(w,h))}catch{/* ignore */}};
+ return im;
+}
 async function renderExpenses(){
  el('other').innerHTML='<div class="expenses" id="expenseRoot">加载中…</div>';
  try{
@@ -1020,12 +1126,14 @@ async function renderExpenses(){
   const viewTabs='<div class="exp-heat-views" role="group" aria-label="热力图视图"><button type="button" data-hv="day"'+(heatView==='day'?' class="on"':'')+' aria-pressed="'+(heatView==='day')+'">日</button><button type="button" data-hv="month"'+(heatView==='month'?' class="on"':'')+' aria-pressed="'+(heatView==='month')+'">月</button><button type="button" data-hv="year"'+(heatView==='year'?' class="on"':'')+' aria-pressed="'+(heatView==='year')+'">年</button></div>';
 
   heat=viewTabs+heat;
-  root.innerHTML='<div class="expense-toolbar"><label class="exp-filter">年<select id="expYear">'+yearOpts+'</select></label><label class="exp-filter">月<select id="expMonth">'+monthOpts+'</select></label><label class="exp-filter">日<select id="expDay">'+dayOpts+'</select></label><button type="button" class="action-chip" id="expAll">重置</button><label class="exp-filter">排序<select id="expSort">'+sortOpts+'</select></label><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div>'+heat+'<div id="expenseList" class="expense-list"></div>';
+  const conflictChip=expenseConflictList.length?'<button type="button" class="action-chip danger" id="expConflictBtn">冲突 '+expenseConflictList.length+' · 去处理</button>':'';
+  root.innerHTML='<div class="expense-toolbar">'+conflictChip+'<label class="exp-filter">年<select id="expYear">'+yearOpts+'</select></label><label class="exp-filter">月<select id="expMonth">'+monthOpts+'</select></label><label class="exp-filter">日<select id="expDay">'+dayOpts+'</select></label><button type="button" class="action-chip" id="expAll">重置</button><label class="exp-filter">排序<select id="expSort">'+sortOpts+'</select></label><button type="button" class="action-chip" id="addExpense">+ 记一笔</button><span id="expenseTotal" class="expense-total">合计 '+moneyText(cny)+'</span></div>'+heat+'<div id="expenseList" class="expense-list"></div>';
   el('expYear').onchange=e=>{expenseFilter.year=e.target.value;if(!expenseFilter.year){expenseFilter.month='';expenseFilter.day=''}renderExpenses()};
   el('expMonth').onchange=e=>{expenseFilter.month=e.target.value;renderExpenses()};
   el('expDay').onchange=e=>{expenseFilter.day=e.target.value;renderExpenses()};
   el('expAll').onclick=()=>{expenseFilter={year:'',month:'',day:''};renderExpenses()};
   el('expSort').onchange=e=>{expenseSort=e.target.value;renderExpenses()};
+  const conflictBtn=el('expConflictBtn');if(conflictBtn)conflictBtn.onclick=()=>openExpenseConflictDialog();
   el('addExpense').onclick=()=>openExpenseEditor();
   root.querySelectorAll('.exp-heat-cell[data-date]').forEach(btn=>{btn.onclick=()=>{const [y,m,day]=btn.dataset.date.split('-');expenseFilter={year:y,month:m,day};renderExpenses()}});
   root.querySelectorAll('.exp-heat-views button').forEach(btn=>{btn.onclick=()=>{heatView=btn.dataset.hv;localStorage.setItem(HEAT_VIEW_KEY,heatView);renderExpenses()}});
@@ -1039,7 +1147,7 @@ async function renderExpenses(){
    const date=document.createElement('span');date.className='expense-date';date.textContent=x.date||'';
    const main=document.createElement('span');main.className='expense-main';const b=document.createElement('b');b.textContent=x.title;const sm=document.createElement('small');sm.textContent=[x.kind,x.platform,x.note].filter(Boolean).join(' · ');main.append(b,sm);
    const imgs=(Array.isArray(x.noteImages)&&x.noteImages.length?x.noteImages:[x.noteImage]).filter(Boolean);
-   if(imgs.length){const wrap=document.createElement('span');wrap.className='expense-thumbs';for(const u of imgs.slice(0,3)){const im=document.createElement('img');im.src=u;im.alt='';wrap.append(im)}if(imgs.length>3){const more=document.createElement('span');more.className='expense-thumb-more';more.textContent='+'+(imgs.length-3);wrap.append(more)}main.append(wrap)}
+   if(imgs.length){const wrap=document.createElement('span');wrap.className='expense-thumbs';for(const u of imgs.slice(0,3)){wrap.append(expenseImageNode(u,'',40,40))}if(imgs.length>3){const more=document.createElement('span');more.className='expense-thumb-more';more.textContent='+'+(imgs.length-3);wrap.append(more)}main.append(wrap)}
    const amount=document.createElement('span');amount.className='expense-amount';amount.textContent=(x.currency==='CNY'?'¥':x.currency+' ')+Number(x.amount||0).toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:2});
     const del=document.createElement('button');del.type='button';del.className='icon expense-del';del.setAttribute('aria-label','删除');del.textContent='×';
     del.onclick=async(e)=>{e.stopPropagation();if(!(await uiConfirm('删除这条消费记录？')))return;try{await VaultExpenses.remove(x.id);renderExpenses()}catch{uiToast('删除失败')}};
@@ -1067,7 +1175,7 @@ function openExpenseDetail(x){
   const d=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
   dt.textContent=k;dd.textContent=v||'—';d.append(dt,dd);dl.append(d);
  }
- const imgs=(Array.isArray(x.noteImages)&&x.noteImages.length?x.noteImages:[x.noteImage]).filter(Boolean);if(imgs.length){const wrap=document.createElement('div');wrap.className='expense-detail-images';for(const u of imgs){const im=document.createElement('img');im.className='expense-detail-img';im.src=u;im.alt='';wrap.append(im)}dlg.append(wrap)}
+ const imgs=(Array.isArray(x.noteImages)&&x.noteImages.length?x.noteImages:[x.noteImage]).filter(Boolean);if(imgs.length){const wrap=document.createElement('div');wrap.className='expense-detail-images';for(const u of imgs)wrap.append(expenseImageNode(u,'expense-detail-img',120,72));dlg.append(wrap)}
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();
  dlg.querySelector('[data-close2]').onclick=()=>dlg.close();
  const openCard=dlg.querySelector('[data-open-card]');
@@ -1084,7 +1192,7 @@ function openExpenseEditor(item){
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.querySelector('[data-cancel]').onclick=()=>dlg.close();
  const pick=dlg.querySelector('#expenseImagePick'),file=dlg.querySelector('#expenseImageFile'),list=dlg.querySelector('#expenseImageList');
  let images=item?(Array.isArray(item.noteImages)&&item.noteImages.length?item.noteImages.slice(0,9):[item.noteImage].filter(Boolean)):[];
- const drawImages=()=>{list.replaceChildren(...images.map((u,i)=>{const w=document.createElement('span');w.className='expense-image-item';const im=document.createElement('img');im.src=u;im.alt='';const rm=document.createElement('button');rm.type='button';rm.className='expense-image-remove';rm.setAttribute('aria-label','移除图片');rm.textContent='×';rm.onclick=()=>{images.splice(i,1);drawImages()};w.append(im,rm);return w}));pick.textContent=images.length?'继续添加':'上传图片'};
+ const drawImages=()=>{list.replaceChildren(...images.map((u,i)=>{const w=document.createElement('span');w.className='expense-image-item';w.append(expenseImageNode(u,'',72,72));const rm=document.createElement('button');rm.type='button';rm.className='expense-image-remove';rm.setAttribute('aria-label','移除图片');rm.textContent='×';rm.onclick=()=>{images.splice(i,1);drawImages()};w.append(rm);return w}));pick.textContent=images.length?'继续添加':'上传图片'};
  drawImages();
  if(item){const f=dlg.querySelector('form');f.querySelector('[name=date]').value=item.date||today;if(item.kind)f.querySelector('[name=kind]').value=item.kind;f.querySelector('[name=platform]').value=item.platform||'';f.querySelector('[name=title]').value=item.title||'';f.querySelector('[name=amount]').value=item.amount??'';f.querySelector('[name=currency]').value=item.currency||'CNY';f.querySelector('[name=note]').value=item.note||''}
  pick.onclick=()=>file.click();
@@ -2631,6 +2739,7 @@ el('pages').addEventListener('scroll',onShelfScroll,{passive:true});
 applyLayout();
 try{const savedTab=sessionStorage.getItem('cv-ui-tab');if(savedTab&&['shelf','wish','expenses','timeline'].includes(savedTab))state.tab=savedTab}catch{}
 render();layout();applyStageBg();
+initExpenseSyncUi();
 try{const dm=location.hash.match(/^#card-(.+)$/);if(dm){const dc=cards.find(x=>x.id===decodeURIComponent(dm[1]));if(dc)openDetail(dc,false)}}catch{}
 
 

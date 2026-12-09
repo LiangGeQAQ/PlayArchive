@@ -259,9 +259,18 @@
             }
           } catch { /* 失败则不带 */ }
         }
+        /* 消费记录也随快照带走（只读历史）；图片仍用服务器 URL，离线不额外预取。 */
+        let expenses = null;
+        try {
+          const res = await fetch('/api/expenses', { credentials: 'same-origin', cache: 'no-store' });
+          if (res.ok) {
+            const d = await res.json();
+            if (Array.isArray(d && d.expenses)) expenses = d.expenses;
+          }
+        } catch { /* 失败则不带，沿用离线本地已有数据 */ }
         payload = withCovers
-          ? JSON.stringify({ kind: 'offline', base: text, covers, calendar })
-          : JSON.stringify({ kind: 'offline', base: text, auto: true });
+          ? JSON.stringify({ kind: 'offline', base: text, covers, calendar, expenses })
+          : JSON.stringify({ kind: 'offline', base: text, auto: true, expenses });
       }
     } catch { /* 失败则空载荷，壳按无快照处理 */ }
     try { native.offlinePrepared(payload); } catch { /* ignore */ }
@@ -286,6 +295,105 @@
       if (!state.online || stashKind() === 'merge') return;
       Promise.resolve(window.__vaultPrepareOffline({ auto: true })).catch(function () {});
     }, delay == null ? 2000 : delay);
+  }
+
+  /* ---------------- 消费记录离线合并 ---------------- */
+  const EXPENSES_BASE_KEY = 'vault-expenses-base-v1';
+  const EXPENSES_DELETED_KEY = 'vault-expenses-deleted-v1';
+  const EXPENSE_REPORT_KEY = 'cv-expense-sync-report-v1';
+
+  function expenseTimeOf(x) {
+    const t = Date.parse(String((x && (x.updatedAt || x.createdAt)) || ''));
+    return Number.isFinite(t) ? t : 0;
+  }
+  function indexExpenses(list) {
+    const map = new Map();
+    for (const x of Array.isArray(list) ? list : []) if (x && typeof x.id === 'string' && !map.has(x.id)) map.set(x.id, x);
+    return map;
+  }
+  function readExpenseDeleted() {
+    try {
+      const raw = localStorage.getItem(EXPENSES_DELETED_KEY);
+      const obj = raw ? JSON.parse(raw) : {};
+      return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+    } catch { return {}; }
+  }
+  function writeExpenseDeleted(map) {
+    try {
+      const keys = Object.keys(map || {});
+      if (!keys.length) localStorage.removeItem(EXPENSES_DELETED_KEY);
+      else localStorage.setItem(EXPENSES_DELETED_KEY, JSON.stringify(map));
+    } catch { /* ignore */ }
+  }
+  /* 断开快照安装：服务器快照为主，保留离线独有条目；离线删除按时间决定是否隐藏。 */
+  function seedExpenses(serverArr, localArr, deleted) {
+    const sm = indexExpenses(serverArr);
+    const lm = indexExpenses(localArr);
+    const out = [];
+    for (const s of serverArr) {
+      const delAt = Date.parse(String(deleted[s.id] || '')) || 0;
+      if (delAt && delAt > expenseTimeOf(s)) continue;
+      if (delAt) delete deleted[s.id];
+      const l = lm.get(s.id);
+      out.push(l && expenseTimeOf(l) > expenseTimeOf(s) ? l : s);
+    }
+    for (const l of Array.isArray(localArr) ? localArr : []) {
+      if (!sm.has(l.id) && !deleted[l.id]) out.push(l);
+    }
+    for (const id of Object.keys(deleted)) {
+      if (!sm.has(id)) delete deleted[id];
+    }
+    return out;
+  }
+  async function uploadExpenseOfflineImages(items) {
+    let changed = false;
+    for (const rec of items) {
+      if (!rec || typeof rec !== 'object') continue;
+      const imgs = Array.isArray(rec.noteImages) ? rec.noteImages : (rec.noteImage ? [rec.noteImage] : []);
+      const next = [];
+      for (const v of imgs) {
+        if (!/^data:image\//i.test(String(v || ''))) { next.push(v); continue; }
+        const blob = dataUrlToBlob(String(v));
+        if (!blob) throw new Error('离线消费图片解码失败');
+        const fd = new FormData();
+        fd.append('file', blob, 'expense.jpg');
+        const res = await fetch('/api/upload', { method: 'POST', body: fd, credentials: 'same-origin' });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.urls || !d.urls[0]) throw new Error(d.error || '离线消费图片上传失败');
+        next.push(d.urls[0]); changed = true;
+      }
+      rec.noteImages = next;
+      rec.noteImage = next[0] || '';
+    }
+    return changed;
+  }
+  async function syncOfflineExpenses(offArr, baseArr, deleted) {
+    const hasWork = Array.isArray(offArr) || Object.keys(deleted || {}).length > 0;
+    if (!hasWork) return true;
+    const offline = Array.isArray(offArr) ? offArr : [];
+    /* 未改过消费记录就不打扰服务器：离线列表与快照 base 完全一致且无删除。 */
+    if (!Object.keys(deleted || {}).length && JSON.stringify(offline) === JSON.stringify(Array.isArray(baseArr) ? baseArr : [])) return true;
+    const changed = await uploadExpenseOfflineImages(offline);
+    if (changed) { try { localStorage.setItem(EXPENSES_KEY, JSON.stringify(offline)); } catch { /* ignore */ } }
+    const res = await fetch('/api/expenses/merge', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ base: Array.isArray(baseArr) ? baseArr : [], offline, deleted: deleted || {} }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(d.error || '消费记录同步失败'), { code: d.code });
+    if (Array.isArray(d.expenses)) {
+      try {
+        localStorage.setItem(EXPENSES_KEY, JSON.stringify(d.expenses));
+        localStorage.setItem(EXPENSES_BASE_KEY, JSON.stringify(d.expenses));
+      } catch { /* ignore */ }
+    }
+    writeExpenseDeleted({});
+    const report = { at: Date.now(), stats: d.stats || {}, conflicts: Array.isArray(d.conflicts) ? d.conflicts : [] };
+    try { localStorage.setItem(EXPENSE_REPORT_KEY, JSON.stringify(report)); } catch { /* ignore */ }
+    window.__cvPendingExpenseSync = report;
+    try { document.dispatchEvent(new CustomEvent('vault-expenses-synced', { detail: report })); } catch { /* ignore */ }
+    return true;
   }
 
   /* 壳 stash 消费：离线页安装断开快照；在线页执行重连合并。返回处理后的库文本。 */
@@ -316,6 +424,16 @@
           localStorage.setItem('cv-calendar-cache-v1', JSON.stringify({ at: Date.now(), events: st.calendar }));
         } catch { /* ignore quota */ }
       }
+      if (Array.isArray(st.expenses)) {
+        try {
+          const deleted = readExpenseDeleted();
+          const local = (() => { try { const a = JSON.parse(localStorage.getItem(EXPENSES_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } })();
+          const seeded = seedExpenses(st.expenses, local, deleted);
+          localStorage.setItem(EXPENSES_KEY, JSON.stringify(seeded));
+          localStorage.setItem(EXPENSES_BASE_KEY, JSON.stringify(st.expenses));
+          writeExpenseDeleted(deleted);
+        } catch { /* 配额不足时不阻塞卡带库 */ }
+      }
       clearShellStash();
       return mergedText;
     }
@@ -323,17 +441,32 @@
       if (!state.online) return serverText; /* 合并只在在线页执行 */
       const offArr = parseArray(st.offline);
       const baseArr = parseArray(st.base);
-      if (!offArr.length) {
+      const hasExpenseWork = Array.isArray(st.expenses) || (st.expensesDeleted && Object.keys(st.expensesDeleted).length > 0);
+      if (!offArr.length && !hasExpenseWork) {
         /* 空工作集：要么从未离线记录，要么数据被清 —— 都不覆盖服务器 */
         clearShellStash();
         return serverText;
       }
       if (serverText === undefined) return serverText; /* 服务器暂不可读：保留 stash 下次再试 */
-      const mergedText = JSON.stringify(mergeReconnect(baseArr, offArr, parseArray(serverText)));
-      try {
-        if (await api.save(mergedText)) clearShellStash();
-      } catch { /* PUT 失败：保留 stash */ }
-      return mergedText;
+      let vaultOk = true;
+      if (offArr.length) {
+        const mergedText = JSON.stringify(mergeReconnect(baseArr, offArr, parseArray(serverText)));
+        try { if (!(await api.save(mergedText))) vaultOk = false; } catch { vaultOk = false; }
+        serverText = mergedText;
+      }
+      let expenseOk = true;
+      if (hasExpenseWork) {
+        try {
+          await syncOfflineExpenses(parseArray(st.expenses), parseArray(st.expensesBase), (st.expensesDeleted && typeof st.expensesDeleted === 'object') ? st.expensesDeleted : {});
+        } catch (err) {
+          expenseOk = false;
+          const report = { at: Date.now(), error: String((err && err.message) || err), stats: {}, conflicts: [] };
+          try { localStorage.setItem(EXPENSE_REPORT_KEY, JSON.stringify(report)); } catch { /* ignore */ }
+          window.__cvPendingExpenseSync = report;
+        }
+      }
+      if (vaultOk && expenseOk) clearShellStash(); /* 失败保留 stash，下次启动重试 */
+      return serverText;
     }
     clearShellStash();
     return serverText;
@@ -1007,17 +1140,20 @@
         return d;
       }
       const list = readExpenses();
+      const at = new Date().toISOString();
       let item;
       if (id) {
         const idx = list.findIndex((x) => x.id === id);
         if (idx < 0) throw new Error('记录不存在');
-        item = Object.assign({}, list[idx], body, { id });
+        item = Object.assign({}, list[idx], body, { id, createdAt: list[idx].createdAt || at, updatedAt: at });
         list[idx] = item;
       } else {
-        item = Object.assign({}, body, { id: crypto.randomUUID(), createdAt: new Date().toISOString() });
+        item = Object.assign({}, body, { id: crypto.randomUUID(), createdAt: at, updatedAt: at });
         list.push(item);
       }
       if (!writeExpenses(list)) throw new Error('本地存储失败，请检查剩余空间');
+      const deleted = readExpenseDeleted();
+      if (deleted[item.id]) { delete deleted[item.id]; writeExpenseDeleted(deleted); }
       return { ok: true, expense: item };
     },
     async remove(id) {
@@ -1026,7 +1162,13 @@
         if (!res.ok) throw new Error('删除失败');
         return true;
       }
-      return writeExpenses(readExpenses().filter((x) => x.id !== id));
+      const ok = writeExpenses(readExpenses().filter((x) => x.id !== id));
+      if (ok) {
+        const deleted = readExpenseDeleted();
+        deleted[id] = new Date().toISOString();
+        writeExpenseDeleted(deleted);
+      }
+      return ok;
     },
     async uploadImage(file) {
       if (state.online) {

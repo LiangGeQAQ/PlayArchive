@@ -30,8 +30,11 @@ const FERRY_TIMEOUT_MS = 3000;
 /* 离线页回调：把 {kind:"merge", base, offline} 交壳暂存（Index 用 runJavaScript 触发执行） */
 const FERRY_JS = "(function(){try{if(window.HarmonyShell&&typeof window.HarmonyShell.mergeStashed==='function'){"
   + "var vl=window.VaultLibrary;var lib=(vl&&typeof vl.read==='function')?vl.read():localStorage.getItem('vault-library-v1');"
-  + "if(lib){window.HarmonyShell.mergeStashed(JSON.stringify({kind:'merge',"
-  + "base:localStorage.getItem('vault-sync-base-v1')||'',offline:lib}))}}}catch(e){}})()";
+  + "var ex=localStorage.getItem('vault-expenses-v1')||'[]';"
+  + "var exb=localStorage.getItem('vault-expenses-base-v1')||'[]';"
+  + "var exd=localStorage.getItem('vault-expenses-deleted-v1')||'{}';"
+  + "if(lib||ex!=='[]'||exd!=='{}'){window.HarmonyShell.mergeStashed(JSON.stringify({kind:'merge',"
+  + "base:localStorage.getItem('vault-sync-base-v1')||'',offline:lib||'',expenses:ex,expensesBase:exb,expensesDeleted:exd}))}}}catch(e){}})()";
 
 class HarmonyShellProxy {
   private openSettingsFn: () => void = () => {};

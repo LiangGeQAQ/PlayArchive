@@ -259,6 +259,97 @@ function writeExpenses(list) {
   fs.renameSync(tmp, EXPENSE_FILE);
 }
 
+const EXPENSE_TOMBSTONE_FILE = path.join(store.DATA_DIR, 'expenses-tombstones.json');
+const EXPENSE_CONFLICT_FILE = path.join(store.DATA_DIR, 'expenses-conflicts.json');
+
+function readJsonSafe(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+}
+function writeJsonAtomic(file, data) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+  fs.renameSync(tmp, file);
+}
+/* 删除墓碑：{ id: deletedAt }。离线合并要靠它判断“删”和“改”谁更晚。 */
+function readExpenseTombstones() {
+  const raw = readJsonSafe(EXPENSE_TOMBSTONE_FILE, {});
+  const map = {};
+  const take = (id, at) => {
+    if (!id || !/^[0-9a-f-]{20,}$/i.test(String(id))) return;
+    const t = Date.parse(String(at || ''));
+    if (Number.isFinite(t)) map[String(id)] = new Date(t).toISOString();
+  };
+  if (Array.isArray(raw)) raw.forEach((x) => take(x && x.id, x && x.deletedAt));
+  else if (raw && typeof raw === 'object') Object.keys(raw).forEach((id) => take(id, raw[id]));
+  return map;
+}
+function writeExpenseTombstones(map) {
+  writeJsonAtomic(EXPENSE_TOMBSTONE_FILE, map);
+}
+function readExpenseConflicts() {
+  const raw = readJsonSafe(EXPENSE_CONFLICT_FILE, []);
+  return Array.isArray(raw) ? raw.filter((x) => x && typeof x.id === 'string' && x.at) : [];
+}
+function writeExpenseConflicts(list) {
+  writeJsonAtomic(EXPENSE_CONFLICT_FILE, list.slice(-200));
+}
+
+const EXP_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+function isoOr(value, ...fallbacks) {
+  for (const v of [value, ...fallbacks]) {
+    const t = Date.parse(String(v || ''));
+    if (Number.isFinite(t)) return new Date(t).toISOString();
+  }
+  return new Date().toISOString();
+}
+function expenseTime(x) {
+  const t = Date.parse(String((x && (x.updatedAt || x.createdAt)) || ''));
+  return Number.isFinite(t) ? t : 0;
+}
+function expenseSig(x) {
+  return JSON.stringify([
+    x && x.id, x && x.date, x && x.kind, x && x.platform, x && x.title,
+    x && x.amount, x && x.currency, x && x.note,
+    Array.isArray(x && x.noteImages) ? x.noteImages : [],
+    (x && (x.updatedAt || x.createdAt)) || '',
+  ]);
+}
+/* 离线合并用的严格清洗：不接受未上传的 dataURL 图片，避免静默丢图。 */
+function coerceExpenseItem(input, fallback) {
+  const src = input && typeof input === 'object' ? input : {};
+  const fb = fallback && typeof fallback === 'object' ? fallback : {};
+  const id = String(src.id || fb.id || '');
+  if (!EXP_ID_RE.test(id)) throw Object.assign(new Error('记录 id 不合法'), { status: 400 });
+  const title = String(src.title ?? fb.title ?? '').trim().slice(0, 120);
+  const amount = Math.max(0, Math.round(Number(src.amount ?? fb.amount ?? 0) * 100) / 100);
+  if (!title) throw Object.assign(new Error('消费记录名称为空'), { status: 400 });
+  if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('消费记录金额无效'), { status: 400 });
+  const rawImages = src.noteImages !== undefined
+    ? (Array.isArray(src.noteImages) ? src.noteImages : [])
+    : (fb.noteImages !== undefined ? (Array.isArray(fb.noteImages) ? fb.noteImages : []) : []);
+  if (rawImages.some((s) => /^data:image\//i.test(String(s || '')))) {
+    throw Object.assign(new Error('离线图片还未上传，已暂缓同步'), { status: 409, code: 'images-pending' });
+  }
+  const noteImages = rawImages.map((s) => String(s || '')).filter((s) => /^\/uploads\/[A-Za-z0-9._-]+$/.test(s)).slice(0, 9);
+  const createdAt = isoOr(src.createdAt, fb.createdAt);
+  const updatedAt = isoOr(src.updatedAt, fb.updatedAt, createdAt);
+  return {
+    id,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(String(src.date || fb.date || '')) ? String(src.date || fb.date) : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
+    kind: ['购买', '充值', '其他'].includes(src.kind) ? src.kind : (['购买', '充值', '其他'].includes(fb.kind) ? fb.kind : '购买'),
+    platform: String(src.platform ?? fb.platform ?? '').trim().slice(0, 40),
+    title,
+    amount,
+    currency: String(src.currency ?? fb.currency ?? 'CNY').trim().slice(0, 8).toUpperCase() || 'CNY',
+    note: String(src.note ?? fb.note ?? '').trim().slice(0, 300),
+    noteImages,
+    noteImage: noteImages[0] || '',
+    createdAt,
+    updatedAt,
+  };
+}
+
 const ALBUM_LIMIT = 2 * 1024 * 1024 * 1024;
 
 const MIME = {
@@ -1441,6 +1532,157 @@ async function handleApi(req, res, url) {
     }
   }
 
+  if (pathname === '/api/expenses/merge' && method === 'POST') {
+    try {
+      const body = JSON.parse((await readBody(req, 4 * 1024 * 1024)).toString('utf8') || '{}');
+      const asList = (v) => (Array.isArray(v) ? v : []);
+      const indexBy = (arr) => {
+        const map = new Map();
+        for (const x of arr) if (x && typeof x === 'object' && x.id) map.set(String(x.id), x);
+        return map;
+      };
+      const baseMap = indexBy(asList(body.base));
+      const offMap = indexBy(asList(body.offline));
+      const serverList = readExpenses();
+      const serverMap = indexBy(serverList);
+      const tombstones = readExpenseTombstones();
+      const localDeleted = {};
+      if (body.deleted && typeof body.deleted === 'object' && !Array.isArray(body.deleted)) {
+        for (const id of Object.keys(body.deleted)) {
+          const t = Date.parse(String(body.deleted[id] || ''));
+          if (EXP_ID_RE.test(id) && Number.isFinite(t)) localDeleted[id] = new Date(t).toISOString();
+        }
+      }
+      const ids = new Set([
+        ...baseMap.keys(), ...offMap.keys(), ...serverMap.keys(),
+        ...Object.keys(tombstones), ...Object.keys(localDeleted),
+      ]);
+      const stats = { added: 0, updated: 0, deleted: 0, conflicts: 0, keptServer: 0 };
+      const newConflicts = [];
+      const out = [];
+      for (const id of ids) {
+        const b = baseMap.get(id);
+        const o = offMap.get(id);
+        const s = serverMap.get(id);
+        const sDel = tombstones[id];
+        let localEvt = null;
+        if (o) {
+          const changed = !b || expenseSig(o) !== expenseSig(b);
+          if (changed) localEvt = { state: coerceExpenseItem(o, b), time: expenseTime(o) || Date.now(), kind: b ? 'update' : 'add' };
+        }
+        if (localDeleted[id]) {
+          const t = Date.parse(localDeleted[id]) || Date.now();
+          if (!localEvt || t > localEvt.time) localEvt = { state: null, time: t, kind: 'delete' };
+        }
+        let serverEvt = null;
+        if (b) {
+          if (s && expenseSig(s) !== expenseSig(b)) serverEvt = { state: s, time: expenseTime(s), kind: 'update' };
+          if (!s && sDel) serverEvt = { state: null, time: Date.parse(sDel) || 0, kind: 'delete' };
+        }
+        if (s && sDel) delete tombstones[id]; /* 已被重新创建的记录，墓碑作废 */
+        const apply = (evt) => {
+          if (evt.state) {
+            out.push(evt.state);
+            delete tombstones[id];
+          } else {
+            tombstones[id] = new Date(evt.time || Date.now()).toISOString();
+          }
+        };
+        if (!b) {
+          if (s) {
+            out.push(s);
+            if (localEvt) {
+              stats.conflicts++;
+              newConflicts.push({ id, at: new Date().toISOString(), winner: 'server', localTime: new Date(localEvt.time).toISOString(), serverTime: new Date(expenseTime(s)).toISOString(), local: localEvt.state, server: s, title: (s.title || (localEvt.state && localEvt.state.title) || '') });
+            }
+          } else if (localEvt && localEvt.state) {
+            const deletedAt = sDel ? (Date.parse(sDel) || 0) : 0;
+            if (deletedAt && deletedAt >= localEvt.time) {
+              tombstones[id] = sDel; /* 服务器上的删除更晚，离线旧副本不复活 */
+            } else {
+              apply(localEvt);
+              stats.added++;
+            }
+          }
+          continue;
+        }
+        if (localEvt && serverEvt) {
+          const winner = serverEvt.time >= localEvt.time ? 'server' : 'local';
+          apply(winner === 'local' ? localEvt : serverEvt);
+          stats.conflicts++;
+          if (winner === 'server') stats.keptServer++;
+          else if (localEvt.kind === 'add') stats.added++;
+          else if (localEvt.kind === 'update') stats.updated++;
+          else if (localEvt.kind === 'delete') stats.deleted++;
+          newConflicts.push({
+            id, at: new Date().toISOString(), winner,
+            localTime: new Date(localEvt.time).toISOString(),
+            serverTime: new Date(serverEvt.time).toISOString(),
+            local: localEvt.state, server: serverEvt.state,
+            title: ((localEvt.state || serverEvt.state) || {}).title || '',
+          });
+        } else if (localEvt) {
+          apply(localEvt);
+          if (localEvt.kind === 'add') stats.added++;
+          else if (localEvt.kind === 'update') stats.updated++;
+          else if (localEvt.kind === 'delete') stats.deleted++;
+        } else if (serverEvt) {
+          apply(serverEvt); /* 服务器有变化，保留服务器状态 */
+        } else if (s) {
+          out.push(s);
+        }
+      }
+      const seen = new Set();
+      const finalList = out.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)));
+      finalList.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      writeExpenses(finalList);
+      writeExpenseTombstones(tombstones);
+      const touched = new Set(newConflicts.map((c) => c.id));
+      const mergedConflicts = readExpenseConflicts().filter((c) => !touched.has(c.id)).concat(newConflicts);
+      writeExpenseConflicts(mergedConflicts);
+      return sendJSON(res, 200, { ok: true, expenses: finalList, stats, conflicts: readExpenseConflicts() });
+    } catch (err) {
+      return sendJSON(res, err.status || 400, { error: err.message || '消费记录合并失败', code: err.code });
+    }
+  }
+
+  if (pathname === '/api/expenses/conflicts' && method === 'GET') {
+    return sendJSON(res, 200, { conflicts: readExpenseConflicts() });
+  }
+
+  if (pathname === '/api/expenses/conflicts/resolve' && method === 'POST') {
+    try {
+      const body = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8') || '{}');
+      const id = String(body.id || '');
+      const keep = body.keep === 'local' ? 'local' : 'server';
+      const conflicts = readExpenseConflicts();
+      const idx = conflicts.findIndex((c) => c.id === id);
+      if (idx < 0) return sendJSON(res, 404, { error: '冲突记录不存在或已处理' });
+      const c = conflicts[idx];
+      const chosen = keep === 'local' ? c.local : c.server;
+      const list = readExpenses();
+      const at = new Date().toISOString();
+      const tombstones = readExpenseTombstones();
+      if (chosen) {
+        const item = coerceExpenseItem(Object.assign({}, chosen, { updatedAt: at }), chosen);
+        const liveIdx = list.findIndex((x) => x.id === id);
+        if (liveIdx >= 0) list[liveIdx] = item; else list.push(item);
+        delete tombstones[id];
+      } else {
+        const liveIdx = list.findIndex((x) => x.id === id);
+        if (liveIdx >= 0) list.splice(liveIdx, 1);
+        tombstones[id] = at;
+      }
+      writeExpenses(list);
+      writeExpenseTombstones(tombstones);
+      conflicts.splice(idx, 1);
+      writeExpenseConflicts(conflicts);
+      return sendJSON(res, 200, { ok: true, expense: chosen || null, conflicts: readExpenseConflicts() });
+    } catch (err) {
+      return sendJSON(res, err.status || 400, { error: err.message || '冲突处理失败', code: err.code });
+    }
+  }
+
   if (pathname === '/api/expenses') {
     try {
       if (method === 'GET') {
@@ -1455,6 +1697,7 @@ async function handleApi(req, res, url) {
         if (!Number.isFinite(amount) || amount <= 0) return sendJSON(res, 400, { error: '金额需大于 0' });
         const rawImages = Array.isArray(body.noteImages) ? body.noteImages : (body.noteImage ? [body.noteImage] : []);
         const noteImages = rawImages.map((s) => String(s || '')).filter((s) => /^\/uploads\/[A-Za-z0-9._-]+$/.test(s)).slice(0, 9);
+        const createdAt = new Date().toISOString();
         const item = {
           id: crypto.randomUUID(),
           date: /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? body.date : (()=>{const n=new Date();return new Date(n.getTime()-n.getTimezoneOffset()*60000).toISOString().slice(0,10)})(),
@@ -1466,7 +1709,8 @@ async function handleApi(req, res, url) {
           note: String(body.note || '').trim().slice(0, 300),
           noteImages,
           noteImage: noteImages[0] || '',
-          createdAt: new Date().toISOString(),
+          createdAt,
+          updatedAt: createdAt,
         };
         const list = readExpenses(); list.push(item); writeExpenses(list);
         return sendJSON(res, 201, { expense: item });
@@ -1500,6 +1744,8 @@ async function handleApi(req, res, url) {
           updatedAt: new Date().toISOString(),
         };
         list[idx] = next; writeExpenses(list);
+        const tombstones = readExpenseTombstones();
+        if (tombstones[id]) { delete tombstones[id]; writeExpenseTombstones(tombstones); }
         return sendJSON(res, 200, { expense: next });
       }
       if (method === 'DELETE') {
@@ -1508,7 +1754,13 @@ async function handleApi(req, res, url) {
         const next = list.filter((x) => x.id !== id);
         if (next.length === list.length) return sendJSON(res, 404, { error: '记录不存在' });
         writeExpenses(next);
-        return sendJSON(res, 200, { ok: true });
+        const tombstones = readExpenseTombstones();
+        tombstones[id] = new Date().toISOString();
+        writeExpenseTombstones(tombstones);
+        /* 已删除的记录不再挂待处理冲突 */
+        const conflicts = readExpenseConflicts().filter((c) => c.id !== id);
+        writeExpenseConflicts(conflicts);
+        return sendJSON(res, 200, { ok: true, deletedAt: tombstones[id] });
       }
       return sendJSON(res, 405, { error: 'method not allowed' });
     } catch (err) {
